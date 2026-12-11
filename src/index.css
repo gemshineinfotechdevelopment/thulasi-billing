@@ -1,0 +1,120 @@
+@import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800;900&display=swap');
+
+* {
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+}
+
+:root {
+  font-family: 'Plus Jakarta Sans', 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+  line-height: 1.4;
+  font-weight: 500;
+
+  color-scheme: light;
+  color: #0F172A;
+  background-color: #D9E4F2;
+
+  --erp-bg-main: #D9E4F2;
+  --erp-bg-panel: #FFFFFF;
+  --erp-header-grad: linear-gradient(180deg, #EDF4FB 0%, #DCE9F6 100%);
+  --erp-border: #9BB3CC;
+  --erp-border-light: #C2D3E5;
+  --erp-table-th: #D5E3F3;
+  --erp-btn-save: #741748;
+  --erp-btn-save-hover: #5B1038;
+  --erp-btn-grey: #E5ECF4;
+  --erp-btn-grey-border: #94A3B8;
+
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+body {
+  margin: 0;
+  padding: 0;
+  min-width: 320px;
+  min-height: 100vh;
+  background-color: #D9E4F2;
+  font-family: 'Plus Jakarta Sans', 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+  overflow-x: hidden;
+}
+
+#root {
+  width: 100%;
+  min-height: 100vh;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  background-color: #D9E4F2;
+}
+
+/* Classic Desktop Fieldset style */
+.erp-fieldset {
+  border: 1px solid #B0C4DE;
+  border-radius: 4px;
+  padding: 8px 10px 10px 10px;
+  background-color: #FFFFFF;
+  position: relative;
+  box-shadow: 0 1px 2px rgba(0,0,0,0.03);
+}
+
+.erp-legend {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: #1E3A8A;
+  padding: 0 4px;
+  margin-left: 4px;
+}
+
+/* Clean ERP Input Style */
+.erp-input {
+  background-color: #FFFFFF;
+  border: 1px solid #94A3B8;
+  border-radius: 2px;
+  padding: 4px 6px;
+  font-size: 12.5px;
+  color: #0F172A;
+  outline: none;
+  transition: border-color 0.15s ease;
+}
+
+.erp-input:focus {
+  border-color: #1E40AF;
+  box-shadow: 0 0 0 1px rgba(30, 64, 175, 0.2);
+}
+
+/* Custom Scrollbars for ERP Look */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: #EDF2F7;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #A0AEC0;
+  border-radius: 4px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #718096;
+}
+
+/* Disable number input spin buttons and scroll adjustments */
+input[type=number]::-webkit-inner-spin-button,
+input[type=number]::-webkit-outer-spin-button {
+  -webkit-appearance: none;
+  appearance: none;
+  margin: 0;
+}
+input[type=number] {
+  -moz-appearance: textfield;
+  appearance: textfield;
+}
+
