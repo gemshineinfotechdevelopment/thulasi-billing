@@ -9,11 +9,13 @@ import { SalesPage } from './components/SalesPage';
 import { AllCustomersPage } from './components/AllCustomersPage';
 import { AddCustomerPage } from './components/AddCustomerPage';
 import { ParticularsPage } from './components/ParticularsPage';
-import { QuotationPage } from './components/QuotationPage';
+import { WholesalePage } from './components/WholesalePage';
+import { PurchaseEntryPage } from './components/PurchaseEntryPage';
+// import { QuotationPage } from './components/QuotationPage';
 import { GstBillPage } from './components/GstBillPage';
 import { DespatchPage } from './components/DespatchPage';
-import { StockPage } from './components/StockPage';
-import { ChitsPage } from './components/chits/ChitsPage';
+// import { StockPage } from './components/StockPage';
+// import { ChitsPage } from './components/chits/ChitsPage';
 import { SettingsPage, getStoredSettings, DEFAULT_COMPANY_SETTINGS } from './components/SettingsPage';
 import { SettingsApi } from './services/api';
 import { YearRestrictionDialog } from './components/YearRestrictionDialog';
@@ -23,19 +25,33 @@ const ACTIVE_TAB_KEY = 'svm_active_tab';
 const CUSTOMER_SUBVIEW_KEY = 'svm_customer_subview';
 const PRODUCT_SUBPAGE_KEY = 'svm_product_subpage';
 
-const VALID_TABS = ['All Customers', 'Sales', 'Estimate', 'Product', 'Quotation', 'Categories', 'Stock', 'GST Bill', 'Despatch', 'Chits', 'Settings'] as const;
+const VALID_TABS = [
+  'All Customers',
+  'Reports',
+  'Purchase Entry',
+  'Estimate',
+  'Wholesale',
+  'Product',
+  // 'Quotation',
+  'Categories',
+  // 'Stock',
+  'GST Bill',
+  'Despatch',
+  // 'Chits',
+  'Settings',
+] as const;
 
 function App() {
-  const [currentUserRole, setCurrentUserRole] = useState<string>(() => {
-    try {
-      const stored = sessionStorage.getItem('svm_auth_user') || localStorage.getItem('svm_auth_user');
-      if (stored) {
-        const parsed = JSON.parse(stored);
-        return parsed.role || 'admin';
-      }
-    } catch {}
-    return 'admin';
-  });
+  // const [currentUserRole, setCurrentUserRole] = useState<string>(() => {
+  //   try {
+  //     const stored = sessionStorage.getItem('svm_auth_user') || localStorage.getItem('svm_auth_user');
+  //     if (stored) {
+  //       const parsed = JSON.parse(stored);
+  //       return parsed.role || 'admin';
+  //     }
+  //   } catch {}
+  //   return 'admin';
+  // });
 
   const [isAuthenticated, setIsAuthenticated] = useState<boolean>(() => {
     // Purge persistent localStorage tokens so closing the window ends the session
@@ -50,16 +66,17 @@ function App() {
   const [activeTab, setActiveTab] = useState<NavTab>(() => {
     const saved = localStorage.getItem(ACTIVE_TAB_KEY) || localStorage.getItem('apsara_active_tab');
     if (saved === 'Billing') return 'Estimate';
-    if (saved === 'Chits') {
-      try {
-        const stored = sessionStorage.getItem('svm_auth_user') || localStorage.getItem('svm_auth_user');
-        if (stored) {
-          const parsed = JSON.parse(stored);
-          if (parsed.role === 'superadmin') return 'Chits';
-        }
-      } catch {}
-      return 'All Customers';
-    }
+    if (saved === 'Sales') return 'Reports';
+    // if (saved === 'Chits') {
+    //   try {
+    //     const stored = sessionStorage.getItem('svm_auth_user') || localStorage.getItem('svm_auth_user');
+    //     if (stored) {
+    //       const parsed = JSON.parse(stored);
+    //       if (parsed.role === 'superadmin') return 'Chits';
+    //     }
+    //   } catch {}
+    //   return 'All Customers';
+    // }
     if (saved && VALID_TABS.includes(saved as NavTab)) {
       return saved as NavTab;
     }
@@ -145,30 +162,30 @@ function App() {
     };
   }, []);
 
-  useEffect(() => {
-    try {
-      const stored = sessionStorage.getItem('svm_auth_user') || localStorage.getItem('svm_auth_user');
-      if (stored) {
-        const parsed = JSON.parse(stored);
-        if (parsed.role) {
-          setCurrentUserRole(parsed.role);
-          if (parsed.role !== 'superadmin' && activeTab === 'Chits') {
-            setActiveTab('All Customers');
-            localStorage.setItem(ACTIVE_TAB_KEY, 'All Customers');
-          }
-        }
-      }
-    } catch {}
-  }, [activeTab]);
+  // useEffect(() => {
+  //   try {
+  //     const stored = sessionStorage.getItem('svm_auth_user') || localStorage.getItem('svm_auth_user');
+  //     if (stored) {
+  //       const parsed = JSON.parse(stored);
+  //       if (parsed.role) {
+  //         setCurrentUserRole(parsed.role);
+  //         if (parsed.role !== 'superadmin' && activeTab === 'Chits') {
+  //           setActiveTab('All Customers');
+  //           localStorage.setItem(ACTIVE_TAB_KEY, 'All Customers');
+  //         }
+  //       }
+  //     }
+  //   } catch {}
+  // }, [activeTab]);
 
-  const handleLoginSuccess = (user?: { username?: string; role?: string }) => {
+  const handleLoginSuccess = (_user?: { username?: string; role?: string }) => {
     setIsAuthenticated(true);
-    const role = user?.role || 'admin';
-    setCurrentUserRole(role);
-    if (role !== 'superadmin' && activeTab === 'Chits') {
-      setActiveTab('All Customers');
-      localStorage.setItem(ACTIVE_TAB_KEY, 'All Customers');
-    }
+    // const role = _user?.role || 'admin';
+    // setCurrentUserRole(role);
+    // if (role !== 'superadmin' && activeTab === 'Chits') {
+    //   setActiveTab('All Customers');
+    //   localStorage.setItem(ACTIVE_TAB_KEY, 'All Customers');
+    // }
   };
 
   const handleLogout = () => {
@@ -182,24 +199,24 @@ function App() {
     });
     sessionStorage.clear();
     setIsAuthenticated(false);
-    setCurrentUserRole('admin');
+    // setCurrentUserRole('admin');
     setActiveTab('All Customers');
     setCustomerSubView('list');
   };
 
   const handleSelectTab = (tab: NavTab) => {
-    if (tab === 'Chits' && currentUserRole !== 'superadmin') {
-      setActiveTab('All Customers');
-      localStorage.setItem(ACTIVE_TAB_KEY, 'All Customers');
-      return;
-    }
+    // if (tab === 'Chits' && currentUserRole !== 'superadmin') {
+    //   setActiveTab('All Customers');
+    //   localStorage.setItem(ACTIVE_TAB_KEY, 'All Customers');
+    //   return;
+    // }
     setActiveTab(tab);
     localStorage.setItem(ACTIVE_TAB_KEY, tab);
     if (tab === 'All Customers') {
       setCustomerSubView('list');
       localStorage.setItem(CUSTOMER_SUBVIEW_KEY, 'list');
     }
-    if (tab === 'Estimate' || tab === 'Quotation') {
+    if (tab === 'Estimate' || tab === 'Wholesale') {
       setSelectedCustomerName('');
       setEditingBill(null);
     }
@@ -212,27 +229,30 @@ function App() {
     localStorage.setItem(ACTIVE_TAB_KEY, 'Estimate');
   };
 
-  const handleCustomerSelectedForQuotation = (customerName: string) => {
-    setSelectedCustomerName(customerName);
-    setEditingBill(null);
-    setActiveTab('Quotation');
-    localStorage.setItem(ACTIVE_TAB_KEY, 'Quotation');
-  };
+  // const handleCustomerSelectedForQuotation = (customerName: string) => {
+  //   setSelectedCustomerName(customerName);
+  //   setEditingBill(null);
+  //   setActiveTab('Quotation');
+  //   localStorage.setItem(ACTIVE_TAB_KEY, 'Quotation');
+  // };
 
-  const handleCustomerSelectedForParticular = (customerName: string, subTab?: string) => {
-    if (subTab === 'Quotation') {
-      handleCustomerSelectedForQuotation(customerName);
-    } else {
-      handleCustomerSelectedForEstimate(customerName);
-    }
+  const handleCustomerSelectedForParticular = (customerName: string, _subTab?: string) => {
+    // if (_subTab === 'Quotation') {
+    //   handleCustomerSelectedForQuotation(customerName);
+    // } else {
+    handleCustomerSelectedForEstimate(customerName);
+    // }
   };
 
   const handleEditBill = (bill: any) => {
     setEditingBill(bill);
     setSelectedCustomerName('');
-    if (bill.billType === 'QUOTATION') {
-      setActiveTab('Quotation');
-      localStorage.setItem(ACTIVE_TAB_KEY, 'Quotation');
+    if (bill.billType === 'WHOLESALE') {
+      setActiveTab('Wholesale');
+      localStorage.setItem(ACTIVE_TAB_KEY, 'Wholesale');
+    // } else if (bill.billType === 'QUOTATION') {
+    //   setActiveTab('Quotation');
+    //   localStorage.setItem(ACTIVE_TAB_KEY, 'Quotation');
     } else {
       setActiveTab('Estimate');
       localStorage.setItem(ACTIVE_TAB_KEY, 'Estimate');
@@ -241,8 +261,8 @@ function App() {
 
   const handleEditBillSuccess = () => {
     setEditingBill(null);
-    setActiveTab('Sales');
-    localStorage.setItem(ACTIVE_TAB_KEY, 'Sales');
+    setActiveTab('Reports');
+    localStorage.setItem(ACTIVE_TAB_KEY, 'Reports');
   };
 
   if (!isAuthenticated) {
@@ -288,21 +308,24 @@ function App() {
                   onAddNewCustomer={() => setCustomerSubView('add')}
                   onSelectCustomerForParticular={handleCustomerSelectedForParticular}
                   onSelectCustomerForEstimate={handleCustomerSelectedForEstimate}
-                  onSelectCustomerForQuotation={handleCustomerSelectedForQuotation}
+                  // onSelectCustomerForQuotation={handleCustomerSelectedForQuotation}
                   onEditBill={handleEditBill}
                 />
               )}
             </>
           )}
 
-          {/* Sales Tab (Displays all regular / estimate bills) */}
-          {activeTab === 'Sales' && (
+          {/* Reports Tab (Displays all regular / estimate / wholesale bills) */}
+          {activeTab === 'Reports' && (
             <SalesPage
               onNewEstimate={() => handleSelectTab('Estimate')}
               onNewQuotation={() => handleSelectTab('Estimate')}
               onEditBill={handleEditBill}
             />
           )}
+
+          {/* Purchase Entry Tab (Inward Stock under Sales dropdown) */}
+          {activeTab === 'Purchase Entry' && <PurchaseEntryPage />}
 
           {/* Estimate / Billing Tab (Adds to Sales) */}
           {activeTab === 'Estimate' && (
@@ -314,8 +337,17 @@ function App() {
             />
           )}
 
-          {/* Quotation Tab (Sample products calculation - Does not affect sales) */}
-          {activeTab === 'Quotation' && (
+          {/* Wholesale Tab (Estimate format using Case instead of Qty) */}
+          {activeTab === 'Wholesale' && (
+            <WholesalePage
+              initialCustomerName={selectedCustomerName}
+              editBillData={editingBill}
+              onEditSuccess={handleEditBillSuccess}
+            />
+          )}
+
+          {/* Quotation Tab (Disabled / Commented out from UI) */}
+          {/* {activeTab === 'Quotation' && (
             <QuotationPage
               initialCustomerName={selectedCustomerName}
               onNavigateToEstimate={(billData) => {
@@ -328,7 +360,7 @@ function App() {
                 localStorage.setItem(ACTIVE_TAB_KEY, 'Sales');
               }}
             />
-          )}
+          )} */}
 
           {/* GST Bill Tab */}
           {activeTab === 'GST Bill' && <GstBillPage />}
@@ -339,8 +371,8 @@ function App() {
           {/* Categories Tab */}
           {activeTab === 'Categories' && <CategoriesPage />}
 
-          {/* Stock & Sales Analytics Tab */}
-          {activeTab === 'Stock' && <StockPage />}
+          {/* Stock & Sales Analytics Tab (Disabled / Commented out from UI) */}
+          {/* {activeTab === 'Stock' && <StockPage />} */}
 
           {/* Product Master Tab */}
           {activeTab === 'Product' && (
@@ -350,8 +382,8 @@ function App() {
             />
           )}
 
-          {/* Chits Tab (Super Admin Only) */}
-          {activeTab === 'Chits' && currentUserRole === 'superadmin' && <ChitsPage />}
+          {/* Chits Tab (Disabled / Commented out from UI) */}
+          {/* {activeTab === 'Chits' && currentUserRole === 'superadmin' && <ChitsPage />} */}
 
           {/* Settings Tab */}
           {activeTab === 'Settings' && <SettingsPage />}

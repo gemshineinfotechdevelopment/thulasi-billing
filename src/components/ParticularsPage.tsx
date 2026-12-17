@@ -42,7 +42,7 @@ import {
   DEFAULT_PRICE_MAP_NAMES,
   PRICEMAP_CHANGE_EVENT,
 } from '../utils/priceMapStorage';
-import { getNormalizedRetailProducts } from '../utils/productUtils';
+import { getNormalizedRetailProducts, getNormalizedWholesaleProducts } from '../utils/productUtils';
 import { getStoredSettings } from './SettingsPage';
 import { BillPrintModal } from './BillPrintModal';
 import { type BillPrintData, DEFAULT_CRACKER_CODES } from './BillPrintTemplate';
@@ -59,6 +59,7 @@ import {
   getParticularSessions,
   saveParticularSessions,
   type ParticularDraftSession,
+  type ParticularMode,
 } from '../utils/billingSessionManager';
 
 interface ProductRowItem {
@@ -212,7 +213,7 @@ const getRateForType = (prod: ProductCatalogOption | undefined | null, rType: st
 };
 
 interface ParticularsPageProps {
-  mode?: 'ESTIMATE' | 'QUOTATION';
+  mode?: ParticularMode;
   initialCustomerName?: string;
   editBillData?: any | null;
   onEditSuccess?: () => void;
@@ -235,6 +236,10 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
   onConvertToEstimate,
 }) => {
   const [storeSettings] = useState(() => getStoredSettings());
+  const isWholesale = mode === 'WHOLESALE';
+  const isQuotation = mode === 'QUOTATION';
+  const unitDefault = isWholesale ? '1 Case' : '1 Box';
+  const sessionLabelPrefix = isQuotation ? 'Quotation' : isWholesale ? 'Wholesale' : 'Bill';
 
   // Year state synced with global Navbar/Settings
   const [selectedYear, setSelectedYear] = useState<number>(getActiveBillingYear);
@@ -331,7 +336,7 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
   // 3. Product Selection Bar State
   const [quickCode, setQuickCode] = useState<string>('');
   const [selectedCatalogProduct, setSelectedCatalogProduct] = useState<ProductCatalogOption | null>(null);
-  const [quickUnit, setQuickUnit] = useState<string>('1 Box');
+  const [quickUnit, setQuickUnit] = useState<string>(unitDefault);
   const [quickQty, setQuickQty] = useState<string>('1');
   const [productCatalogModalOpen, setProductCatalogModalOpen] = useState<boolean>(false);
   const [catalogSearchTerm, setCatalogSearchTerm] = useState<string>('');
@@ -344,7 +349,7 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
     if (initialDraft?.productRows && initialDraft.productRows.length > 0) {
       return initialDraft.productRows;
     }
-    return [{ id: '1', particular: '', pktUnit: '1 Box', rate: '0', quantity: '1', pcs: '0', amount: '0' }];
+    return [{ id: '1', particular: '', pktUnit: unitDefault, rate: '0', quantity: '1', pcs: '0', amount: '0' }];
   });
 
   // 5. Payment Info Right Box State
@@ -377,7 +382,7 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
     setProductRows(
       sess.productRows && sess.productRows.length > 0
         ? sess.productRows
-        : [{ id: '1', particular: '', pktUnit: '1 Box', rate: '0', quantity: '1', pcs: '0', amount: '0' }]
+        : [{ id: '1', particular: '', pktUnit: unitDefault, rate: '0', quantity: '1', pcs: '0', amount: '0' }]
     );
     setDiscountPercent(sess.discountPercent || '0');
     setDiscountRs(sess.discountRs || '0');
@@ -471,7 +476,7 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
     const newIndex = sessions.length + 1;
     const newSession: ParticularDraftSession = {
       id: `session_${Date.now()}_${newIndex}`,
-      title: `${mode === 'QUOTATION' ? 'Quotation' : 'Bill'} ${newIndex}`,
+      title: `${sessionLabelPrefix} ${newIndex}`,
       mode,
       customerNo: '',
       billDate: getInitialDateStr(),
@@ -484,7 +489,7 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
       customerMobile: '',
       customerAddress: '',
       companyName: storeSettings.companyName || 'Manjula Crackers',
-      productRows: [{ id: '1', particular: '', pktUnit: '1 Box', rate: '0', quantity: '1', pcs: '0', amount: '0' }],
+      productRows: [{ id: '1', particular: '', pktUnit: unitDefault, rate: '0', quantity: '1', pcs: '0', amount: '0' }],
       discountPercent: '0',
       discountRs: '0',
       packingRs: '',
@@ -504,7 +509,7 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
     saveParticularSessions(mode, updated, newSession.id);
     applySessionToForm(newSession);
 
-    setSnackbarMessage(`New ${mode === 'QUOTATION' ? 'Quotation' : 'Bill'} session created. Previous draft is saved!`);
+    setSnackbarMessage(`New ${sessionLabelPrefix} session created. Previous draft is saved!`);
     setSnackbarOpen(true);
   };
 
@@ -604,7 +609,7 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
 
     setSearchingBillNo(true);
     try {
-      const bType = mode === 'QUOTATION' ? 'QUOTATION' : 'REGULAR';
+      const bType = isQuotation ? 'QUOTATION' : isWholesale ? 'WHOLESALE' : 'REGULAR';
       const foundBill = await ParticularsApi.getByBillNo(targetNo, bType, selectedYear);
 
       if (foundBill && (foundBill._id || foundBill.id)) {
@@ -817,8 +822,10 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
       });
     }
 
-    // 1. Strictly use Product Master Retail Sales products only (with 100% unique slNo 1, 2, 3...)
-    const retailProducts = getNormalizedRetailProducts(prodList);
+    // 1. Strictly use Wholesale products in WHOLESALE mode, or Retail Sales products in ESTIMATE/QUOTATION mode
+    const retailProducts = isWholesale
+      ? getNormalizedWholesaleProducts(prodList)
+      : getNormalizedRetailProducts(prodList);
 
     const combinedOptions: ProductCatalogOption[] = retailProducts.map((p) => {
       const pId = p.id || p._id ? String(p.id || p._id) : '';
@@ -1190,7 +1197,10 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
       paidAmount: paymentMode === 'Cash' || paymentMode === 'UPI' ? netPayment.toFixed(2) : '0.00',
       notes: remarks,
       priceMap: selectedPriceMap,
-      billType: mode === 'QUOTATION' ? 'QUOTATION' : 'REGULAR',
+      billType: isQuotation ? 'QUOTATION' : isWholesale ? 'WHOLESALE' : 'REGULAR',
+      caseCount: String(
+        validRows.reduce((sum, r) => sum + (parseFloat(r.quantity) || 0), 0)
+      ),
       products: validRows.map((r) => ({
         code: r.code || '',
         particular: r.particular,
@@ -1301,7 +1311,7 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
         return;
       }
 
-      if (mode === 'ESTIMATE' && (!r.quantity || isNaN(q) || q <= 0)) {
+      if ((mode === 'ESTIMATE' || isWholesale) && (!r.quantity || isNaN(q) || q <= 0)) {
         problematic.push({
           slNo: idx + 1,
           name: r.particular,
@@ -1319,9 +1329,15 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
     const hasOutOfStock = items.some((i) => i.issue === 'OUT_OF_STOCK');
     setQtyWarningDialog({
       open: true,
-      title: hasOutOfStock ? '⚠️ Cannot Bill - Product Out of Stock' : '⚠️ Product Quantity Missing',
+      title: hasOutOfStock
+        ? '⚠️ Cannot Bill - Product Out of Stock'
+        : isWholesale
+        ? '⚠️ Product Case Missing'
+        : '⚠️ Product Quantity Missing',
       message: hasOutOfStock
         ? 'The following product(s) are OUT OF STOCK and cannot be billed. Please update stock in Product Master or remove them from the bill:'
+        : isWholesale
+        ? 'In Wholesale billing, each product must have a valid Case count (minimum 1). Please enter Case for the following product(s):'
         : 'In Estimate billing, each product must have a valid quantity (minimum 1). Please enter quantity for the following product(s):',
       items,
     });
@@ -1360,14 +1376,14 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
 
     const q = parseFloat(qtyVal);
 
-    if (mode === 'ESTIMATE') {
-      // Missing or invalid quantity entered (less than or equal to 0, or empty)
+    if (mode === 'ESTIMATE' || isWholesale) {
+      // Missing or invalid quantity / case entered (less than or equal to 0, or empty)
       if (!qtyVal || isNaN(q) || q <= 0) {
         showQuantityWarningDialog([
           {
             name: freshProd.name,
             requestedQty: qtyVal || '0',
-            unit: freshProd.unit || quickUnit || '1 Box',
+            unit: freshProd.unit || quickUnit || unitDefault,
             issue: 'MISSING_QTY',
           },
         ]);
@@ -1466,8 +1482,8 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
       return;
     }
 
-    // In Estimate mode, validate product quantities and stock
-    if (mode === 'ESTIMATE') {
+    // In Estimate / Wholesale mode, validate product quantities / cases and stock
+    if (mode === 'ESTIMATE' || isWholesale) {
       const problematic = validateEstimateQuantities(productRows);
       if (problematic.length > 0) {
         showQuantityWarningDialog(problematic);
@@ -1477,6 +1493,7 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
 
     setSavingBill(true);
     try {
+      const totalCaseCount = validRows.reduce((sum, r) => sum + (parseFloat(r.quantity) || 0), 0);
       const payload = {
         customerName: customerName.trim(),
         agent: agent.trim(),
@@ -1488,6 +1505,7 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
         date: billDate,
         rateType: rateType,
         year: selectedYear,
+        caseCount: String(totalCaseCount),
         discount: String(discountAmount),
         packing: String(packingAmount),
         transport: '0',
@@ -1499,7 +1517,7 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
         paidAmount: paymentMode === 'Cash' || paymentMode === 'UPI' ? netPayment.toFixed(2) : '0.00',
         notes: remarks,
         priceMap: selectedPriceMap,
-        billType: mode === 'QUOTATION' ? 'QUOTATION' : 'REGULAR',
+        billType: isQuotation ? 'QUOTATION' : isWholesale ? 'WHOLESALE' : 'REGULAR',
         products: validRows.map((r) => ({
           code: resolveProductCode(r, productOptionsRef.current, rawProductsRef.current),
           particular: r.particular,
@@ -1515,12 +1533,20 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
 
       if (targetEditId) {
         await ParticularsApi.update(targetEditId, payload);
-        setSnackbarMessage(mode === 'QUOTATION' ? 'Quotation updated successfully!' : 'Estimate / Bill updated successfully!');
+        setSnackbarMessage(
+          isQuotation
+            ? 'Quotation updated successfully!'
+            : isWholesale
+            ? 'Wholesale Bill updated successfully!'
+            : 'Estimate / Bill updated successfully!'
+        );
       } else {
         await ParticularsApi.create(payload);
         setSnackbarMessage(
-          mode === 'QUOTATION'
+          isQuotation
             ? 'Quotation saved successfully! (Not added to sales)'
+            : isWholesale
+            ? 'Wholesale Bill saved successfully! Added to Sales.'
             : 'Estimate / Bill saved successfully! Added to Sales.'
         );
       }
@@ -1546,6 +1572,7 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
         companyPhone: storeSettings.phone,
         companyWhatsapp: storeSettings.whatsapp,
         logoUrl: storeSettings.logoUrl,
+        caseCount: String(totalCaseCount),
         subtotal: subtotal,
         discount: hasDiscountRs ? `₹${discountAmount}` : discountAmount,
         discountPercent: hasDiscountPercent ? discountPercent : '',
@@ -1553,7 +1580,8 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
         packingCharges: packingAmount,
         packingPercent: packingPercent,
         total: netPayment,
-        invoiceTitle: mode === 'QUOTATION' ? 'QUOTATION' : 'ESTIMATE',
+        isWholesale,
+        invoiceTitle: isQuotation ? 'QUOTATION' : isWholesale ? 'WHOLESALE ESTIMATE' : 'ESTIMATE',
         products: validRows.map((r) => ({
           code: resolveProductCode(r, productOptionsRef.current, rawProductsRef.current),
           particular: r.particular,
@@ -1661,8 +1689,8 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
   };
 
   const handleSaveBill = async () => {
-    // In Estimate mode, validate product quantities and stock before saving
-    if (mode === 'ESTIMATE') {
+    // In Estimate / Wholesale mode, validate product quantities / cases and stock before saving
+    if (mode === 'ESTIMATE' || isWholesale) {
       const validRows = productRows.filter((r) => r.particular.trim() !== '');
       if (validRows.length === 0) {
         setSnackbarMessage('Please add at least one product item.');
@@ -1718,7 +1746,8 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
       packingCharges: packingAmount,
       packingPercent: packingPercent,
       total: netPayment,
-      invoiceTitle: mode === 'QUOTATION' ? 'QUOTATION' : 'ESTIMATE',
+      isWholesale,
+      invoiceTitle: isQuotation ? 'QUOTATION' : isWholesale ? 'WHOLESALE ESTIMATE' : 'ESTIMATE',
       products: validRows.map((r) => ({
         code: resolveProductCode(r, productOptionsRef.current, rawProductsRef.current),
         particular: r.particular,
@@ -1747,10 +1776,10 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
     setCustomerHistoryInfo(null);
     setQuickCode('');
     setSelectedCatalogProduct(null);
-    setQuickUnit('1 Box');
+    setQuickUnit(unitDefault);
     setQuickQty('1');
     setProductRows([
-      { id: '1', particular: '', pktUnit: '1 Box', rate: '0', quantity: '1', pcs: '0', amount: '0' },
+      { id: '1', particular: '', pktUnit: unitDefault, rate: '0', quantity: '1', pcs: '0', amount: '0' },
     ]);
     setDiscountRs('0');
     setDiscountPercent('0');
@@ -1781,7 +1810,7 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
             const idx = prev.findIndex((item) => item.id === activeSessionId);
             return {
               ...s,
-              title: `${mode === 'QUOTATION' ? 'Quotation' : 'Bill'} ${idx >= 0 ? idx + 1 : 1}`,
+              title: `${sessionLabelPrefix} ${idx >= 0 ? idx + 1 : 1}`,
               customerNo: '',
               billDate: getInitialDateStr(),
               billNo: freshBillNo,
@@ -1793,7 +1822,7 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
               customerMobile: '',
               customerAddress: '',
               companyName: storeSettings.companyName || 'Manjula Crackers',
-              productRows: [{ id: '1', particular: '', pktUnit: '1 Box', rate: '0', quantity: '1', pcs: '0', amount: '0' }],
+              productRows: [{ id: '1', particular: '', pktUnit: unitDefault, rate: '0', quantity: '1', pcs: '0', amount: '0' }],
               discountPercent: '0',
               discountRs: '0',
               packingRs: '',
@@ -1873,7 +1902,7 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
         >
           {/* Window Icon + Title */}
           <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-            <HubRoundedIcon sx={{ fontSize: 18, color: mode === 'QUOTATION' ? '#D97706' : '#0284C7' }} />
+            <HubRoundedIcon sx={{ fontSize: 18, color: isQuotation ? '#D97706' : isWholesale ? '#7C3AED' : '#0284C7' }} />
             <Typography
               sx={{
                 fontSize: '13px',
@@ -1882,21 +1911,29 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
                 letterSpacing: '0.01em',
               }}
             >
-              {mode === 'QUOTATION' ? 'Customer Factory (Sample Quotation)' : 'Customer Factory (Estimate / Bill Entry)'}
+              {isQuotation
+                ? 'Customer Factory (Sample Quotation)'
+                : isWholesale
+                ? 'Customer Factory (Wholesale / Bill Entry)'
+                : 'Customer Factory (Estimate / Bill Entry)'}
             </Typography>
             <Typography
               sx={{
                 fontSize: '11px',
                 fontWeight: 600,
-                color: mode === 'QUOTATION' ? '#92400E' : '#047857',
-                bgcolor: mode === 'QUOTATION' ? '#FEF3C7' : '#ECFDF5',
+                color: isQuotation ? '#92400E' : isWholesale ? '#6D28D9' : '#047857',
+                bgcolor: isQuotation ? '#FEF3C7' : isWholesale ? '#F3E8FF' : '#ECFDF5',
                 px: 1,
                 py: 0.2,
                 borderRadius: '3px',
-                border: `1px solid ${mode === 'QUOTATION' ? '#FDE68A' : '#A7F3D0'}`,
+                border: `1px solid ${isQuotation ? '#FDE68A' : isWholesale ? '#DDD6FE' : '#A7F3D0'}`,
               }}
             >
-              {mode === 'QUOTATION' ? 'Sample Only - No Sales Impact' : 'Official Entry - Adds to Sales'}
+              {isQuotation
+                ? 'Sample Only - No Sales Impact'
+                : isWholesale
+                ? 'Wholesale Entry (Case) - Adds to Sales'
+                : 'Official Entry - Adds to Sales'}
             </Typography>
           </Box>
         </Box>
@@ -1926,7 +1963,7 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
               {sessions.map((sess, idx) => {
                 const isActive = sess.id === activeSessionId;
                 const rowCount = Array.isArray(sess.productRows) ? sess.productRows.filter(r => r.particular && r.particular.trim()).length : 0;
-                const displayName = sess.customerName && sess.customerName.trim() ? sess.customerName.trim() : `${mode === 'QUOTATION' ? 'Quotation' : 'Bill'} ${idx + 1}`;
+                const displayName = sess.customerName && sess.customerName.trim() ? sess.customerName.trim() : `${sessionLabelPrefix} ${idx + 1}`;
 
                 return (
                   <Box
@@ -2023,7 +2060,7 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
                   '&:hover': { bgcolor: '#D1FAE5' },
                 }}
               >
-                + New {mode === 'QUOTATION' ? 'Quotation' : 'Bill'} Session
+                + New {sessionLabelPrefix} Session
               </Button>
 
               {/* Duplicate for Multiple Customers Quick Button in Session Bar */}
@@ -2526,9 +2563,9 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
               style={{ width: '85px' }}
             />
 
-            {/* Quantity Field */}
+            {/* Quantity / Case Field */}
             <Typography sx={{ fontSize: '12px', fontWeight: 700, color: '#1E40AF', ml: 1 }}>
-              Qty
+              {isWholesale ? 'Case' : 'Qty'}
             </Typography>
             <input
               ref={qtyInputRef}
@@ -2537,7 +2574,7 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
               value={quickQty}
               onChange={(e) => setQuickQty(e.target.value)}
               onKeyDown={handleQuickQtyKeyDown}
-              placeholder="Qty"
+              placeholder={isWholesale ? 'Case' : 'Qty'}
               className="erp-input"
               style={{
                 width: '75px',
@@ -2547,7 +2584,7 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
                 border: '1.5px solid #1E40AF',
                 backgroundColor: '#EFF6FF',
               }}
-              title="Enter quantity and press Enter to add product"
+              title={isWholesale ? 'Enter case count and press Enter to add product' : 'Enter quantity and press Enter to add product'}
             />
 
             {/* Add / Enter Action Button */}
@@ -2645,7 +2682,7 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
                         Rate (Rs.)
                       </TableCell>
                       <TableCell sx={{ width: '65px', textAlign: 'center', fontWeight: 700, bgcolor: '#DCE7F5' }}>
-                        Qty
+                        {isWholesale ? 'Case' : 'Qty'}
                       </TableCell>
                       <TableCell sx={{ width: '65px', textAlign: 'center', fontWeight: 700, bgcolor: '#DCE7F5' }}>
                         Pcs
@@ -2994,8 +3031,8 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
                       <CircularProgress size={16} color="inherit" />
                     ) : (
                       (activeEditingBillId || isEditMode)
-                        ? (mode === 'QUOTATION' ? 'Update Quotation' : 'Update Bill')
-                        : (mode === 'QUOTATION' ? 'Save Quotation' : 'Save Bill')
+                        ? (isQuotation ? 'Update Quotation' : isWholesale ? 'Update Wholesale' : 'Update Bill')
+                        : (isQuotation ? 'Save Quotation' : isWholesale ? 'Save Wholesale' : 'Save Bill')
                     )}
                   </Button>
 
@@ -3360,10 +3397,12 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
           </Box>
           <Box sx={{ flexGrow: 1 }}>
             <Typography sx={{ fontWeight: 800, fontSize: '15px', color: '#991B1B' }}>
-              {qtyWarningDialog.title || 'Product Quantity Missing'}
+              {qtyWarningDialog.title || (isWholesale ? 'Product Case Missing' : 'Product Quantity Missing')}
             </Typography>
             <Typography sx={{ fontSize: '11.5px', color: '#B91C1C', fontWeight: 500 }}>
-              Estimate Bill Restriction • Product quantity must be entered (minimum 1)
+              {isWholesale
+                ? 'Wholesale Bill Restriction • Product Case count must be entered (minimum 1)'
+                : 'Estimate Bill Restriction • Product quantity must be entered (minimum 1)'}
             </Typography>
           </Box>
         </DialogTitle>
@@ -3394,7 +3433,7 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
                     Unit
                   </TableCell>
                   <TableCell sx={{ width: '100px', fontWeight: 700, fontSize: '11.5px', color: '#991B1B', py: 0.8, textAlign: 'center' }}>
-                    Quantity
+                    {isWholesale ? 'Case' : 'Quantity'}
                   </TableCell>
                   <TableCell sx={{ width: '140px', fontWeight: 700, fontSize: '11.5px', color: '#991B1B', py: 0.8, textAlign: 'center' }}>
                     Status
@@ -3430,7 +3469,11 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
                           border: '1px solid #FECACA',
                         }}
                       >
-                        {item.issue === 'OUT_OF_STOCK' ? 'Out of Stock (Cannot Bill)' : 'Quantity Missing / 0'}
+                        {item.issue === 'OUT_OF_STOCK'
+                          ? 'Out of Stock (Cannot Bill)'
+                          : isWholesale
+                          ? 'Case Missing / 0'
+                          : 'Quantity Missing / 0'}
                       </Box>
                     </TableCell>
                   </TableRow>
@@ -3460,7 +3503,7 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
               '&:hover': { bgcolor: '#B91C1C' },
             }}
           >
-            Close & Enter Quantity
+            {isWholesale ? 'Close & Enter Case' : 'Close & Enter Quantity'}
           </Button>
         </DialogActions>
       </Dialog>

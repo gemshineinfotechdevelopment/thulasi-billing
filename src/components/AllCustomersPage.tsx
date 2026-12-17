@@ -62,7 +62,7 @@ export const AllCustomersPage: FC<AllCustomersPageProps> = ({
   onAddNewCustomer,
   onSelectCustomerForParticular,
   onSelectCustomerForEstimate,
-  onSelectCustomerForQuotation,
+  // onSelectCustomerForQuotation,
   onEditBill,
 }) => {
   const [storeSettings, setStoreSettings] = useState(() => getStoredSettings());
@@ -328,6 +328,8 @@ export const AllCustomersPage: FC<AllCustomersPageProps> = ({
       subtotal: bill.subtotal || bill.amount,
       amount: String(bill.amount || bill.total || '0'),
       total: String(bill.total || '0'),
+      isWholesale: bill.billType === 'WHOLESALE',
+      invoiceTitle: bill.billType === 'WHOLESALE' ? 'WHOLESALE ESTIMATE' : undefined,
       pdfData: bill.pdfData || bill.pdfUrl || '',
       pdfUrl: bill.pdfUrl || '',
       products: (bill.products || []).map((p: any) => ({
@@ -885,8 +887,8 @@ export const AllCustomersPage: FC<AllCustomersPageProps> = ({
                                     Estimate
                                   </Button>
 
-                                  {/* Quotation */}
-                                  <Button
+                                  {/* Quotation (Disabled / Commented out from UI) */}
+                                  {/* <Button
                                     size="small"
                                     onClick={() => {
                                       const currentSystemYear = new Date().getFullYear();
@@ -919,7 +921,7 @@ export const AllCustomersPage: FC<AllCustomersPageProps> = ({
                                     }}
                                   >
                                     Quotation
-                                  </Button>
+                                  </Button> */}
 
                                   {/* Edit */}
                                   <Button

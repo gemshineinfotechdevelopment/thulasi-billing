@@ -263,24 +263,69 @@ export const batchSavePriceMaps = async (req: Request, res: Response): Promise<v
       return;
     }
 
-    const currentYear = year || new Date().getFullYear();
+    const currentYear = Number(year) || new Date().getFullYear();
+    const yearFilter = { $in: [currentYear, String(currentYear)] };
 
-    for (const item of priceMaps) {
-      if (!item.name || !item.name.trim()) continue;
-      const itemName = item.name.trim();
+    const validItems = priceMaps.filter((item: any) => item && item.name && String(item.name).trim());
+    const submittedNames = validItems.map((item: any) => String(item.name).trim());
 
-      await PriceMap.findOneAndUpdate(
-        { name: itemName, year: currentYear },
-        {
+    // Delete any PriceMaps for this year that were removed from the list
+    await PriceMap.deleteMany({
+      year: yearFilter,
+      name: { $nin: submittedNames },
+    });
+
+    // Fetch current retail products once if any newly added PriceMap has empty rates
+    let cachedRetailRates: any[] | null = null;
+    const getDefaultRetailRates = async () => {
+      if (cachedRetailRates) return cachedRetailRates;
+      const currentRetail = await Product.find({
+        $or: [
+          { productType: 'Retail' },
+          { productType: 'Both' },
+          { productType: { $exists: false } },
+          { productType: null },
+          { productType: '' },
+        ],
+      }).sort({ slNo: 1 });
+      cachedRetailRates = currentRetail.map((p) => ({
+        productId: String(p._id),
+        code: p.slNo,
+        productName: p.name.trim(),
+        quantity: p.qty || 1,
+        rate: p.rate || 0,
+      }));
+      return cachedRetailRates;
+    };
+
+    for (const item of validItems) {
+      const itemName = String(item.name).trim();
+      const existingDoc = await PriceMap.findOne({ name: itemName, year: yearFilter });
+      let ratesToSave = Array.isArray(item.rates) ? item.rates : [];
+
+      if (ratesToSave.length === 0) {
+        if (existingDoc && Array.isArray(existingDoc.rates) && existingDoc.rates.length > 0) {
+          ratesToSave = existingDoc.rates;
+        } else {
+          ratesToSave = await getDefaultRetailRates();
+        }
+      }
+
+      if (existingDoc) {
+        existingDoc.name = itemName;
+        existingDoc.rates = ratesToSave;
+        existingDoc.year = currentYear;
+        await existingDoc.save();
+      } else {
+        await PriceMap.create({
           name: itemName,
-          rates: Array.isArray(item.rates) ? item.rates : [],
+          rates: ratesToSave,
           year: currentYear,
-        },
-        { upsert: true, new: true }
-      );
+        });
+      }
     }
 
-    const updatedList = await PriceMap.find({ year: currentYear }).sort({ createdAt: 1 });
+    const updatedList = await PriceMap.find({ year: yearFilter }).sort({ createdAt: 1 });
 
     res.status(200).json({
       success: true,

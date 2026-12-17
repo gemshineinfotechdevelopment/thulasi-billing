@@ -1,9 +1,11 @@
 // Billing Multi-Session and Draft Persistence Manager
 
+export type ParticularMode = 'ESTIMATE' | 'QUOTATION' | 'WHOLESALE';
+
 export interface ParticularDraftSession {
   id: string;
   title: string;
-  mode: 'ESTIMATE' | 'QUOTATION';
+  mode: ParticularMode;
   customerNo: string;
   billDate: string;
   billNo: string;
@@ -84,8 +86,8 @@ const getTodayDateStr = (): string => {
   return `${day}-${month}-${year}`;
 };
 
-// Particular / Quotation Sessions
-export const getParticularSessions = (mode: 'ESTIMATE' | 'QUOTATION'): { sessions: ParticularDraftSession[]; activeId: string } => {
+// Particular / Quotation / Wholesale Sessions
+export const getParticularSessions = (mode: ParticularMode): { sessions: ParticularDraftSession[]; activeId: string } => {
   try {
     const raw = localStorage.getItem(`${PARTICULAR_SESSIONS_PREFIX}${mode.toLowerCase()}`);
     if (raw) {
@@ -107,7 +109,7 @@ export const getParticularSessions = (mode: 'ESTIMATE' | 'QUOTATION'): { session
 
   const defaultSession: ParticularDraftSession = {
     id: `session_${Date.now()}_1`,
-    title: mode === 'QUOTATION' ? 'Quotation 1' : 'Bill 1',
+    title: mode === 'QUOTATION' ? 'Quotation 1' : mode === 'WHOLESALE' ? 'Wholesale 1' : 'Bill 1',
     mode,
     customerNo: '',
     billDate: getTodayDateStr(),
@@ -118,7 +120,7 @@ export const getParticularSessions = (mode: 'ESTIMATE' | 'QUOTATION'): { session
     customerMobile: '',
     customerAddress: '',
     companyName: '',
-    productRows: [{ id: '1', particular: '', pktUnit: '1 Box', rate: '0', quantity: '1', amount: '0' }],
+    productRows: [{ id: '1', particular: '', pktUnit: mode === 'WHOLESALE' ? '1 Case' : '1 Box', rate: '0', quantity: '1', amount: '0' }],
     discountPercent: '0',
     discountRs: '0',
     packingRs: '',
@@ -131,7 +133,7 @@ export const getParticularSessions = (mode: 'ESTIMATE' | 'QUOTATION'): { session
   return { sessions: [defaultSession], activeId: defaultSession.id };
 };
 
-export const saveParticularSessions = (mode: 'ESTIMATE' | 'QUOTATION', sessions: ParticularDraftSession[], activeId: string) => {
+export const saveParticularSessions = (mode: ParticularMode, sessions: ParticularDraftSession[], activeId: string) => {
   try {
     localStorage.setItem(
       `${PARTICULAR_SESSIONS_PREFIX}${mode.toLowerCase()}`,

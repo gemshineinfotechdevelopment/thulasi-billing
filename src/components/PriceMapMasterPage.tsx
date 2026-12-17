@@ -49,6 +49,7 @@ export const PriceMapMasterPage: FC<PriceMapMasterPageProps> = ({
   const [priceMaps, setPriceMaps] = useState<PriceMapRecord[]>([]);
   const [selectedIndex, setSelectedIndex] = useState<number>(0);
   const [loading, setLoading] = useState(false);
+  const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false);
 
   // New Price Map Dialog
   const [openAddDialog, setOpenAddDialog] = useState(false);
@@ -92,6 +93,7 @@ export const PriceMapMasterPage: FC<PriceMapMasterPageProps> = ({
         }));
         setPriceMaps(initial);
       }
+      setHasUnsavedChanges(false);
     } catch (err) {
       console.error('Error loading price maps:', err);
     } finally {
@@ -130,7 +132,7 @@ export const PriceMapMasterPage: FC<PriceMapMasterPageProps> = ({
     setOpenAddDialog(true);
   };
 
-  const handleConfirmAdd = async () => {
+  const handleConfirmAdd = () => {
     const trimmed = newMapName.trim();
     if (!trimmed) {
       setToast({ open: true, message: 'Please enter a valid Price Map name', severity: 'error' });
@@ -151,9 +153,9 @@ export const PriceMapMasterPage: FC<PriceMapMasterPageProps> = ({
     const updated = [...priceMaps, newEntry];
     setPriceMaps(updated);
     setSelectedIndex(updated.length - 1);
+    setHasUnsavedChanges(true);
     setOpenAddDialog(false);
-    await syncPriceMaps(updated, selectedYear);
-    setToast({ open: true, message: `Price Map '${trimmed}' added successfully`, severity: 'success' });
+    setToast({ open: true, message: `Added '${trimmed}' to list. Click Save to apply.`, severity: 'info' });
   };
 
   // Handle Save
@@ -161,7 +163,13 @@ export const PriceMapMasterPage: FC<PriceMapMasterPageProps> = ({
     setLoading(true);
     try {
       const ok = await syncPriceMaps(priceMaps, selectedYear);
+      setHasUnsavedChanges(false);
       if (ok) {
+        const fresh = await fetchPriceMaps(selectedYear);
+        if (fresh) {
+          setPriceMaps(fresh);
+          setSelectedIndex((prev) => Math.max(0, Math.min(prev, fresh.length - 1)));
+        }
         setToast({ open: true, message: 'Price Map list saved successfully!', severity: 'success' });
       } else {
         setToast({ open: true, message: 'Saved locally (offline mode)', severity: 'info' });
@@ -182,14 +190,14 @@ export const PriceMapMasterPage: FC<PriceMapMasterPageProps> = ({
     setDeleteConfirmDialog({
       open: true,
       title: 'Delete Price Map',
-      message: `Are you sure you want to delete '${selectedItem.name}'? This cannot be undone.`,
-      onConfirm: async () => {
+      message: `Remove '${selectedItem.name}' from the list? Click Save afterwards to confirm deletion.`,
+      onConfirm: () => {
         const updated = priceMaps.filter((_, idx) => idx !== selectedIndex);
         setPriceMaps(updated);
         setSelectedIndex((prev) => Math.max(0, Math.min(prev, updated.length - 1)));
-        await syncPriceMaps(updated, selectedYear);
+        setHasUnsavedChanges(true);
         setDeleteConfirmDialog((prev) => ({ ...prev, open: false }));
-        setToast({ open: true, message: `Price Map '${selectedItem.name}' deleted`, severity: 'success' });
+        setToast({ open: true, message: `Removed '${selectedItem.name}' from list. Click Save to apply.`, severity: 'info' });
       },
     });
   };
@@ -211,7 +219,7 @@ export const PriceMapMasterPage: FC<PriceMapMasterPageProps> = ({
       const updated = [...priceMaps];
       updated[index] = { ...updated[index], name: trimmed };
       setPriceMaps(updated);
-      syncPriceMaps(updated, selectedYear);
+      setHasUnsavedChanges(true);
     }
     setEditingIndex(null);
   };
@@ -300,9 +308,27 @@ export const PriceMapMasterPage: FC<PriceMapMasterPageProps> = ({
             }}
           >
             {/* Header Label: Price Map list */}
-            <Typography sx={{ fontSize: '13px', fontWeight: 700, color: '#000000' }}>
-              Price Map list
-            </Typography>
+            <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+              <Typography sx={{ fontSize: '13px', fontWeight: 700, color: '#000000' }}>
+                Price Map list
+              </Typography>
+              {hasUnsavedChanges && (
+                <Typography
+                  sx={{
+                    fontSize: '10.5px',
+                    fontWeight: 700,
+                    color: '#B45309',
+                    bgcolor: '#FEF3C7',
+                    border: '1px solid #F59E0B',
+                    px: 0.8,
+                    py: 0.1,
+                    borderRadius: '3px',
+                  }}
+                >
+                  Unsaved changes — Click Save
+                </Typography>
+              )}
+            </Box>
 
             {/* DataGridView Container (Matching Reference Image 1) */}
             <TableContainer
@@ -396,11 +422,10 @@ export const PriceMapMasterPage: FC<PriceMapMasterPageProps> = ({
                           )}
                         </TableCell>
 
-                        {/* PriceMapName Value Cell: clicking this shop opens Product Price Map */}
+                        {/* PriceMapName Value Cell: single click selects row for Delete/Save; clicking "Open" or double-click opens Product Price Map */}
                         <TableCell
                           onClick={() => {
                             setSelectedIndex(idx);
-                            handleOpenProductPriceMap(item.name);
                           }}
                           sx={{
                             py: 0.3,
@@ -444,14 +469,21 @@ export const PriceMapMasterPage: FC<PriceMapMasterPageProps> = ({
                             >
                               <span>{item.name}</span>
                               <Typography
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  setSelectedIndex(idx);
+                                  handleOpenProductPriceMap(item.name);
+                                }}
                                 sx={{
                                   fontSize: '10px',
                                   color: isSelected ? '#DCEBFA' : '#64748B',
-                                  fontWeight: 500,
+                                  fontWeight: 600,
                                   pr: 0.5,
+                                  cursor: 'pointer',
+                                  '&:hover': { textDecoration: 'underline' },
                                 }}
                               >
-                                {isSelected ? 'Click to Open ▶' : 'Open ▶'}
+                                {isSelected ? 'Open ▶' : 'Open ▶'}
                               </Typography>
                             </Box>
                           )}

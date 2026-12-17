@@ -482,7 +482,14 @@ export const createParticular = async (req: Request, res: Response, next: NextFu
       date: rawDate,
       year: targetYear,
       products: products || [],
-      billType: billType === 'GST' ? 'GST' : (billType === 'QUOTATION' ? 'QUOTATION' : 'REGULAR'),
+      billType:
+        billType === 'GST'
+          ? 'GST'
+          : billType === 'QUOTATION'
+          ? 'QUOTATION'
+          : billType === 'WHOLESALE'
+          ? 'WHOLESALE'
+          : 'REGULAR',
       placeOfSupply: placeOfSupply || '',
       reverseCharge: reverseCharge || 'No',
       vehicleNo: vehicleNo || '',

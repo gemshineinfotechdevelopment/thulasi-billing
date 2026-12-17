@@ -46,7 +46,7 @@ interface DuplicateBillModalProps {
   open: boolean;
   onClose: () => void;
   templateBill: any;
-  mode: 'ESTIMATE' | 'QUOTATION' | 'GST';
+  mode: 'ESTIMATE' | 'QUOTATION' | 'GST' | 'WHOLESALE';
   selectedYear?: number;
   onSuccess?: (createdBills: any[]) => void;
 }
@@ -489,11 +489,33 @@ export const DuplicateBillModal: FC<DuplicateBillModalProps> = ({
                 Source Bill Details:
               </Typography>
               <Chip
-                label={mode === 'QUOTATION' ? 'QUOTATION' : (mode === 'GST' ? 'TAX BILL (GST)' : 'ESTIMATE')}
+                label={
+                  mode === 'QUOTATION'
+                    ? 'QUOTATION'
+                    : mode === 'GST'
+                    ? 'TAX BILL (GST)'
+                    : mode === 'WHOLESALE'
+                    ? 'WHOLESALE'
+                    : 'ESTIMATE'
+                }
                 size="small"
                 sx={{
-                  bgcolor: mode === 'QUOTATION' ? '#FEF3C7' : (mode === 'GST' ? '#E0E7FF' : '#DCFCE7'),
-                  color: mode === 'QUOTATION' ? '#92400E' : (mode === 'GST' ? '#3730A3' : '#166534'),
+                  bgcolor:
+                    mode === 'QUOTATION'
+                      ? '#FEF3C7'
+                      : mode === 'GST'
+                      ? '#E0E7FF'
+                      : mode === 'WHOLESALE'
+                      ? '#F3E8FF'
+                      : '#DCFCE7',
+                  color:
+                    mode === 'QUOTATION'
+                      ? '#92400E'
+                      : mode === 'GST'
+                      ? '#3730A3'
+                      : mode === 'WHOLESALE'
+                      ? '#6D28D9'
+                      : '#166534',
                   fontWeight: 800,
                   fontSize: '11px',
                   height: '22px',

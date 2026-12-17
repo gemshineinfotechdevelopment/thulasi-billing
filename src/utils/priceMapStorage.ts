@@ -55,7 +55,11 @@ export const fetchPriceMaps = async (year?: number | string): Promise<PriceMapRe
 export const syncPriceMaps = async (maps: PriceMapRecord[], year?: number | string): Promise<boolean> => {
   saveLocalPriceMaps(maps, year);
   try {
-    await PriceMapsApi.saveAll(maps, year);
+    const saved = await PriceMapsApi.saveAll(maps, year);
+    const savedList = Array.isArray(saved) ? saved : (saved as any)?.data;
+    if (Array.isArray(savedList)) {
+      saveLocalPriceMaps(savedList, year, true);
+    }
     return true;
   } catch (err) {
     console.warn('Could not sync PriceMaps to remote API:', err);

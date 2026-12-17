@@ -328,6 +328,8 @@ export const SalesPage: FC<SalesPageProps> = ({ onNewEstimate, onNewQuotation, o
       subtotal: bill.subtotal || bill.amount,
       amount: String(bill.amount || bill.total || '0'),
       total: String(bill.total || '0'),
+      isWholesale: bill.billType === 'WHOLESALE',
+      invoiceTitle: bill.billType === 'WHOLESALE' ? 'WHOLESALE ESTIMATE' : undefined,
       pdfData: bill.pdfData || bill.pdfUrl || '',
       pdfUrl: bill.pdfUrl || '',
       products: (bill.products || []).map((p: any) => ({
@@ -487,7 +489,7 @@ export const SalesPage: FC<SalesPageProps> = ({ onNewEstimate, onNewQuotation, o
                 letterSpacing: '0.01em',
               }}
             >
-              Sales Register (Estimate Bills)
+              Reports (Sales & Estimate Bills)
             </Typography>
             <Box
               sx={{
@@ -1462,7 +1464,7 @@ export const SalesPage: FC<SalesPageProps> = ({ onNewEstimate, onNewQuotation, o
         <DateRangePrintModal
           open={openDatePrintModal}
           onClose={() => setOpenDatePrintModal(false)}
-          title="Sales Estimate Bills Report"
+          title="Reports - Sales & Estimate Bills"
           subtitle="Filter and print Estimate Bills list on standard A4 format"
           items={filteredBills}
           getDateFromItem={(item) => item.date || item.createdAt || ''}

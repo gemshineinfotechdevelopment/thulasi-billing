@@ -97,6 +97,77 @@ export function getNormalizedRetailProducts(rawProducts: any[]): RetailProductIt
 }
 
 /**
+ * Filters and normalizes products to Wholesale sales products from Product Master
+ * (productType === 'Wholesale' or 'Both'), guaranteeing strictly unique serial numbers (slNo).
+ * Falls back to retail products if no wholesale-specific products exist yet.
+ */
+export function getNormalizedWholesaleProducts(rawProducts: any[]): RetailProductItem[] {
+  if (!Array.isArray(rawProducts) || rawProducts.length === 0) {
+    return [];
+  }
+
+  const wholesaleOnly = rawProducts.filter(
+    (p: any) => p.productType === 'Wholesale' || p.productType === 'Both'
+  );
+
+  if (wholesaleOnly.length === 0) {
+    return getNormalizedRetailProducts(rawProducts);
+  }
+
+  const usedSlNos = new Set<number>();
+  let nextAvailable = 1;
+
+  const deduplicated = wholesaleOnly.map((p) => {
+    const rawNum = Number(p.slNo);
+    if (Number.isInteger(rawNum) && rawNum > 0 && !usedSlNos.has(rawNum)) {
+      usedSlNos.add(rawNum);
+      return { p, slNo: rawNum };
+    }
+    return { p, slNo: -1 };
+  });
+
+  const result: RetailProductItem[] = deduplicated.map(({ p, slNo }) => {
+    let finalSlNo = slNo;
+    if (finalSlNo === -1) {
+      while (usedSlNos.has(nextAvailable)) {
+        nextAvailable++;
+      }
+      finalSlNo = nextAvailable;
+      usedSlNos.add(finalSlNo);
+    }
+
+    const id = String(p._id || p.id || `wholesale-${finalSlNo}`);
+    const name = String(p.name || '').trim();
+    const rate = typeof p.rate === 'number' ? p.rate : parseFloat(p.rate) || 0;
+    const mrp = typeof p.mrp === 'number' ? p.mrp : parseFloat(p.mrp) || rate;
+    const unit = String(p.unit || '1 Case').trim() || '1 Case';
+    const category = String(p.category || 'General').trim() || 'General';
+    const hsn = String(p.hsn || '3604').trim() || '3604';
+
+    return {
+      _id: id,
+      id,
+      slNo: finalSlNo,
+      code: String(finalSlNo),
+      sku: String(p.sku || finalSlNo),
+      name,
+      category,
+      rate,
+      mrp,
+      unit,
+      qty: typeof p.qty === 'number' && p.qty >= 0 ? p.qty : (p.isOutOfStock ? 0 : 1),
+      pcs: typeof p.pcs === 'number' && p.pcs >= 0 ? p.pcs : (Number(p.pcs) || 0),
+      isOutOfStock: Boolean(p.isOutOfStock || (typeof p.qty === 'number' && p.qty <= 0)),
+      productType: p.productType || 'Wholesale',
+      hsn,
+      year: p.year ? Number(p.year) : undefined,
+    };
+  });
+
+  return result.sort((a, b) => a.slNo - b.slNo);
+}
+
+/**
  * Lookup helper to find a retail product by exact S.No, code, or sku
  */
 export function findRetailProductByCode<T extends { slNo?: number | string; code?: string; sku?: string; name?: string }>(

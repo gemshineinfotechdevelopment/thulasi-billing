@@ -50,6 +50,7 @@ export interface BillPrintData {
   pdfData?: string;
   pdfUrl?: string;
   isEstimate?: boolean;
+  isWholesale?: boolean;
   title?: string;
   invoiceTitle?: string;
 }
@@ -369,7 +370,8 @@ export const BillPrintTemplate: React.FC<BillPrintTemplateProps> = ({ bill }) =>
   const grandTotalNum = rawTotalNum > 0 ? rawTotalNum : Math.round(netCalculated);
 
   const formattedDate = formatBillDate(bill.date);
-  const invoiceTitle = bill.invoiceTitle || bill.title || (bill.isEstimate ? 'Estimate' : 'Estimate');
+  const invoiceTitle = bill.invoiceTitle || bill.title || (bill.isWholesale ? 'WHOLESALE ESTIMATE' : bill.isEstimate ? 'Estimate' : 'Estimate');
+  const isWholesaleBill = Boolean(bill.isWholesale || String(invoiceTitle).toUpperCase().includes('WHOLESALE'));
 
   // Paginate items to guarantee exact match with photo
   const pages = paginateProducts(products);
@@ -731,7 +733,7 @@ export const BillPrintTemplate: React.FC<BillPrintTemplateProps> = ({ bill }) =>
                         fontWeight: 700,
                       }}
                     >
-                      Qty
+                      {isWholesaleBill ? 'Case' : 'Qty'}
                     </th>
                     <th
                       style={{

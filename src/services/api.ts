@@ -353,6 +353,51 @@ export const DespatchApi = {
     ),
 };
 
+// Inventory / Purchase Entry API
+export interface PurchaseEntryItemPayload {
+  productId?: string;
+  productName: string;
+  sku?: string;
+  category?: string;
+  unit?: string;
+  quantity: number;
+  pcs?: number;
+  rate: number;
+  amount: number;
+}
+
+export interface PurchaseEntryRecord {
+  _id?: string;
+  purchaseNo: string;
+  date: string;
+  supplierName: string;
+  invoiceNo?: string;
+  destination: 'Godown' | 'Shop';
+  items: PurchaseEntryItemPayload[];
+  totalAmount: number;
+  notes?: string;
+  year: number;
+  createdAt?: string;
+}
+
+export const InventoryApi = {
+  getSummary: (year?: number | string) => {
+    const qs = year && year !== 'ALL' ? `?year=${year}` : '';
+    return request<any[]>(`/inventory${qs}`);
+  },
+  getPurchases: (year?: number | string) => {
+    const qs = year && year !== 'ALL' ? `?year=${year}` : '';
+    return request<PurchaseEntryRecord[]>(`/inventory/purchases${qs}`);
+  },
+  createPurchase: (data: Partial<PurchaseEntryRecord>) =>
+    request<PurchaseEntryRecord>('/inventory/purchases', {
+      method: 'POST',
+      body: JSON.stringify(data),
+    }),
+  deletePurchase: (id: string) =>
+    request<any>(`/inventory/purchases/${id}`, { method: 'DELETE' }),
+};
+
 // Health Check API
 export const HealthApi = {
   check: () => request<{ status: string; message: string; port?: number | string; timestamp: string }>('/health'),
