@@ -59,6 +59,9 @@ export const CompaniesPage: FC<CompaniesPageProps> = ({ onAddCompany }) => {
     gstin: '',
     address: '',
   });
+
+
+  
   const [editLoading, setEditLoading] = useState(false);
 
   const fetchCompanies = async () => {
