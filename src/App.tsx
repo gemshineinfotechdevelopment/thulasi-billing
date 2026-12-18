@@ -3,7 +3,7 @@ import { ThemeProvider, CssBaseline, Box } from '@mui/material';
 import { theme } from './theme/theme';
 import { Navbar, type NavTab } from './components/Navbar';
 import { LoginPage } from './components/LoginPage';
-import { CategoriesPage } from './components/CategoriesPage';
+// import { CategoriesPage } from './components/CategoriesPage';
 import { ProductsPage } from './components/ProductsPage';
 import { SalesPage } from './components/SalesPage';
 import { AllCustomersPage } from './components/AllCustomersPage';
@@ -38,7 +38,7 @@ const VALID_TABS = [
   'Journal Entry',
   'Product',
   // 'Quotation',
-  'Categories',
+  // 'Categories',
   // 'Stock',
   'GST Bill',
   'Despatch',
@@ -401,8 +401,8 @@ function App() {
           {/* Despatch Tab */}
           {activeTab === 'Despatch' && <DespatchPage />}
 
-          {/* Categories Tab */}
-          {activeTab === 'Categories' && <CategoriesPage />}
+          {/* Categories Tab (Disabled / Commented out from UI) */}
+          {/* {activeTab === 'Categories' && <CategoriesPage />} */}
 
           {/* Stock & Sales Analytics Tab (Disabled / Commented out from UI) */}
           {/* {activeTab === 'Stock' && <StockPage />} */}
