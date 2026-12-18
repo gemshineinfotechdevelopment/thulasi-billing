@@ -21,7 +21,7 @@ import SettingsRoundedIcon from '@mui/icons-material/SettingsRounded';
 import MenuRoundedIcon from '@mui/icons-material/MenuRounded';
 import CloseRoundedIcon from '@mui/icons-material/CloseRounded';
 import PeopleAltRoundedIcon from '@mui/icons-material/PeopleAltRounded';
-import CategoryRoundedIcon from '@mui/icons-material/CategoryRounded';
+// import CategoryRoundedIcon from '@mui/icons-material/CategoryRounded';
 import Inventory2RoundedIcon from '@mui/icons-material/Inventory2Rounded';
 import ReceiptLongRoundedIcon from '@mui/icons-material/ReceiptLongRounded';
 import DescriptionRoundedIcon from '@mui/icons-material/DescriptionRounded';
@@ -58,11 +58,10 @@ export type NavTab =
   | 'Cash Entry'
   | 'Journal Entry'
   | 'Product'
-  | 'Categories'
   | 'GST Bill'
   | 'Despatch'
   | 'Settings';
-// Disabled from UI: 'Quotation' | 'Stock' | 'Chits'
+// Disabled from UI: 'Quotation' | 'Categories' | 'Stock' | 'Chits'
 
 interface NavbarProps {
   activeTab?: NavTab;
@@ -230,7 +229,7 @@ export const Navbar: FC<NavbarProps> = ({
     { label: 'Purchase Entry', tabKey: 'Purchase Entry' },
     { label: 'Transaction', dropdownKey: 'transaction' },
     // { label: 'Quotation', tabKey: 'Quotation' },
-    { label: 'Categories', tabKey: 'Categories' },
+    // { label: 'Categories', tabKey: 'Categories' },
     // { label: 'Stock', tabKey: 'Stock' },
     { label: 'Despatch', tabKey: 'Despatch' },
     { label: 'Reports', tabKey: 'Reports' },
@@ -718,7 +717,7 @@ export const Navbar: FC<NavbarProps> = ({
             { label: 'Journal Entry (Transaction)', tab: 'Journal Entry' as NavTab, icon: <MenuBookRoundedIcon sx={{ fontSize: 18 }} /> },
             { label: 'Product Master', tab: 'Product' as NavTab, icon: <Inventory2RoundedIcon sx={{ fontSize: 18 }} /> },
             // { label: 'Quotation', tab: 'Quotation' as NavTab, icon: <RequestQuoteRoundedIcon sx={{ fontSize: 18 }} /> },
-            { label: 'Categories', tab: 'Categories' as NavTab, icon: <CategoryRoundedIcon sx={{ fontSize: 18 }} /> },
+            // { label: 'Categories', tab: 'Categories' as NavTab, icon: <CategoryRoundedIcon sx={{ fontSize: 18 }} /> },
             // { label: 'Stock (Sales)', tab: 'Stock' as NavTab, icon: <TrendingUpRoundedIcon sx={{ fontSize: 18 }} /> },
             { label: 'Despatch', tab: 'Despatch' as NavTab, icon: <LocalShippingRoundedIcon sx={{ fontSize: 18 }} /> },
             { label: 'Reports', tab: 'Reports' as NavTab, icon: <AssessmentRoundedIcon sx={{ fontSize: 18 }} /> },
