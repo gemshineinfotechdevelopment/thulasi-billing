@@ -27,11 +27,7 @@ import ReceiptLongRoundedIcon from '@mui/icons-material/ReceiptLongRounded';
 import DescriptionRoundedIcon from '@mui/icons-material/DescriptionRounded';
 // import RequestQuoteRoundedIcon from '@mui/icons-material/RequestQuoteRounded';
 import LocalShippingRoundedIcon from '@mui/icons-material/LocalShippingRounded';
-import PriceChangeRoundedIcon from '@mui/icons-material/PriceChangeRounded';
-import ShoppingCartRoundedIcon from '@mui/icons-material/ShoppingCartRounded';
-import AltRouteRoundedIcon from '@mui/icons-material/AltRouteRounded';
 import StorefrontRoundedIcon from '@mui/icons-material/StorefrontRounded';
-import ArrowDropDownRoundedIcon from '@mui/icons-material/ArrowDropDownRounded';
 // import TrendingUpRoundedIcon from '@mui/icons-material/TrendingUpRounded';
 import LockResetRoundedIcon from '@mui/icons-material/LockResetRounded';
 import GetAppRoundedIcon from '@mui/icons-material/GetAppRounded';
@@ -72,14 +68,25 @@ interface NavbarProps {
   onSelectProductSubPage?: (subPage: ProductSubPage) => void;
 }
 
+interface DropdownSubItem {
+  label: string;
+  tabKey: NavTab;
+}
+
 interface ErpMenuItem {
   label: string;
   tabKey?: NavTab;
-  isSalesDropdown?: boolean;
+  dropdownKey?: 'master' | 'sales';
+  dropdownItems?: DropdownSubItem[];
   isAction?: boolean;
 }
 
-const SALES_DROPDOWN_ITEMS: Array<{ label: string; tabKey: NavTab }> = [
+const MASTER_DROPDOWN_ITEMS: DropdownSubItem[] = [
+  { label: 'Customers', tabKey: 'All Customers' },
+  { label: 'Product Master', tabKey: 'Product' },
+];
+
+const SALES_DROPDOWN_ITEMS: DropdownSubItem[] = [
   { label: 'Purchase Entry', tabKey: 'Purchase Entry' },
   { label: 'Whole Sale', tabKey: 'Wholesale' },
   { label: 'Tax Bill', tabKey: 'GST Bill' },
@@ -93,8 +100,7 @@ export const Navbar: FC<NavbarProps> = ({
   onSelectProductSubPage,
 }) => {
   const [anchorEl, setAnchorEl] = useState<null | HTMLElement>(null);
-  const [productMenuAnchorEl, setProductMenuAnchorEl] = useState<null | HTMLElement>(null);
-  const [salesMenuOpen, setSalesMenuOpen] = useState(false);
+  const [openDropdown, setOpenDropdown] = useState<'master' | 'sales' | null>(null);
   const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
   const [changePasswordOpen, setChangePasswordOpen] = useState(false);
   const [installModalOpen, setInstallModalOpen] = useState(false);
@@ -214,10 +220,9 @@ export const Navbar: FC<NavbarProps> = ({
   // const isSuperAdmin = currentUserRole === 'superadmin';
 
   const erpMenuItems: ErpMenuItem[] = [
-    { label: 'Customers', tabKey: 'All Customers' },
-    { label: 'Sales', isSalesDropdown: true },
+    { label: 'Master', dropdownKey: 'master', dropdownItems: MASTER_DROPDOWN_ITEMS },
+    { label: 'Sales', dropdownKey: 'sales', dropdownItems: SALES_DROPDOWN_ITEMS },
     { label: 'Estimate', tabKey: 'Estimate' },
-    { label: 'Product Master', tabKey: 'Product' },
     // { label: 'Quotation', tabKey: 'Quotation' },
     { label: 'Categories', tabKey: 'Categories' },
     // { label: 'Stock', tabKey: 'Stock' },
@@ -427,17 +432,17 @@ export const Navbar: FC<NavbarProps> = ({
         <Box sx={{ display: 'flex', alignItems: 'center', gap: { xs: 1, sm: 2 } }}>
           {erpMenuItems.map((item, index) => {
             const isTabActive = item.tabKey && activeTab === item.tabKey;
-            const isProductMaster = item.tabKey === 'Product';
-            const isSalesMenu = Boolean(item.isSalesDropdown);
-            const isSalesChildActive =
-              activeTab === 'Purchase Entry' || activeTab === 'Wholesale' || activeTab === 'GST Bill';
 
-            if (isSalesMenu) {
+            if (item.dropdownKey && item.dropdownItems) {
+              const dropdownKey = item.dropdownKey;
+              const isMenuOpen = openDropdown === dropdownKey;
+              const isChildActive = item.dropdownItems.some((sub) => sub.tabKey === activeTab);
+
               return (
                 <Box
                   key={index}
-                  onMouseEnter={() => setSalesMenuOpen(true)}
-                  onMouseLeave={() => setSalesMenuOpen(false)}
+                  onMouseEnter={() => setOpenDropdown(dropdownKey)}
+                  onMouseLeave={() => setOpenDropdown(null)}
                   sx={{
                     position: 'relative',
                     display: 'flex',
@@ -445,7 +450,7 @@ export const Navbar: FC<NavbarProps> = ({
                   }}
                 >
                   <Box
-                    onClick={() => setSalesMenuOpen((prev) => !prev)}
+                    onClick={() => setOpenDropdown((prev) => (prev === dropdownKey ? null : dropdownKey))}
                     sx={{
                       cursor: 'pointer',
                       py: 0.3,
@@ -454,8 +459,8 @@ export const Navbar: FC<NavbarProps> = ({
                       display: 'flex',
                       alignItems: 'center',
                       gap: 0.2,
-                      backgroundColor: isSalesChildActive || salesMenuOpen ? '#D2E3F5' : 'transparent',
-                      border: isSalesChildActive || salesMenuOpen ? '1px solid #99BBE8' : '1px solid transparent',
+                      backgroundColor: isChildActive || isMenuOpen ? '#D2E3F5' : 'transparent',
+                      border: isChildActive || isMenuOpen ? '1px solid #99BBE8' : '1px solid transparent',
                       '&:hover': {
                         backgroundColor: '#DCEBFA',
                         borderColor: '#A8C7EE',
@@ -467,16 +472,16 @@ export const Navbar: FC<NavbarProps> = ({
                     <Typography
                       sx={{
                         fontSize: '12.5px',
-                        fontWeight: isSalesChildActive ? 800 : 600,
-                        color: isSalesChildActive ? '#1E3A8A' : '#0F172A',
+                        fontWeight: isChildActive ? 800 : 600,
+                        color: isChildActive ? '#1E3A8A' : '#0F172A',
                       }}
                     >
                       {item.label}
                     </Typography>
                   </Box>
 
-                  {/* Classic Windows Hover Dropdown below Sales */}
-                  {salesMenuOpen && (
+                  {/* Classic Windows Hover Dropdown */}
+                  {isMenuOpen && (
                     <Box
                       sx={{
                         position: 'absolute',
@@ -491,13 +496,13 @@ export const Navbar: FC<NavbarProps> = ({
                         zIndex: 1300,
                       }}
                     >
-                      {SALES_DROPDOWN_ITEMS.map((sub) => {
+                      {item.dropdownItems.map((sub) => {
                         const isSubSelected = activeTab === sub.tabKey;
                         return (
                           <Box
                             key={sub.tabKey}
                             onClick={() => {
-                              setSalesMenuOpen(false);
+                              setOpenDropdown(null);
                               handleTabClick(sub.tabKey);
                             }}
                             sx={{
@@ -532,64 +537,6 @@ export const Navbar: FC<NavbarProps> = ({
                       })}
                     </Box>
                   )}
-                </Box>
-              );
-            }
-
-            if (isProductMaster) {
-              return (
-                <Box
-                  key={index}
-                  sx={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    borderRadius: '3px',
-                    backgroundColor: isTabActive ? '#D2E3F5' : 'transparent',
-                    border: isTabActive ? '1px solid #99BBE8' : '1px solid transparent',
-                    '&:hover': {
-                      backgroundColor: '#DCEBFA',
-                      borderColor: '#A8C7EE',
-                    },
-                    transition: 'all 0.1s ease',
-                  }}
-                >
-                  <Box
-                    onClick={() => item.tabKey && handleTabClick(item.tabKey)}
-                    sx={{
-                      cursor: 'pointer',
-                      py: 0.3,
-                      pl: 0.8,
-                      pr: 0.2,
-                      whiteSpace: 'nowrap',
-                    }}
-                  >
-                    <Typography
-                      sx={{
-                        fontSize: '12.5px',
-                        fontWeight: isTabActive ? 800 : 600,
-                        color: isTabActive ? '#1E3A8A' : '#0F172A',
-                      }}
-                    >
-                      {item.label}
-                    </Typography>
-                  </Box>
-                  <Tooltip title="Product Master Pages Dropdown" arrow>
-                    <IconButton
-                      size="small"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        setProductMenuAnchorEl(e.currentTarget);
-                      }}
-                      sx={{
-                        p: 0.1,
-                        mr: 0.2,
-                        color: isTabActive ? '#1E3A8A' : '#475569',
-                        '&:hover': { color: '#1E3A8A' },
-                      }}
-                    >
-                      <ArrowDropDownRoundedIcon sx={{ fontSize: 18 }} />
-                    </IconButton>
-                  </Tooltip>
                 </Box>
               );
             }
@@ -729,70 +676,6 @@ export const Navbar: FC<NavbarProps> = ({
             Exit / Logout
           </Typography>
         </MenuItem>
-      </Menu>
-
-      {/* Product Master Sub-Page Dropdown Menu */}
-      <Menu
-        anchorEl={productMenuAnchorEl}
-        open={Boolean(productMenuAnchorEl)}
-        onClose={() => setProductMenuAnchorEl(null)}
-        transformOrigin={{ horizontal: 'left', vertical: 'top' }}
-        anchorOrigin={{ horizontal: 'left', vertical: 'bottom' }}
-        slotProps={{
-          paper: {
-            sx: {
-              borderRadius: '6px',
-              minWidth: '240px',
-              boxShadow: '0 6px 20px rgba(0, 0, 0, 0.14)',
-              border: '1px solid #B0C4DE',
-              backgroundColor: '#FFFFFF',
-              mt: 0.5,
-              p: 0.5,
-            },
-          },
-        }}
-      >
-        <Box sx={{ px: 1.5, py: 0.5 }}>
-          <Typography sx={{ fontSize: '11px', fontWeight: 800, color: '#64748B', textTransform: 'uppercase' }}>
-            Product Master Pages
-          </Typography>
-        </Box>
-        <Divider sx={{ my: 0.5, borderColor: '#E2E8F0' }} />
-        {PRODUCT_SUB_PAGES.map((page) => {
-          const isSelected = activeTab === 'Product' && productSubPage === page.id;
-          return (
-            <MenuItem
-              key={page.id}
-              onClick={() => {
-                setProductMenuAnchorEl(null);
-                if (onSelectProductSubPage) onSelectProductSubPage(page.id);
-                handleTabClick('Product');
-              }}
-              sx={{
-                py: 0.8,
-                px: 1.2,
-                borderRadius: '4px',
-                bgcolor: isSelected ? page.badgeBg : 'transparent',
-                '&:hover': { bgcolor: '#F1F5F9' },
-              }}
-            >
-              <ListItemIcon sx={{ minWidth: '28px' }}>
-                {page.id === 'pricemap master' && <PriceChangeRoundedIcon sx={{ fontSize: 17, color: '#0284C7' }} />}
-                {page.id === 'product-Retail sales' && <ShoppingCartRoundedIcon sx={{ fontSize: 17, color: '#16A34A' }} />}
-                {page.id === 'product-price map' && <AltRouteRoundedIcon sx={{ fontSize: 17, color: '#EA580C' }} />}
-                {page.id === 'product-whole sales' && <StorefrontRoundedIcon sx={{ fontSize: 17, color: '#7C3AED' }} />}
-              </ListItemIcon>
-              <Box>
-                <Typography sx={{ fontSize: '12.5px', fontWeight: isSelected ? 800 : 600, color: isSelected ? page.badgeText : '#0F172A' }}>
-                  {page.label}
-                </Typography>
-                <Typography sx={{ fontSize: '10.5px', color: '#64748B' }}>
-                  {page.description}
-                </Typography>
-              </Box>
-            </MenuItem>
-          );
-        })}
       </Menu>
 
       {/* Mobile Drawer */}
