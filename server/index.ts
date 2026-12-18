@@ -23,6 +23,7 @@ import priceMapRoutes from './routes/priceMapRoutes';
 import despatchRoutes from './routes/despatchRoutes';
 import chitRoutes from './routes/chitRoutes';
 import inventoryRoutes from './routes/inventoryRoutes';
+import transactionRoutes from './routes/transactionRoutes';
 import { seedDefaultAdmin } from './controllers/authController';
 import { backfillMissingYears } from './utils/yearUtils';
 
@@ -126,6 +127,7 @@ app.use('/api/pricemaps', priceMapRoutes);
 app.use('/api/despatches', despatchRoutes);
 app.use('/api/chits', chitRoutes);
 app.use('/api/inventory', inventoryRoutes);
+app.use('/api/transactions', transactionRoutes);
 
 // 404 Handler for Unmatched API routes
 app.use('/api', (req: Request, res: Response) => {

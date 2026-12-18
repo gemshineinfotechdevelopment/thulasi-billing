@@ -398,6 +398,54 @@ export const InventoryApi = {
     request<any>(`/inventory/purchases/${id}`, { method: 'DELETE' }),
 };
 
+// Transactions API (Cash Entry & Journal Entry)
+export interface TransactionRecord {
+  _id?: string;
+  entryType: 'CASH' | 'JOURNAL';
+  voucherNo: string;
+  date: string;
+  year: number;
+  cashType?: 'RECEIPT' | 'PAYMENT';
+  partyName?: string;
+  paymentMode?: 'CASH' | 'UPI' | 'BANK';
+  debitAccount?: string;
+  creditAccount?: string;
+  amount: number;
+  narration?: string;
+  createdAt?: string;
+}
+
+export const TransactionsApi = {
+  getAll: (entryType?: 'CASH' | 'JOURNAL', year?: number | string) => {
+    const params = new URLSearchParams();
+    if (entryType) params.append('entryType', entryType);
+    if (year !== undefined && year !== null && String(year).toUpperCase() !== 'ALL') {
+      params.append('year', String(year));
+    }
+    const qs = params.toString();
+    return request<TransactionRecord[]>(`/transactions${qs ? `?${qs}` : ''}`);
+  },
+  getNextVoucherNo: (entryType: 'CASH' | 'JOURNAL', year?: number | string) => {
+    const params = new URLSearchParams({ entryType });
+    if (year !== undefined && year !== null && String(year).toUpperCase() !== 'ALL') {
+      params.append('year', String(year));
+    }
+    return request<{ nextVoucherNo: string }>(`/transactions/next-voucher?${params.toString()}`);
+  },
+  create: (data: Partial<TransactionRecord>) =>
+    request<TransactionRecord>('/transactions', {
+      method: 'POST',
+      body: JSON.stringify(data),
+    }),
+  update: (id: string, data: Partial<TransactionRecord>) =>
+    request<TransactionRecord>(`/transactions/${id}`, {
+      method: 'PUT',
+      body: JSON.stringify(data),
+    }),
+  delete: (id: string) =>
+    request<any>(`/transactions/${id}`, { method: 'DELETE' }),
+};
+
 // Health Check API
 export const HealthApi = {
   check: () => request<{ status: string; message: string; port?: number | string; timestamp: string }>('/health'),

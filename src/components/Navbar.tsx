@@ -37,6 +37,8 @@ import LockResetRoundedIcon from '@mui/icons-material/LockResetRounded';
 import GetAppRoundedIcon from '@mui/icons-material/GetAppRounded';
 import AddShoppingCartRoundedIcon from '@mui/icons-material/AddShoppingCartRounded';
 import AssessmentRoundedIcon from '@mui/icons-material/AssessmentRounded';
+import AccountBalanceWalletRoundedIcon from '@mui/icons-material/AccountBalanceWalletRounded';
+import MenuBookRoundedIcon from '@mui/icons-material/MenuBookRounded';
 // import SavingsRoundedIcon from '@mui/icons-material/SavingsRounded';
 import { getStoredSettings, type CompanySettings } from './SettingsPage';
 import { HealthApi, API_BASE_URL } from '../services/api';
@@ -57,6 +59,8 @@ export type NavTab =
   | 'Purchase Entry'
   | 'Estimate'
   | 'Wholesale'
+  | 'Cash Entry'
+  | 'Journal Entry'
   | 'Product'
   | 'Categories'
   | 'GST Bill'
@@ -72,18 +76,26 @@ interface NavbarProps {
   onSelectProductSubPage?: (subPage: ProductSubPage) => void;
 }
 
+type HoverDropdownKey = 'sales' | 'transaction';
+
 interface ErpMenuItem {
   label: string;
   tabKey?: NavTab;
-  isSalesDropdown?: boolean;
+  dropdownKey?: HoverDropdownKey;
   isAction?: boolean;
 }
 
-const SALES_DROPDOWN_ITEMS: Array<{ label: string; tabKey: NavTab }> = [
-  { label: 'Purchase Entry', tabKey: 'Purchase Entry' },
-  { label: 'Whole Sale', tabKey: 'Wholesale' },
-  { label: 'Tax Bill', tabKey: 'GST Bill' },
-];
+const DROPDOWN_MENUS: Record<HoverDropdownKey, Array<{ label: string; tabKey: NavTab }>> = {
+  sales: [
+    { label: 'Sales Invoice', tabKey: 'GST Bill' },
+    { label: 'Estimate', tabKey: 'Estimate' },
+    { label: 'Whole Sale', tabKey: 'Wholesale' },
+  ],
+  transaction: [
+    { label: 'Cash Entry', tabKey: 'Cash Entry' },
+    { label: 'Journal Entry', tabKey: 'Journal Entry' },
+  ],
+};
 
 export const Navbar: FC<NavbarProps> = ({
   activeTab = 'All Customers',
@@ -94,7 +106,7 @@ export const Navbar: FC<NavbarProps> = ({
 }) => {
   const [anchorEl, setAnchorEl] = useState<null | HTMLElement>(null);
   const [productMenuAnchorEl, setProductMenuAnchorEl] = useState<null | HTMLElement>(null);
-  const [salesMenuOpen, setSalesMenuOpen] = useState(false);
+  const [openDropdown, setOpenDropdown] = useState<HoverDropdownKey | null>(null);
   const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
   const [changePasswordOpen, setChangePasswordOpen] = useState(false);
   const [installModalOpen, setInstallModalOpen] = useState(false);
@@ -215,8 +227,9 @@ export const Navbar: FC<NavbarProps> = ({
 
   const erpMenuItems: ErpMenuItem[] = [
     { label: 'Customers', tabKey: 'All Customers' },
-    { label: 'Sales', isSalesDropdown: true },
-    { label: 'Estimate', tabKey: 'Estimate' },
+    { label: 'Sales', dropdownKey: 'sales' },
+    { label: 'Purchase Entry', tabKey: 'Purchase Entry' },
+    { label: 'Transaction', dropdownKey: 'transaction' },
     { label: 'Product Master', tabKey: 'Product' },
     // { label: 'Quotation', tabKey: 'Quotation' },
     { label: 'Categories', tabKey: 'Categories' },
@@ -428,16 +441,18 @@ export const Navbar: FC<NavbarProps> = ({
           {erpMenuItems.map((item, index) => {
             const isTabActive = item.tabKey && activeTab === item.tabKey;
             const isProductMaster = item.tabKey === 'Product';
-            const isSalesMenu = Boolean(item.isSalesDropdown);
-            const isSalesChildActive =
-              activeTab === 'Purchase Entry' || activeTab === 'Wholesale' || activeTab === 'GST Bill';
 
-            if (isSalesMenu) {
+            if (item.dropdownKey) {
+              const dKey = item.dropdownKey;
+              const subItems = DROPDOWN_MENUS[dKey];
+              const isDropdownOpen = openDropdown === dKey;
+              const isChildActive = subItems.some((sub) => activeTab === sub.tabKey);
+
               return (
                 <Box
                   key={index}
-                  onMouseEnter={() => setSalesMenuOpen(true)}
-                  onMouseLeave={() => setSalesMenuOpen(false)}
+                  onMouseEnter={() => setOpenDropdown(dKey)}
+                  onMouseLeave={() => setOpenDropdown(null)}
                   sx={{
                     position: 'relative',
                     display: 'flex',
@@ -445,7 +460,7 @@ export const Navbar: FC<NavbarProps> = ({
                   }}
                 >
                   <Box
-                    onClick={() => setSalesMenuOpen((prev) => !prev)}
+                    onClick={() => setOpenDropdown((prev) => (prev === dKey ? null : dKey))}
                     sx={{
                       cursor: 'pointer',
                       py: 0.3,
@@ -454,8 +469,8 @@ export const Navbar: FC<NavbarProps> = ({
                       display: 'flex',
                       alignItems: 'center',
                       gap: 0.2,
-                      backgroundColor: isSalesChildActive || salesMenuOpen ? '#D2E3F5' : 'transparent',
-                      border: isSalesChildActive || salesMenuOpen ? '1px solid #99BBE8' : '1px solid transparent',
+                      backgroundColor: isChildActive || isDropdownOpen ? '#D2E3F5' : 'transparent',
+                      border: isChildActive || isDropdownOpen ? '1px solid #99BBE8' : '1px solid transparent',
                       '&:hover': {
                         backgroundColor: '#DCEBFA',
                         borderColor: '#A8C7EE',
@@ -467,16 +482,16 @@ export const Navbar: FC<NavbarProps> = ({
                     <Typography
                       sx={{
                         fontSize: '12.5px',
-                        fontWeight: isSalesChildActive ? 800 : 600,
-                        color: isSalesChildActive ? '#1E3A8A' : '#0F172A',
+                        fontWeight: isChildActive ? 800 : 600,
+                        color: isChildActive ? '#1E3A8A' : '#0F172A',
                       }}
                     >
                       {item.label}
                     </Typography>
                   </Box>
 
-                  {/* Classic Windows Hover Dropdown below Sales */}
-                  {salesMenuOpen && (
+                  {/* Classic Windows Hover Dropdown */}
+                  {isDropdownOpen && (
                     <Box
                       sx={{
                         position: 'absolute',
@@ -491,13 +506,13 @@ export const Navbar: FC<NavbarProps> = ({
                         zIndex: 1300,
                       }}
                     >
-                      {SALES_DROPDOWN_ITEMS.map((sub) => {
+                      {subItems.map((sub) => {
                         const isSubSelected = activeTab === sub.tabKey;
                         return (
                           <Box
                             key={sub.tabKey}
                             onClick={() => {
-                              setSalesMenuOpen(false);
+                              setOpenDropdown(null);
                               handleTabClick(sub.tabKey);
                             }}
                             sx={{
@@ -821,10 +836,12 @@ export const Navbar: FC<NavbarProps> = ({
         <List sx={{ p: 1 }}>
           {[
             { label: 'Customers', tab: 'All Customers' as NavTab, icon: <PeopleAltRoundedIcon sx={{ fontSize: 18 }} /> },
-            { label: 'Purchase Entry', tab: 'Purchase Entry' as NavTab, icon: <AddShoppingCartRoundedIcon sx={{ fontSize: 18 }} /> },
+            { label: 'Sales Invoice', tab: 'GST Bill' as NavTab, icon: <DescriptionRoundedIcon sx={{ fontSize: 18 }} /> },
+            { label: 'Estimate (Sales)', tab: 'Estimate' as NavTab, icon: <ReceiptLongRoundedIcon sx={{ fontSize: 18 }} /> },
             { label: 'Whole Sale (Case)', tab: 'Wholesale' as NavTab, icon: <StorefrontRoundedIcon sx={{ fontSize: 18 }} /> },
-            { label: 'Tax Bill (GST)', tab: 'GST Bill' as NavTab, icon: <DescriptionRoundedIcon sx={{ fontSize: 18 }} /> },
-            { label: 'Estimate (Bill)', tab: 'Estimate' as NavTab, icon: <ReceiptLongRoundedIcon sx={{ fontSize: 18 }} /> },
+            { label: 'Purchase Entry', tab: 'Purchase Entry' as NavTab, icon: <AddShoppingCartRoundedIcon sx={{ fontSize: 18 }} /> },
+            { label: 'Cash Entry (Transaction)', tab: 'Cash Entry' as NavTab, icon: <AccountBalanceWalletRoundedIcon sx={{ fontSize: 18 }} /> },
+            { label: 'Journal Entry (Transaction)', tab: 'Journal Entry' as NavTab, icon: <MenuBookRoundedIcon sx={{ fontSize: 18 }} /> },
             { label: 'Product Master', tab: 'Product' as NavTab, icon: <Inventory2RoundedIcon sx={{ fontSize: 18 }} /> },
             // { label: 'Quotation', tab: 'Quotation' as NavTab, icon: <RequestQuoteRoundedIcon sx={{ fontSize: 18 }} /> },
             { label: 'Categories', tab: 'Categories' as NavTab, icon: <CategoryRoundedIcon sx={{ fontSize: 18 }} /> },

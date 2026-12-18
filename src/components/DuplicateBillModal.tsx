@@ -493,7 +493,7 @@ export const DuplicateBillModal: FC<DuplicateBillModalProps> = ({
                   mode === 'QUOTATION'
                     ? 'QUOTATION'
                     : mode === 'GST'
-                    ? 'TAX BILL (GST)'
+                    ? 'SALES INVOICE (GST)'
                     : mode === 'WHOLESALE'
                     ? 'WHOLESALE'
                     : 'ESTIMATE'
