@@ -10,6 +10,7 @@ import {
 import { type GstBillPrintData } from '../components/GstBillPrintTemplate';
 import { getStoredSettings } from '../components/SettingsPage';
 import { numberToIndianWords } from './numberToWords';
+import { computeWholesalePrintMetrics } from '../components/WholesaleBillPrintTemplate';
 
 /**
  * Robust date parser supporting DD-MM-YYYY, YYYY-MM-DD, DD/MM/YYYY, ISO, etc.
@@ -377,8 +378,208 @@ export const generateBillHtml = (bill: BillPrintData): string => {
   `;
 };
 
+export const generateWholesaleBillHtml = (bill: BillPrintData): string => {
+  const esc = (val: unknown): string =>
+    String(val ?? '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+
+  const metrics = computeWholesalePrintMetrics(bill);
+  const {
+    wholesaleSettings,
+    subtotal,
+    discountPercent,
+    discountAmount,
+    isFlatDiscount,
+    packingPercent,
+    packingAmount,
+    roundOff,
+    grandTotalNum,
+    amountInWords,
+    formattedDate,
+  } = metrics;
+
+  const products = bill.products || [];
+  const addressLines = (wholesaleSettings.address || '')
+    .split('\n')
+    .map((l) => l.trim())
+    .filter(Boolean);
+
+  const spacerHeight = Math.max(60, (18 - products.length) * 24);
+  const transportText = bill.transport && bill.transport !== '0' && bill.transport !== '-' ? bill.transport : '';
+  const despatchToText = (bill.customerAddress || bill.customerCity || '').trim().toUpperCase();
+  const despatchFromText = (wholesaleSettings.despatchFrom || '').trim().toUpperCase();
+
+  const rowsHtml = products
+    .map((item, idx) => {
+      const qNum = parseFloat(String(item.quantity || 0)) || 0;
+      const rNum = parseFloat(String(item.rate || 0)) || 0;
+      const rowAmount = item.amount ? parseFloat(String(item.amount).replace(/,/g, '')) : qNum * rNum;
+      return `
+        <tr style="height:24px;vertical-align:middle;">
+          <td style="border-right:1px solid #000;text-align:right;padding:2px 8px;font-weight:600;">${idx + 1}</td>
+          <td style="border-right:1px solid #000;text-align:left;padding:2px 8px;font-weight:600;">${esc(item.particular)}</td>
+          <td style="border-right:1px solid #000;text-align:right;padding:2px 10px;font-weight:600;">${esc(item.quantity)}</td>
+          <td style="border-right:1px solid #000;text-align:right;padding:2px 8px;font-weight:600;">${formatCurrency(item.rate)}</td>
+          <td style="text-align:right;padding:2px 8px;font-weight:600;">${formatCurrency(rowAmount)}</td>
+        </tr>
+      `;
+    })
+    .join('');
+
+  return `
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <title>Wholesale Bill - ${esc(bill.billNo)}</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: Arial, "Helvetica Neue", Helvetica, sans-serif;
+      background: #FFFFFF;
+      color: #000000;
+      -webkit-print-color-adjust: exact !important;
+      print-color-adjust: exact !important;
+    }
+    @page { size: A4 portrait; margin: 8mm 6mm; }
+  </style>
+</head>
+<body>
+  <div style="width:100%;max-width:794px;margin:0 auto;padding:4px;background:#fff;">
+    <div style="border:1px solid #000;background:#fff;">
+      <div style="border-bottom:1px solid #000;text-align:center;padding:10px 14px 8px 14px;line-height:1.4;">
+        <div style="font-size:19px;font-weight:800;letter-spacing:0.03em;text-transform:uppercase;">
+          ${esc(wholesaleSettings.companyName ? wholesaleSettings.companyName.toUpperCase() : 'WHOLESALE BILL')}
+        </div>
+        ${wholesaleSettings.tagline.trim() ? `<div style="font-size:12px;font-weight:700;margin-top:2px;">${esc(wholesaleSettings.tagline.trim())}</div>` : ''}
+        ${addressLines.length > 0 ? `<div style="font-size:11.5px;font-weight:600;margin-top:3px;">&#128205; ${addressLines.map(esc).join('<br/>')}</div>` : ''}
+        ${(wholesaleSettings.gstin.trim() || wholesaleSettings.phone.trim()) ? `
+          <div style="font-size:12px;font-weight:700;margin-top:4px;display:flex;justify-content:center;gap:16px;flex-wrap:wrap;">
+            ${wholesaleSettings.gstin.trim() ? `<span>GSTIN : ${esc(wholesaleSettings.gstin.trim().toUpperCase())}</span>` : ''}
+            ${wholesaleSettings.phone.trim() ? `<span>Mobile : ${esc(wholesaleSettings.phone.trim())}</span>` : ''}
+          </div>
+        ` : ''}
+      </div>
+
+      <div style="display:flex;justify-content:space-between;align-items:flex-start;border-bottom:1px solid #000;padding:6px 10px;font-size:12px;line-height:1.45;">
+        <table style="width:68%;border-collapse:collapse;font-size:12px;">
+          <tbody>
+            <tr>
+              <td style="width:78px;font-weight:700;vertical-align:top;padding:1px 0;">Name</td>
+              <td style="font-weight:700;text-transform:uppercase;padding:1px 0;">: ${esc(bill.customerName || 'CASH')}</td>
+            </tr>
+            <tr>
+              <td style="font-weight:700;vertical-align:top;padding:1px 0;">Address</td>
+              <td style="font-weight:600;text-transform:uppercase;padding:1px 0;">: ${esc(bill.customerAddress || bill.customerCity || '')}</td>
+            </tr>
+            ${bill.customerGst && bill.customerGst.trim() !== '' && bill.customerGst !== 'N/A' ? `
+              <tr>
+                <td style="font-weight:700;vertical-align:top;padding:1px 0;">GSTIN</td>
+                <td style="font-weight:600;text-transform:uppercase;padding:1px 0;">: ${esc(bill.customerGst.trim())}</td>
+              </tr>
+            ` : ''}
+            <tr>
+              <td style="font-weight:700;vertical-align:top;padding:1px 0;">Contact</td>
+              <td style="font-weight:600;padding:1px 0;">: ${esc(bill.customerPhone || '')}</td>
+            </tr>
+          </tbody>
+        </table>
+        <table style="width:30%;border-collapse:collapse;font-size:12px;">
+          <tbody>
+            <tr><td style="font-weight:700;padding:1px 0;white-space:nowrap;">Invoice No : <strong>${esc(bill.billNo || '1')}</strong></td></tr>
+            <tr><td style="font-weight:700;padding:1px 0;white-space:nowrap;">Date : <span style="font-weight:600;">${esc(formattedDate)}</span></td></tr>
+            ${bill.agent && bill.agent.trim() ? `<tr><td style="font-weight:700;padding:1px 0;">Agent : <span style="font-weight:600;">${esc(bill.agent.trim())}</span></td></tr>` : ''}
+          </tbody>
+        </table>
+      </div>
+
+      <table style="width:100%;border-collapse:collapse;font-size:12px;table-layout:fixed;">
+        <thead>
+          <tr style="border-bottom:1px solid #000;height:26px;background:#fff;">
+            <th style="width:7%;border-right:1px solid #000;text-align:center;font-weight:700;padding:3px 4px;">S.No</th>
+            <th style="width:53%;border-right:1px solid #000;text-align:center;font-weight:700;padding:3px 8px;">Particulars</th>
+            <th style="width:10%;border-right:1px solid #000;text-align:center;font-weight:700;padding:3px 4px;">Case</th>
+            <th style="width:14%;border-right:1px solid #000;text-align:center;font-weight:700;padding:3px 6px;">Rate</th>
+            <th style="width:16%;text-align:center;font-weight:700;padding:3px 6px;">Amount</th>
+          </tr>
+        </thead>
+        <tbody>
+          ${rowsHtml}
+          <tr style="height:${spacerHeight}px;">
+            <td style="border-right:1px solid #000;">&nbsp;</td>
+            <td style="border-right:1px solid #000;">&nbsp;</td>
+            <td style="border-right:1px solid #000;">&nbsp;</td>
+            <td style="border-right:1px solid #000;">&nbsp;</td>
+            <td>&nbsp;</td>
+          </tr>
+        </tbody>
+      </table>
+
+      <div style="display:flex;align-items:stretch;border-top:1px solid #000;border-bottom:1px solid #000;font-size:12px;">
+        <div style="width:70%;border-right:1px solid #000;display:flex;align-items:center;justify-content:center;font-weight:800;padding:10px;">
+          ${wholesaleSettings.hsnCode.trim() ? `HSN CODE : ${esc(wholesaleSettings.hsnCode.trim())}` : 'HSN CODE : 3604'}
+        </div>
+        <div style="width:30%;padding:5px 8px;">
+          <table style="width:100%;border-collapse:collapse;font-size:12px;">
+            <tbody>
+              <tr>
+                <td style="font-weight:600;padding:1.5px 0;">Sub Total :</td>
+                <td style="font-weight:600;text-align:right;padding:1.5px 0;">${formatCurrency(subtotal)}</td>
+              </tr>
+              ${discountAmount > 0 ? `
+                <tr>
+                  <td style="font-weight:600;padding:1.5px 0;">${isFlatDiscount ? 'Discount :' : `Discount (${esc(discountPercent)}%) :`}</td>
+                  <td style="font-weight:600;text-align:right;padding:1.5px 0;">-${formatCurrency(discountAmount)}</td>
+                </tr>
+              ` : ''}
+              ${packingAmount > 0 ? `
+                <tr>
+                  <td style="font-weight:600;padding:1.5px 0;">Packing${Number(packingPercent) > 0 ? ` (${esc(packingPercent)}%)` : ''} :</td>
+                  <td style="font-weight:600;text-align:right;padding:1.5px 0;">${formatCurrency(packingAmount)}</td>
+                </tr>
+              ` : ''}
+              <tr>
+                <td style="font-weight:600;padding:1.5px 0;">Round off :</td>
+                <td style="font-weight:600;text-align:right;padding:1.5px 0;">${formatCurrency(roundOff)}</td>
+              </tr>
+              <tr>
+                <td style="font-weight:800;font-size:13px;padding-top:6px;">Grant total :</td>
+                <td style="font-weight:800;font-size:13px;text-align:right;padding-top:6px;">${formatCurrency(grandTotalNum)}</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <div style="border-bottom:1px solid #000;padding:5px 10px;font-size:12px;font-weight:700;">
+        ${esc(amountInWords)}
+      </div>
+
+      <div style="display:flex;justify-content:space-between;align-items:flex-end;padding:6px 10px 8px 10px;font-size:11.5px;line-height:1.45;">
+        <div>
+          <div><strong>Transport:</strong> ${esc(transportText)}</div>
+          <div><strong>Despatch from:</strong> ${esc(despatchFromText)}</div>
+          <div><strong>Despatch to:</strong> ${esc(despatchToText)}</div>
+        </div>
+        <div style="text-align:center;min-width:160px;padding-top:28px;">
+          <div style="font-weight:700;font-size:12px;">Authorized Signature</div>
+        </div>
+      </div>
+    </div>
+  </div>
+</body>
+</html>
+  `;
+};
+
 export const printBillDirectly = (bill: BillPrintData) => {
-  const htmlContent = generateBillHtml(bill);
+  const isWholesaleBill = Boolean(
+    bill.isWholesale || (bill.invoiceTitle && bill.invoiceTitle.toUpperCase().includes('WHOLESALE'))
+  );
+  const htmlContent = isWholesaleBill ? generateWholesaleBillHtml(bill) : generateBillHtml(bill);
   triggerBrowserPrint(htmlContent);
 };
 

@@ -152,6 +152,29 @@ function App() {
             licNo: data.licNo || DEFAULT_COMPANY_SETTINGS.licNo,
           };
           localStorage.setItem('svm_app_settings', JSON.stringify(remoteSettings));
+          if (
+            data.wholesaleCompanyName ||
+            data.wholesaleAddress ||
+            data.wholesaleGstin ||
+            data.wholesalePhone ||
+            data.wholesaleTagline ||
+            data.wholesaleDespatchFrom ||
+            data.wholesaleHsnCode
+          ) {
+            localStorage.setItem(
+              'svm_wholesale_print_settings',
+              JSON.stringify({
+                companyName: data.wholesaleCompanyName || '',
+                tagline: data.wholesaleTagline || '',
+                address: data.wholesaleAddress || '',
+                gstin: data.wholesaleGstin || '',
+                phone: data.wholesalePhone || '',
+                despatchFrom: data.wholesaleDespatchFrom || '',
+                hsnCode: data.wholesaleHsnCode !== undefined ? data.wholesaleHsnCode : '3604',
+              })
+            );
+            window.dispatchEvent(new Event('svm_wholesale_settings_updated'));
+          }
           window.dispatchEvent(new Event('svm_settings_updated'));
           updateTitle();
         }

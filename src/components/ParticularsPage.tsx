@@ -29,13 +29,20 @@ import ReceiptLongRoundedIcon from '@mui/icons-material/ReceiptLongRounded';
 import ContentCopyRoundedIcon from '@mui/icons-material/ContentCopyRounded';
 import PrintOutlinedIcon from '@mui/icons-material/PrintOutlined';
 import CalendarMonthRoundedIcon from '@mui/icons-material/CalendarMonthRounded';
+import SettingsRoundedIcon from '@mui/icons-material/SettingsRounded';
 import {
   CustomersApi,
   CompaniesApi,
   ProductsApi,
-  ParticularsApi, 
+  ParticularsApi,
+  SettingsApi,
   type PriceMapRecord,
 } from '../services/api';
+import {
+  getWholesalePrintSettings,
+  saveWholesalePrintSettings,
+  type WholesalePrintSettings,
+} from '../utils/wholesaleSettings';
 import {
   fetchPriceMaps,
   getLocalPriceMaps,
@@ -240,6 +247,48 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
   const isQuotation = mode === 'QUOTATION';
   const unitDefault = isWholesale ? '1 Case' : '1 Box';
   const sessionLabelPrefix = isQuotation ? 'Quotation' : isWholesale ? 'Wholesale' : 'Bill';
+
+  // Wholesale Print Settings Modal State
+  const [wholesaleSettingsOpen, setWholesaleSettingsOpen] = useState(false);
+  const [wholesaleSettingsForm, setWholesaleSettingsForm] = useState<WholesalePrintSettings>(() =>
+    getWholesalePrintSettings()
+  );
+  const [savingWholesaleSettings, setSavingWholesaleSettings] = useState(false);
+
+  const handleOpenWholesaleSettings = () => {
+    setWholesaleSettingsForm(getWholesalePrintSettings());
+    setWholesaleSettingsOpen(true);
+  };
+
+  const handleSaveWholesaleSettings = async () => {
+    const cleaned: WholesalePrintSettings = {
+      companyName: wholesaleSettingsForm.companyName.trim(),
+      tagline: wholesaleSettingsForm.tagline.trim(),
+      address: wholesaleSettingsForm.address.trim(),
+      gstin: wholesaleSettingsForm.gstin.trim(),
+      phone: wholesaleSettingsForm.phone.trim(),
+      despatchFrom: wholesaleSettingsForm.despatchFrom.trim(),
+      hsnCode: wholesaleSettingsForm.hsnCode.trim(),
+    };
+    setSavingWholesaleSettings(true);
+    try {
+      saveWholesalePrintSettings(cleaned);
+      await SettingsApi.update({
+        wholesaleCompanyName: cleaned.companyName,
+        wholesaleTagline: cleaned.tagline,
+        wholesaleAddress: cleaned.address,
+        wholesaleGstin: cleaned.gstin,
+        wholesalePhone: cleaned.phone,
+        wholesaleDespatchFrom: cleaned.despatchFrom,
+        wholesaleHsnCode: cleaned.hsnCode,
+      }).catch(() => {});
+      setWholesaleSettingsOpen(false);
+      setSnackbarMessage('Wholesale bill print settings saved!');
+      setSnackbarOpen(true);
+    } finally {
+      setSavingWholesaleSettings(false);
+    }
+  };
 
   // Year state synced with global Navbar/Settings
   const [selectedYear, setSelectedYear] = useState<number>(getActiveBillingYear);
@@ -1936,6 +1985,30 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
                 : 'Official Entry - Adds to Sales'}
             </Typography>
           </Box>
+
+          {/* Wholesale Print Settings Button (Top-right of Wholesale header) */}
+          {isWholesale && (
+            <Button
+              size="small"
+              variant="outlined"
+              startIcon={<SettingsRoundedIcon sx={{ fontSize: 15 }} />}
+              onClick={handleOpenWholesaleSettings}
+              sx={{
+                height: '26px',
+                px: 1.2,
+                bgcolor: '#FFFFFF',
+                borderColor: '#7C3AED',
+                color: '#6D28D9',
+                fontSize: '11.5px',
+                fontWeight: 700,
+                textTransform: 'none',
+                borderRadius: '3px',
+                '&:hover': { bgcolor: '#F3E8FF', borderColor: '#5B21B6' },
+              }}
+            >
+              Settings
+            </Button>
+          )}
         </Box>
 
         {/* Inner Form Content */}
@@ -3504,6 +3577,173 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
             }}
           >
             {isWholesale ? 'Close & Enter Case' : 'Close & Enter Quantity'}
+          </Button>
+        </DialogActions>
+      </Dialog>
+
+      {/* Wholesale Print Settings Dialog */}
+      <Dialog
+        open={wholesaleSettingsOpen}
+        onClose={() => setWholesaleSettingsOpen(false)}
+        maxWidth="sm"
+        fullWidth
+        slotProps={{
+          paper: {
+            sx: {
+              borderRadius: '4px',
+              border: '1px solid #9BB3CC',
+            },
+          },
+        }}
+      >
+        <DialogTitle
+          sx={{
+            background: 'linear-gradient(180deg, #E6F0FA 0%, #D2E4F6 100%)',
+            borderBottom: '1px solid #A8C2DC',
+            py: 1,
+            px: 2,
+            fontSize: '13.5px',
+            fontWeight: 800,
+            color: '#0F172A',
+            display: 'flex',
+            alignItems: 'center',
+            gap: 1,
+          }}
+        >
+          <SettingsRoundedIcon sx={{ fontSize: 18, color: '#6D28D9' }} />
+          <span>Wholesale Bill Print Settings (Top Header)</span>
+        </DialogTitle>
+        <DialogContent sx={{ p: 2, display: 'flex', flexDirection: 'column', gap: 1.4, bgcolor: '#F8FAFC' }}>
+          <Typography sx={{ fontSize: '11.5px', color: '#475569' }}>
+            These details will appear at the top of printed Wholesale bills only.
+          </Typography>
+
+          <Box>
+            <Typography sx={{ fontSize: '11.5px', fontWeight: 700, color: '#1E293B', mb: 0.4 }}>
+              Company / Shop Name
+            </Typography>
+            <TextField
+              fullWidth
+              size="small"
+              placeholder="e.g. SRI BALAJI TRADERS"
+              value={wholesaleSettingsForm.companyName}
+              onChange={(e) => setWholesaleSettingsForm((p) => ({ ...p, companyName: e.target.value }))}
+              sx={{ bgcolor: '#FFFFFF' }}
+            />
+          </Box>
+
+          <Box>
+            <Typography sx={{ fontSize: '11.5px', fontWeight: 700, color: '#1E293B', mb: 0.4 }}>
+              Tagline / Subtitle (Optional)
+            </Typography>
+            <TextField
+              fullWidth
+              size="small"
+              placeholder="e.g. Fireworks Whole Sale & Retail & Gift Boxes"
+              value={wholesaleSettingsForm.tagline}
+              onChange={(e) => setWholesaleSettingsForm((p) => ({ ...p, tagline: e.target.value }))}
+              sx={{ bgcolor: '#FFFFFF' }}
+            />
+          </Box>
+
+          <Box>
+            <Typography sx={{ fontSize: '11.5px', fontWeight: 700, color: '#1E293B', mb: 0.4 }}>
+              Address
+            </Typography>
+            <TextField
+              fullWidth
+              size="small"
+              multiline
+              rows={2}
+              placeholder="Enter address for Wholesale bill header..."
+              value={wholesaleSettingsForm.address}
+              onChange={(e) => setWholesaleSettingsForm((p) => ({ ...p, address: e.target.value }))}
+              sx={{ bgcolor: '#FFFFFF' }}
+            />
+          </Box>
+
+          <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr' }, gap: 1.2 }}>
+            <Box>
+              <Typography sx={{ fontSize: '11.5px', fontWeight: 700, color: '#1E293B', mb: 0.4 }}>
+                GST Number (GSTIN)
+              </Typography>
+              <TextField
+                fullWidth
+                size="small"
+                placeholder="e.g. 33BGUPM7062H1ZZ"
+                value={wholesaleSettingsForm.gstin}
+                onChange={(e) => setWholesaleSettingsForm((p) => ({ ...p, gstin: e.target.value }))}
+                sx={{ bgcolor: '#FFFFFF' }}
+              />
+            </Box>
+
+            <Box>
+              <Typography sx={{ fontSize: '11.5px', fontWeight: 700, color: '#1E293B', mb: 0.4 }}>
+                Mobile Number
+              </Typography>
+              <TextField
+                fullWidth
+                size="small"
+                placeholder="e.g. 9876543210"
+                value={wholesaleSettingsForm.phone}
+                onChange={(e) => setWholesaleSettingsForm((p) => ({ ...p, phone: e.target.value }))}
+                sx={{ bgcolor: '#FFFFFF' }}
+              />
+            </Box>
+          </Box>
+
+          <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr' }, gap: 1.2 }}>
+            <Box>
+              <Typography sx={{ fontSize: '11.5px', fontWeight: 700, color: '#1E293B', mb: 0.4 }}>
+                Despatch From (Optional)
+              </Typography>
+              <TextField
+                fullWidth
+                size="small"
+                placeholder="e.g. THIRUTHANGAL"
+                value={wholesaleSettingsForm.despatchFrom}
+                onChange={(e) => setWholesaleSettingsForm((p) => ({ ...p, despatchFrom: e.target.value }))}
+                sx={{ bgcolor: '#FFFFFF' }}
+              />
+            </Box>
+
+            <Box>
+              <Typography sx={{ fontSize: '11.5px', fontWeight: 700, color: '#1E293B', mb: 0.4 }}>
+                HSN Code
+              </Typography>
+              <TextField
+                fullWidth
+                size="small"
+                placeholder="e.g. 3604"
+                value={wholesaleSettingsForm.hsnCode}
+                onChange={(e) => setWholesaleSettingsForm((p) => ({ ...p, hsnCode: e.target.value }))}
+                sx={{ bgcolor: '#FFFFFF' }}
+              />
+            </Box>
+          </Box>
+        </DialogContent>
+        <DialogActions sx={{ px: 2, py: 1.2, borderTop: '1px solid #E2E8F0', bgcolor: '#FFFFFF' }}>
+          <Button
+            size="small"
+            onClick={() => setWholesaleSettingsOpen(false)}
+            sx={{ textTransform: 'none', color: '#64748B', fontWeight: 600 }}
+          >
+            Cancel
+          </Button>
+          <Button
+            size="small"
+            variant="contained"
+            disabled={savingWholesaleSettings}
+            onClick={handleSaveWholesaleSettings}
+            sx={{
+              bgcolor: '#6D28D9',
+              textTransform: 'none',
+              fontWeight: 700,
+              px: 2.5,
+              '&:hover': { bgcolor: '#5B21B6' },
+            }}
+          >
+            {savingWholesaleSettings ? 'Saving...' : 'Save Settings'}
           </Button>
         </DialogActions>
       </Dialog>
