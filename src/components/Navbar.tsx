@@ -33,6 +33,8 @@ import LockResetRoundedIcon from '@mui/icons-material/LockResetRounded';
 import GetAppRoundedIcon from '@mui/icons-material/GetAppRounded';
 import AddShoppingCartRoundedIcon from '@mui/icons-material/AddShoppingCartRounded';
 import AssessmentRoundedIcon from '@mui/icons-material/AssessmentRounded';
+import AccountBalanceWalletRoundedIcon from '@mui/icons-material/AccountBalanceWalletRounded';
+import MenuBookRoundedIcon from '@mui/icons-material/MenuBookRounded';
 // import SavingsRoundedIcon from '@mui/icons-material/SavingsRounded';
 import { getStoredSettings, type CompanySettings } from './SettingsPage';
 import { HealthApi, API_BASE_URL } from '../services/api';
@@ -53,6 +55,8 @@ export type NavTab =
   | 'Purchase Entry'
   | 'Estimate'
   | 'Wholesale'
+  | 'Cash Entry'
+  | 'Journal Entry'
   | 'Product'
   | 'Categories'
   | 'GST Bill'
@@ -68,29 +72,30 @@ interface NavbarProps {
   onSelectProductSubPage?: (subPage: ProductSubPage) => void;
 }
 
-interface DropdownSubItem {
-  label: string;
-  tabKey: NavTab;
-}
+type HoverDropdownKey = 'master' | 'sales' | 'transaction';
 
 interface ErpMenuItem {
   label: string;
   tabKey?: NavTab;
-  dropdownKey?: 'master' | 'sales';
-  dropdownItems?: DropdownSubItem[];
+  dropdownKey?: HoverDropdownKey;
   isAction?: boolean;
 }
 
-const MASTER_DROPDOWN_ITEMS: DropdownSubItem[] = [
-  { label: 'Customers', tabKey: 'All Customers' },
-  { label: 'Product Master', tabKey: 'Product' },
-];
-
-const SALES_DROPDOWN_ITEMS: DropdownSubItem[] = [
-  { label: 'Purchase Entry', tabKey: 'Purchase Entry' },
-  { label: 'Whole Sale', tabKey: 'Wholesale' },
-  { label: 'Tax Bill', tabKey: 'GST Bill' },
-];
+const DROPDOWN_MENUS: Record<HoverDropdownKey, Array<{ label: string; tabKey: NavTab }>> = {
+  master: [
+    { label: 'Customers', tabKey: 'All Customers' },
+    { label: 'Product Master', tabKey: 'Product' },
+  ],
+  sales: [
+    { label: 'Sales Invoice', tabKey: 'GST Bill' },
+    { label: 'Estimate', tabKey: 'Estimate' },
+    { label: 'Whole Sale', tabKey: 'Wholesale' },
+  ],
+  transaction: [
+    { label: 'Cash Entry', tabKey: 'Cash Entry' },
+    { label: 'Journal Entry', tabKey: 'Journal Entry' },
+  ],
+};
 
 export const Navbar: FC<NavbarProps> = ({
   activeTab = 'All Customers',
@@ -100,7 +105,7 @@ export const Navbar: FC<NavbarProps> = ({
   onSelectProductSubPage,
 }) => {
   const [anchorEl, setAnchorEl] = useState<null | HTMLElement>(null);
-  const [openDropdown, setOpenDropdown] = useState<'master' | 'sales' | null>(null);
+  const [openDropdown, setOpenDropdown] = useState<HoverDropdownKey | null>(null);
   const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
   const [changePasswordOpen, setChangePasswordOpen] = useState(false);
   const [installModalOpen, setInstallModalOpen] = useState(false);
@@ -220,9 +225,10 @@ export const Navbar: FC<NavbarProps> = ({
   // const isSuperAdmin = currentUserRole === 'superadmin';
 
   const erpMenuItems: ErpMenuItem[] = [
-    { label: 'Master', dropdownKey: 'master', dropdownItems: MASTER_DROPDOWN_ITEMS },
-    { label: 'Sales', dropdownKey: 'sales', dropdownItems: SALES_DROPDOWN_ITEMS },
-    { label: 'Estimate', tabKey: 'Estimate' },
+    { label: 'Master', dropdownKey: 'master' },
+    { label: 'Sales', dropdownKey: 'sales' },
+    { label: 'Purchase Entry', tabKey: 'Purchase Entry' },
+    { label: 'Transaction', dropdownKey: 'transaction' },
     // { label: 'Quotation', tabKey: 'Quotation' },
     { label: 'Categories', tabKey: 'Categories' },
     // { label: 'Stock', tabKey: 'Stock' },
@@ -432,16 +438,16 @@ export const Navbar: FC<NavbarProps> = ({
         <Box sx={{ display: 'flex', alignItems: 'center', gap: { xs: 1, sm: 2 } }}>
           {erpMenuItems.map((item, index) => {
             const isTabActive = item.tabKey && activeTab === item.tabKey;
-
-            if (item.dropdownKey && item.dropdownItems) {
-              const dropdownKey = item.dropdownKey;
-              const isMenuOpen = openDropdown === dropdownKey;
-              const isChildActive = item.dropdownItems.some((sub) => sub.tabKey === activeTab);
+            if (item.dropdownKey) {
+              const dKey = item.dropdownKey;
+              const subItems = DROPDOWN_MENUS[dKey];
+              const isDropdownOpen = openDropdown === dKey;
+              const isChildActive = subItems.some((sub) => activeTab === sub.tabKey);
 
               return (
                 <Box
                   key={index}
-                  onMouseEnter={() => setOpenDropdown(dropdownKey)}
+                  onMouseEnter={() => setOpenDropdown(dKey)}
                   onMouseLeave={() => setOpenDropdown(null)}
                   sx={{
                     position: 'relative',
@@ -450,7 +456,7 @@ export const Navbar: FC<NavbarProps> = ({
                   }}
                 >
                   <Box
-                    onClick={() => setOpenDropdown((prev) => (prev === dropdownKey ? null : dropdownKey))}
+                    onClick={() => setOpenDropdown((prev) => (prev === dKey ? null : dKey))}
                     sx={{
                       cursor: 'pointer',
                       py: 0.3,
@@ -459,8 +465,8 @@ export const Navbar: FC<NavbarProps> = ({
                       display: 'flex',
                       alignItems: 'center',
                       gap: 0.2,
-                      backgroundColor: isChildActive || isMenuOpen ? '#D2E3F5' : 'transparent',
-                      border: isChildActive || isMenuOpen ? '1px solid #99BBE8' : '1px solid transparent',
+                      backgroundColor: isChildActive || isDropdownOpen ? '#D2E3F5' : 'transparent',
+                      border: isChildActive || isDropdownOpen ? '1px solid #99BBE8' : '1px solid transparent',
                       '&:hover': {
                         backgroundColor: '#DCEBFA',
                         borderColor: '#A8C7EE',
@@ -481,7 +487,7 @@ export const Navbar: FC<NavbarProps> = ({
                   </Box>
 
                   {/* Classic Windows Hover Dropdown */}
-                  {isMenuOpen && (
+                  {isDropdownOpen && (
                     <Box
                       sx={{
                         position: 'absolute',
@@ -496,7 +502,7 @@ export const Navbar: FC<NavbarProps> = ({
                         zIndex: 1300,
                       }}
                     >
-                      {item.dropdownItems.map((sub) => {
+                      {subItems.map((sub) => {
                         const isSubSelected = activeTab === sub.tabKey;
                         return (
                           <Box
@@ -704,10 +710,12 @@ export const Navbar: FC<NavbarProps> = ({
         <List sx={{ p: 1 }}>
           {[
             { label: 'Customers', tab: 'All Customers' as NavTab, icon: <PeopleAltRoundedIcon sx={{ fontSize: 18 }} /> },
-            { label: 'Purchase Entry', tab: 'Purchase Entry' as NavTab, icon: <AddShoppingCartRoundedIcon sx={{ fontSize: 18 }} /> },
+            { label: 'Sales Invoice', tab: 'GST Bill' as NavTab, icon: <DescriptionRoundedIcon sx={{ fontSize: 18 }} /> },
+            { label: 'Estimate (Sales)', tab: 'Estimate' as NavTab, icon: <ReceiptLongRoundedIcon sx={{ fontSize: 18 }} /> },
             { label: 'Whole Sale (Case)', tab: 'Wholesale' as NavTab, icon: <StorefrontRoundedIcon sx={{ fontSize: 18 }} /> },
-            { label: 'Tax Bill (GST)', tab: 'GST Bill' as NavTab, icon: <DescriptionRoundedIcon sx={{ fontSize: 18 }} /> },
-            { label: 'Estimate (Bill)', tab: 'Estimate' as NavTab, icon: <ReceiptLongRoundedIcon sx={{ fontSize: 18 }} /> },
+            { label: 'Purchase Entry', tab: 'Purchase Entry' as NavTab, icon: <AddShoppingCartRoundedIcon sx={{ fontSize: 18 }} /> },
+            { label: 'Cash Entry (Transaction)', tab: 'Cash Entry' as NavTab, icon: <AccountBalanceWalletRoundedIcon sx={{ fontSize: 18 }} /> },
+            { label: 'Journal Entry (Transaction)', tab: 'Journal Entry' as NavTab, icon: <MenuBookRoundedIcon sx={{ fontSize: 18 }} /> },
             { label: 'Product Master', tab: 'Product' as NavTab, icon: <Inventory2RoundedIcon sx={{ fontSize: 18 }} /> },
             // { label: 'Quotation', tab: 'Quotation' as NavTab, icon: <RequestQuoteRoundedIcon sx={{ fontSize: 18 }} /> },
             { label: 'Categories', tab: 'Categories' as NavTab, icon: <CategoryRoundedIcon sx={{ fontSize: 18 }} /> },

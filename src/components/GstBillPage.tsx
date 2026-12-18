@@ -337,7 +337,7 @@ export const GstBillPage: FC = () => {
     const newIndex = sessions.length + 1;
     const newSession: GstDraftSession = {
       id: `gst_session_${Date.now()}_${newIndex}`,
-      title: `Tax Bill ${newIndex}`,
+      title: `Sales Invoice ${newIndex}`,
       billNo: nextNum,
       billDate: getTodayDateStr(),
       customerName: '',
@@ -368,7 +368,7 @@ export const GstBillPage: FC = () => {
     saveGstSessions(updated, newSession.id);
     applySessionToForm(newSession);
 
-    setSnackbarMessage('New Tax Bill session created. Previous draft is saved!');
+    setSnackbarMessage('New Sales Invoice session created. Previous draft is saved!');
     setSnackbarOpen(true);
   };
 
@@ -418,7 +418,7 @@ export const GstBillPage: FC = () => {
   // Close an individual draft session
   const handleCloseSession = (targetSessionId: string) => {
     if (sessions.length <= 1) {
-      if (window.confirm('Clear current Tax Bill draft?')) {
+      if (window.confirm('Clear current Sales Invoice draft?')) {
         handleResetForm();
       }
       return;
@@ -824,7 +824,7 @@ export const GstBillPage: FC = () => {
     // Switch to create form tab
     setActiveSubTab('create');
 
-    setSnackbarMessage(`Loaded Tax Bill #${b.billNo} for editing. Modify any details and click Update Bill.`);
+    setSnackbarMessage(`Loaded Sales Invoice #${b.billNo} for editing. Modify any details and click Update Bill.`);
     setSnackbarOpen(true);
   };
 
@@ -1427,7 +1427,7 @@ export const GstBillPage: FC = () => {
           flexDirection: 'column',
         }}
       >
-        {/* Window Title Header Bar: "Tax Bill Form" */}
+        {/* Window Title Header Bar: "Sales Invoice Form" */}
         <Box
           sx={{
             background: 'linear-gradient(180deg, #E6F0FA 0%, #D2E4F6 100%)',
@@ -1443,7 +1443,7 @@ export const GstBillPage: FC = () => {
           <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
             <ReceiptLongRoundedIcon sx={{ fontSize: 18, color: '#0284C7' }} />
             <Typography sx={{ fontSize: '13px', fontWeight: 700, color: '#0F172A', letterSpacing: '0.01em' }}>
-              Tax Bill Form
+              Sales Invoice Form
             </Typography>
           </Box>
 
@@ -1505,7 +1505,7 @@ export const GstBillPage: FC = () => {
                 '&:hover': { bgcolor: activeSubTab === 'history' ? '#1D4ED8' : '#D9E4F2' },
               }}
             >
-              {activeSubTab === 'create' ? `History (${historyList.length})` : 'Tax Bill Form'}
+              {activeSubTab === 'create' ? `History (${historyList.length})` : 'Sales Invoice Form'}
             </Button>
           </Box>
         </Box>
@@ -1546,7 +1546,7 @@ export const GstBillPage: FC = () => {
                 const rowCount = (sess.productRows || []).filter((r) => r.particular && r.particular.trim() !== '').length;
                 const displayName = sess.customerName?.trim()
                   ? sess.customerName
-                  : sess.title || `Tax Bill ${idx + 1}`;
+                  : sess.title || `Sales Invoice ${idx + 1}`;
 
                 return (
                   <Box
@@ -1683,7 +1683,7 @@ export const GstBillPage: FC = () => {
                 <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
                   <EditRoundedIcon sx={{ fontSize: 18, color: '#B45309' }} />
                   <Typography sx={{ fontSize: '12px', fontWeight: 800, color: '#92400E' }}>
-                    Editing Tax Bill #{billNo} {customerName ? `— ${customerName}` : ''}
+                    Editing Sales Invoice #{billNo} {customerName ? `— ${customerName}` : ''}
                   </Typography>
                   <Typography sx={{ fontSize: '11px', color: '#B45309' }}>
                     (Modify products or customer details, then click "Update Bill")
@@ -2987,7 +2987,7 @@ export const GstBillPage: FC = () => {
             <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', mb: 2, flexWrap: 'wrap', gap: 1 }}>
               <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
                 <Typography sx={{ fontSize: '15px', fontWeight: 800, color: '#1E3A8A' }}>
-                  GST Tax Invoices History
+                  Sales Invoice History
                 </Typography>
                 <Typography sx={{ fontSize: '12px', fontWeight: 600, color: '#64748B' }}>
                   ({historyList.length} Invoices Found)

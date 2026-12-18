@@ -11,6 +11,8 @@ import { AddCustomerPage } from './components/AddCustomerPage';
 import { ParticularsPage } from './components/ParticularsPage';
 import { WholesalePage } from './components/WholesalePage';
 import { PurchaseEntryPage } from './components/PurchaseEntryPage';
+import { CashEntryPage } from './components/CashEntryPage';
+import { JournalEntryPage } from './components/JournalEntryPage';
 // import { QuotationPage } from './components/QuotationPage';
 import { GstBillPage } from './components/GstBillPage';
 import { DespatchPage } from './components/DespatchPage';
@@ -31,6 +33,8 @@ const VALID_TABS = [
   'Purchase Entry',
   'Estimate',
   'Wholesale',
+  'Cash Entry',
+  'Journal Entry',
   'Product',
   // 'Quotation',
   'Categories',
@@ -324,8 +328,12 @@ function App() {
             />
           )}
 
-          {/* Purchase Entry Tab (Inward Stock under Sales dropdown) */}
+          {/* Purchase Entry Tab */}
           {activeTab === 'Purchase Entry' && <PurchaseEntryPage />}
+
+          {/* Transaction Tabs: Cash Entry & Journal Entry */}
+          {activeTab === 'Cash Entry' && <CashEntryPage />}
+          {activeTab === 'Journal Entry' && <JournalEntryPage />}
 
           {/* Estimate / Billing Tab (Adds to Sales) */}
           {activeTab === 'Estimate' && (
