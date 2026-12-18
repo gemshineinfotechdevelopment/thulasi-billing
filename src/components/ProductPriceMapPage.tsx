@@ -68,7 +68,12 @@ export const ProductPriceMapPage: FC<ProductPriceMapPageProps> = ({
   const [viewMode, setViewMode] = useState<'shop-list' | 'products'>('products');
 
   const [selectedPriceMap, setSelectedPriceMap] = useState<string>(() => {
-    return localStorage.getItem('svm_selected_pricemap_name') || initialPriceMapName || 'SVM';
+    const stored = localStorage.getItem('thulasi_selected_pricemap_name');
+    if (stored && stored.trim().toLowerCase() === 'svm') {
+      localStorage.setItem('thulasi_selected_pricemap_name', 'Thulasi');
+      return 'Thulasi';
+    }
+    return stored || initialPriceMapName || 'Thulasi';
   });
 
   // Shop list selection index for Step 1
@@ -130,8 +135,12 @@ export const ProductPriceMapPage: FC<ProductPriceMapPageProps> = ({
       
       setRetailProducts(retailOnly);
 
-      const storedShop = localStorage.getItem('svm_selected_pricemap_name');
-      const activeShop = storedShop || selectedPriceMap || mapsData[0]?.name || 'SVM';
+      const rawStored = localStorage.getItem('thulasi_selected_pricemap_name');
+      const storedShop = rawStored && rawStored.trim().toLowerCase() === 'svm' ? 'Thulasi' : rawStored;
+      if (rawStored && rawStored.trim().toLowerCase() === 'svm') {
+        localStorage.setItem('thulasi_selected_pricemap_name', 'Thulasi');
+      }
+      const activeShop = storedShop || selectedPriceMap || mapsData[0]?.name || 'Thulasi';
       if (activeShop !== selectedPriceMap) {
         setSelectedPriceMap(activeShop);
       }
@@ -237,7 +246,7 @@ export const ProductPriceMapPage: FC<ProductPriceMapPageProps> = ({
   // Select a shop and move to Step 2 (Product view)
   const handleSelectShop = (shopName: string) => {
     setSelectedPriceMap(shopName);
-    localStorage.setItem('svm_selected_pricemap_name', shopName);
+    localStorage.setItem('thulasi_selected_pricemap_name', shopName);
     buildRowsForPriceMap(shopName, priceMaps, retailProducts);
     setViewMode('products');
     setToast({
@@ -625,7 +634,7 @@ export const ProductPriceMapPage: FC<ProductPriceMapPageProps> = ({
                 <Button
                   variant="contained"
                   size="small"
-                  onClick={() => handleSelectShop(allShopNames[selectedShopIndex] || 'SVM')}
+                  onClick={() => handleSelectShop(allShopNames[selectedShopIndex] || 'Thulasi')}
                   sx={{
                     height: '28px',
                     bgcolor: '#0855DA',
@@ -638,7 +647,7 @@ export const ProductPriceMapPage: FC<ProductPriceMapPageProps> = ({
                     '&:hover': { bgcolor: '#0045BF' },
                   }}
                 >
-                  Open Products for {allShopNames[selectedShopIndex] || 'SVM'} ▶
+                  Open Products for {allShopNames[selectedShopIndex] || 'Thulasi'} ▶
                 </Button>
               )}
 
@@ -897,7 +906,7 @@ export const ProductPriceMapPage: FC<ProductPriceMapPageProps> = ({
                   <Button
                     variant="contained"
                     fullWidth
-                    onClick={() => handleSelectShop(allShopNames[selectedShopIndex] || 'SVM')}
+                    onClick={() => handleSelectShop(allShopNames[selectedShopIndex] || 'Thulasi')}
                     sx={{
                       height: '32px',
                       fontSize: '12px',
@@ -910,7 +919,7 @@ export const ProductPriceMapPage: FC<ProductPriceMapPageProps> = ({
                       '&:hover': { bgcolor: '#0045BF' },
                     }}
                   >
-                    👉 Choose "{allShopNames[selectedShopIndex] || 'SVM'}" &amp; Show Products
+                    👉 Choose "{allShopNames[selectedShopIndex] || 'Thulasi'}" &amp; Show Products
                   </Button>
                 </Box>
               </Box>

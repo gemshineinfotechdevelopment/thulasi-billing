@@ -103,7 +103,7 @@ export const getTodayDateString = (targetYear?: number) => {
   return `${yyyy}-${mm}-${dd}`;
 };
 
-const GST_LOCAL_HISTORY_KEY = 'svm_gst_bills_history';
+const GST_LOCAL_HISTORY_KEY = 'thulasi_gst_bills_history';
 
 // Helper to format date as DD-MM-YYYY
 export const getTodayDateStr = () => {
@@ -140,9 +140,9 @@ export const GstBillPage: FC = () => {
     const handleSettingsUpdate = () => {
       setStoreSettings(getStoredSettings());
     };
-    window.addEventListener('svm_settings_updated', handleSettingsUpdate);
+    window.addEventListener('thulasi_settings_updated', handleSettingsUpdate);
     return () => {
-      window.removeEventListener('svm_settings_updated', handleSettingsUpdate);
+      window.removeEventListener('thulasi_settings_updated', handleSettingsUpdate);
     };
   }, []);
 
@@ -686,10 +686,10 @@ export const GstBillPage: FC = () => {
     };
 
     window.addEventListener(YEAR_CHANGE_EVENT, handleGlobalYearChange);
-    window.addEventListener('svm_bill_year_changed', handleGlobalYearChange);
+    window.addEventListener('thulasi_bill_year_changed', handleGlobalYearChange);
     return () => {
       window.removeEventListener(YEAR_CHANGE_EVENT, handleGlobalYearChange);
-      window.removeEventListener('svm_bill_year_changed', handleGlobalYearChange);
+      window.removeEventListener('thulasi_bill_year_changed', handleGlobalYearChange);
     };
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -1125,7 +1125,7 @@ export const GstBillPage: FC = () => {
       lrNo: (lrNo || '').trim(),
       lrDate: (lrDate || '').trim(),
       caseCount: totalCases || String(calculations.autoCases),
-      companyName: storeSettings.companyName || 'S.V.M Fireworks Agencies',
+      companyName: storeSettings.companyName || 'THULASI CRACKERS',
       companyAddress: storeSettings.address,
       companyCity: storeSettings.city,
       companyPincode: storeSettings.pincode,
@@ -1185,7 +1185,7 @@ export const GstBillPage: FC = () => {
       lrNo: billData.lrNo || '',
       lrDate: billData.lrDate || '',
       caseCount: String(billData.caseCount || '0'),
-      companyName: billData.companyName || 'SVM Crackers',
+      companyName: billData.companyName || 'Thulasi Crackers',
       taxType,
       taxPercent,
       cgstPercent: calculations.cgstPct,
@@ -1297,7 +1297,7 @@ export const GstBillPage: FC = () => {
         lrNo: billData.lrNo || '',
         lrDate: billData.lrDate || '',
         caseCount: String(billData.caseCount || '0'),
-        companyName: billData.companyName || 'S.V.M Fireworks Agencies',
+        companyName: billData.companyName || 'THULASI CRACKERS',
         taxType,
         taxPercent,
         cgstPercent: calculations.cgstPct,
@@ -3093,7 +3093,7 @@ export const GstBillPage: FC = () => {
                                   onClick={() => {
                                     setSelectedBillForPrint({
                                       ...b,
-                                      companyName: storeSettings.companyName || b.companyName || 'S.V.M Fireworks Agencies',
+                                      companyName: storeSettings.companyName || b.companyName || 'THULASI CRACKERS',
                                       companyAddress: storeSettings.address || b.companyAddress,
                                       companyCity: storeSettings.city || b.companyCity,
                                       companyPincode: storeSettings.pincode || b.companyPincode,

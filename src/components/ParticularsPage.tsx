@@ -332,7 +332,7 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
   const [priceMaps, setPriceMaps] = useState<PriceMapRecord[]>([]);
   const [priceMapOptions, setPriceMapOptions] = useState<string[]>(DEFAULT_PRICE_MAP_NAMES);
   const [selectedPriceMap, setSelectedPriceMap] = useState<string>(() => {
-    return initialDraft?.priceMap || localStorage.getItem('svm_selected_pricemap_name') || 'SVM';
+    return initialDraft?.priceMap || localStorage.getItem('thulasi_selected_pricemap_name') || 'Thulasi';
   });
 
   // Dynamic Price Map Sync Refs to prevent stale closures across rapid product additions
@@ -380,7 +380,7 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
   const [agent, setAgent] = useState<string>(() => initialDraft?.agent || '');
   const [customerMobile, setCustomerMobile] = useState<string>(() => initialDraft?.customerMobile || '');
   const [customerAddress, setCustomerAddress] = useState<string>(() => initialDraft?.customerAddress || '');
-  const [companyName, setCompanyName] = useState<string>(() => initialDraft?.companyName || storeSettings.companyName || 'S.V.M Fireworks Agencies');
+  const [companyName, setCompanyName] = useState<string>(() => initialDraft?.companyName || storeSettings.companyName || 'THULASI CRACKERS');
 
   // 3. Product Selection Bar State
   const [quickCode, setQuickCode] = useState<string>('');
@@ -424,7 +424,7 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
     setCustomerAddress(sess.customerAddress || '');
     setCompanyName(sess.companyName || storeSettings.companyName || 'Manjula Crackers');
     setActiveEditingBillId(sess.editingBillId || null);
-    const targetMap = sess.priceMap !== undefined ? sess.priceMap : (localStorage.getItem('svm_selected_pricemap_name') || 'SVM');
+    const targetMap = sess.priceMap !== undefined ? sess.priceMap : (localStorage.getItem('thulasi_selected_pricemap_name') || 'Thulasi');
     setSelectedPriceMap(targetMap);
     selectedPriceMapRef.current = targetMap;
     setSelectedCustomer(null);
@@ -723,7 +723,7 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
           agent: foundBill.agent || '',
           customerMobile: foundBill.customerPhone || '',
           customerAddress: foundBill.customerAddress || '',
-          companyName: foundBill.companyName || storeSettings.companyName || 'S.V.M Fireworks Agencies',
+          companyName: foundBill.companyName || storeSettings.companyName || 'THULASI CRACKERS',
           productRows: loadedRows,
           discountPercent: String(foundBill.discountPercent ?? '0'),
           discountRs: String(foundBill.discount ?? '0'),
@@ -731,7 +731,7 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
           packingPercent: String(foundBill.packingPercent ?? ''),
           remarks: foundBill.notes || '',
           paymentMode: foundBill.paymentMode || 'Cash',
-          priceMap: foundBill.priceMap || 'SVM',
+          priceMap: foundBill.priceMap || 'Thulasi',
           selectedYear: foundBill.year ? Number(foundBill.year) : selectedYear,
           lastUpdated: Date.now(),
           isEdit: true,
@@ -846,13 +846,13 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
   ): ProductCatalogOption[] => {
     const cleanMap = (mapName || '').trim().toLowerCase().replace(/[\s\-_]/g, '');
 
-    // Flexible matching: exact match, cleaned match, or startsWith / includes (e.g. "SVM Price Map" matches "SVM")
+    // Flexible matching: exact match, cleaned match, or startsWith / includes (e.g. "Thulasi Price Map" matches "Thulasi")
     const targetMap = cleanMap
       ? priceMapsList.find((m) => {
           const mClean = (m.name || '').trim().toLowerCase().replace(/[\s\-_]/g, '');
           return mClean === cleanMap || cleanMap.startsWith(mClean) || mClean.startsWith(cleanMap);
         })
-      : priceMapsList.find((m) => (m.name || '').trim().toLowerCase() === 'svm') || priceMapsList[0];
+      : priceMapsList.find((m) => (m.name || '').trim().toLowerCase() === 'Thulasi') || priceMapsList[0];
 
     const existingRatesMap = new Map<string, number>();
     const codeLookup = new Map<string, number>();
@@ -919,7 +919,7 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
     setSelectedPriceMap(mapVal);
     selectedPriceMapRef.current = mapVal;
     if (mapVal) {
-      localStorage.setItem('svm_selected_pricemap_name', mapVal);
+      localStorage.setItem('thulasi_selected_pricemap_name', mapVal);
     }
 
     // Always ensure fresh price maps
@@ -1124,7 +1124,7 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
       setDiscountRs(String(editBillData.discount ?? '0'));
       setDiscountPercent(String(editBillData.discountPercent ?? '0'));
       setPackingRs(String(editBillData.packing ?? ''));
-      setCompanyName(editBillData.companyName || storeSettings.companyName || 'S.V.M Fireworks Agencies');
+      setCompanyName(editBillData.companyName || storeSettings.companyName || 'THULASI CRACKERS');
       setPaymentMode(editBillData.paymentMode || 'Cash');
       if (editBillData.notes) setRemarks(editBillData.notes);
 
@@ -1549,7 +1549,7 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
         customerPhone: customerMobile.trim(),
         customerAddress: customerAddress.trim(),
         customerGst: customerGst.trim(),
-        companyName: companyName || storeSettings.companyName || 'S.V.M Fireworks Agencies',
+        companyName: companyName || storeSettings.companyName || 'THULASI CRACKERS',
         billNo: billNo || '1001',
         date: billDate,
         rateType: rateType,
@@ -1600,7 +1600,7 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
         );
       }
 
-      window.dispatchEvent(new Event('svm_bill_saved'));
+      window.dispatchEvent(new Event('thulasi_bill_saved'));
       setSnackbarOpen(true);
 
       // Construct bill data and open PDF Preview & Print Modal immediately
@@ -1613,7 +1613,7 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
         customerPhone: customerMobile.trim(),
         customerAddress: customerAddress.trim(),
         customerGst: customerGst.trim(),
-        companyName: companyName || storeSettings.companyName || 'S.V.M Fireworks Agencies',
+        companyName: companyName || storeSettings.companyName || 'THULASI CRACKERS',
         companyAddress: storeSettings.address,
         companyCity: storeSettings.city,
         companyPincode: storeSettings.pincode,
@@ -1780,7 +1780,7 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
       customerPhone: customerMobile,
       customerAddress: customerAddress,
       customerGst: customerGst,
-      companyName: companyName || storeSettings.companyName || 'S.V.M Fireworks Agencies',
+      companyName: companyName || storeSettings.companyName || 'THULASI CRACKERS',
       companyAddress: storeSettings.address,
       companyCity: storeSettings.city,
       companyPincode: storeSettings.pincode,

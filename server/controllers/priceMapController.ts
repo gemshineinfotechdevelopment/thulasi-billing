@@ -2,8 +2,8 @@ import { Request, Response } from 'express';
 import PriceMap from '../models/PriceMap';
 import { Product } from '../models/Product';
 
-// Default price map names as per Reference Image 1
-export const DEFAULT_PRICE_MAP_NAMES = ['SVM', 'MSK', 'Manjula', 'Gift', 'MPS'];
+// Default price map names
+export const DEFAULT_PRICE_MAP_NAMES = ['Thulasi', 'MSK', 'Manjula', 'Gift', 'MPS'];
 
 export const getPriceMaps = async (req: Request, res: Response): Promise<void> => {
   try {
@@ -54,13 +54,19 @@ export const getPriceMaps = async (req: Request, res: Response): Promise<void> =
       priceMaps = await PriceMap.find(query).sort({ createdAt: 1 });
     } else {
       // Synchronize existing price maps with active retail products:
-      // 1. Remove deleted retail products
-      // 2. Add missing retail products (preserving custom rates)
-      // 3. Ensure productId and code are updated
+      // 1. Migrate legacy 'SVM' price map name to 'Thulasi' if 'Thulasi' doesn't exist yet
+      // 2. Remove deleted retail products
+      // 3. Add missing retail products (preserving custom rates)
+      // 4. Ensure productId and code are updated
       let anyMapChanged = false;
+      const hasThulasiMap = priceMaps.some((m) => (m.name || '').trim().toLowerCase() === 'thulasi');
 
       for (const pm of priceMaps) {
         let pmChanged = false;
+        if ((pm.name || '').trim().toLowerCase() === 'svm' && !hasThulasiMap) {
+          pm.name = 'Thulasi';
+          pmChanged = true;
+        }
         const currentRates = pm.rates || [];
 
         // Prune deleted products

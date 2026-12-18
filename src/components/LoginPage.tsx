@@ -39,10 +39,10 @@ export const LoginPage: FC<LoginPageProps> = ({ onLoginSuccess }) => {
     setPassword('');
     setErrorMsg('');
     try {
-      sessionStorage.removeItem('svm_auth_token');
-      sessionStorage.removeItem('svm_auth_user');
-      localStorage.removeItem('svm_auth_token');
-      localStorage.removeItem('svm_auth_user');
+      sessionStorage.removeItem('thulasi_auth_token');
+      sessionStorage.removeItem('thulasi_auth_user');
+      localStorage.removeItem('thulasi_auth_token');
+      localStorage.removeItem('thulasi_auth_user');
     } catch {}
   }, []);
 
@@ -78,8 +78,8 @@ export const LoginPage: FC<LoginPageProps> = ({ onLoginSuccess }) => {
       .then((res) => {
         const data = (res && typeof res === 'object' && 'data' in res && res.data) ? res.data : res;
         if (data && typeof data === 'object') {
-          const compName = (!data.companyName || data.companyName.toLowerCase().includes('varun') || data.companyName.toLowerCase().includes('dheeksha') || data.companyName.toLowerCase().includes('apsara') || data.companyName.toLowerCase().includes('manjula'))
-            ? 'S.V.M Fireworks Agencies'
+          const compName = (!data.companyName || data.companyName.toLowerCase().includes('varun') || data.companyName.toLowerCase().includes('dheeksha') || data.companyName.toLowerCase().includes('apsara') || data.companyName.toLowerCase().includes('manjula') || data.companyName.toLowerCase().includes('s.v.m') || data.companyName.toLowerCase() === 'svm crackers')
+            ? 'Thulasi Crackers'
             : (data.companyName ?? DEFAULT_COMPANY_SETTINGS.companyName);
 
           const compAddr = (!data.address || data.address.toLowerCase().includes('tirupur') || data.address.toLowerCase().includes('varun') || data.address.toLowerCase().includes('rajivgandhi') || data.address.toLowerCase().includes('67 - h/e'))
@@ -97,7 +97,7 @@ export const LoginPage: FC<LoginPageProps> = ({ onLoginSuccess }) => {
             licNo: data.licNo || DEFAULT_COMPANY_SETTINGS.licNo,
           };
           setSettings(remoteSettings);
-          localStorage.setItem('svm_app_settings', JSON.stringify(remoteSettings));
+          localStorage.setItem('thulasi_app_settings', JSON.stringify(remoteSettings));
         }
       })
       .catch((err) => {
@@ -107,9 +107,9 @@ export const LoginPage: FC<LoginPageProps> = ({ onLoginSuccess }) => {
     const handleUpdate = () => {
       setSettings(getStoredSettings());
     };
-    window.addEventListener('svm_settings_updated', handleUpdate);
+    window.addEventListener('thulasi_settings_updated', handleUpdate);
     return () => {
-      window.removeEventListener('svm_settings_updated', handleUpdate);
+      window.removeEventListener('thulasi_settings_updated', handleUpdate);
     };
   }, []);
 
@@ -130,10 +130,10 @@ export const LoginPage: FC<LoginPageProps> = ({ onLoginSuccess }) => {
       });
 
       if (res && res.token) {
-        sessionStorage.setItem('svm_auth_token', res.token);
-        sessionStorage.setItem('svm_auth_user', JSON.stringify(res.user || { username: username.trim(), role: 'admin' }));
-        localStorage.removeItem('svm_auth_token');
-        localStorage.removeItem('svm_auth_user');
+        sessionStorage.setItem('thulasi_auth_token', res.token);
+        sessionStorage.setItem('thulasi_auth_user', JSON.stringify(res.user || { username: username.trim(), role: 'admin' }));
+        localStorage.removeItem('thulasi_auth_token');
+        localStorage.removeItem('thulasi_auth_user');
         setUsername('');
         setPassword('');
         onLoginSuccess(res.user || { username: username.trim(), role: 'admin' });
@@ -192,7 +192,7 @@ export const LoginPage: FC<LoginPageProps> = ({ onLoginSuccess }) => {
           <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
             <LockOutlinedIcon sx={{ fontSize: 18, color: '#1E3A8A' }} />
             <Typography sx={{ fontSize: '13px', fontWeight: 700, color: '#0F172A', letterSpacing: 0.2 }}>
-              {settings.companyName || 'S.V.M Fireworks Agencies'} - System Login
+              {settings.companyName || 'THULASI CRACKERS'} - System Login
             </Typography>
           </Box>
           {!isInstalled && (
@@ -217,7 +217,7 @@ export const LoginPage: FC<LoginPageProps> = ({ onLoginSuccess }) => {
             <Box
               component="img"
               src={settings.logoUrl}
-              alt="S.V.M Fireworks Agencies Logo"
+              alt="THULASI CRACKERS Logo"
               sx={{
                 maxHeight: 50,
                 maxWidth: 160,
@@ -376,8 +376,8 @@ export const LoginPage: FC<LoginPageProps> = ({ onLoginSuccess }) => {
                 </Button>
                 <Typography sx={{ fontSize: '10px', color: '#64748B', textAlign: 'center', mt: 0.5 }}>
                   {getDevicePlatform() === 'windows' || getDevicePlatform() === 'mac'
-                    ? '💻 Adds SVM Crackers icon to your desktop screen'
-                    : '📱 Adds SVM Crackers icon to your home screen'}
+                    ? '💻 Adds Thulasi Crackers icon to your desktop screen'
+                    : '📱 Adds Thulasi Crackers icon to your home screen'}
                 </Typography>
               </Box>
             ) : (
@@ -396,7 +396,7 @@ export const LoginPage: FC<LoginPageProps> = ({ onLoginSuccess }) => {
               >
                 <CheckCircleRoundedIcon sx={{ fontSize: 15, color: '#16A34A' }} />
                 <Typography sx={{ fontSize: '11px', fontWeight: 700, color: '#16A34A' }}>
-                  SVM Crackers App Installed on this Device
+                  Thulasi Crackers App Installed on this Device
                 </Typography>
               </Box>
             )}
@@ -404,7 +404,7 @@ export const LoginPage: FC<LoginPageProps> = ({ onLoginSuccess }) => {
 
           <Box sx={{ mt: 2, pt: 1, borderTop: '1px solid #E2E8F0', textAlign: 'center' }}>
             <Typography sx={{ fontSize: '10.5px', color: '#64748B' }}>
-              {settings.companyName || 'S.V.M Fireworks Agencies'} • Sivakasi
+              {settings.companyName || 'THULASI CRACKERS'} • Sivakasi
             </Typography>
           </Box>
         </Box>

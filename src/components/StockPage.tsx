@@ -152,13 +152,13 @@ export const StockPage: FC = () => {
 
     window.addEventListener(YEAR_CHANGE_EVENT, handleYearChange);
     window.addEventListener(BILL_YEAR_CHANGE_EVENT, handleYearChange);
-    window.addEventListener('svm_settings_updated', handleSettingsUpdate);
+    window.addEventListener('thulasi_settings_updated', handleSettingsUpdate);
     window.addEventListener('storage', handleSettingsUpdate);
 
     return () => {
       window.removeEventListener(YEAR_CHANGE_EVENT, handleYearChange);
       window.removeEventListener(BILL_YEAR_CHANGE_EVENT, handleYearChange);
-      window.removeEventListener('svm_settings_updated', handleSettingsUpdate);
+      window.removeEventListener('thulasi_settings_updated', handleSettingsUpdate);
       window.removeEventListener('storage', handleSettingsUpdate);
     };
   }, []);
@@ -431,7 +431,7 @@ export const StockPage: FC = () => {
     const ws = XLSX.utils.json_to_sheet(exportData);
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, ws, 'Stock Report');
-    XLSX.writeFile(wb, `SVM_Crackers_Stock_Report_${selectedYear}.xlsx`);
+    XLSX.writeFile(wb, `Thulasi_Crackers_Stock_Report_${selectedYear}.xlsx`);
   };
 
   // Direct Print Report
@@ -443,7 +443,7 @@ export const StockPage: FC = () => {
       <!DOCTYPE html>
       <html>
         <head>
-          <title>SVM Crackers - Stock Report (${selectedYear})</title>
+          <title>Thulasi Crackers - Stock Report (${selectedYear})</title>
           <style>
             body { font-family: Arial, sans-serif; padding: 20px; font-size: 13px; font-weight: bold; color: #111; }
             h2 { margin: 0 0 4px; text-transform: uppercase; color: #1E3A8A; }
@@ -457,7 +457,7 @@ export const StockPage: FC = () => {
           </style>
         </head>
         <body>
-          <h2>S.V.M FIREWORKS AGENCIES - STOCK REPORT</h2>
+          <h2>THULASI CRACKERS - STOCK REPORT</h2>
           <div class="sub">Year: <b>${selectedYear}</b> | Total Products: ${filteredStats.length} | Generated: ${new Date().toLocaleDateString('en-IN')}</div>
           <table>
             <thead>

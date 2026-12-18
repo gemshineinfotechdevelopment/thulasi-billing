@@ -387,7 +387,7 @@ export const DespatchPage: React.FC = () => {
   // WhatsApp share handler
   const handleWhatsAppShare = (item: DespatchItem) => {
     const storeSettings = getStoredSettings();
-    const firm = storeSettings.companyName || 'S.V.M Fireworks Agencies';
+    const firm = storeSettings.companyName || 'THULASI CRACKERS';
 
     const text =
       `📦 *DESPATCH DETAILS*\n` +
@@ -552,7 +552,7 @@ export const DespatchPage: React.FC = () => {
   // Print Sheet (includes Bill No)
   const handlePrintSheet = () => {
     const storeSettings = getStoredSettings();
-    const firmName = storeSettings.companyName || 'S.V.M Fireworks Agencies';
+    const firmName = storeSettings.companyName || 'THULASI CRACKERS';
 
     const rowsHtml = filteredDespatches
       .map(

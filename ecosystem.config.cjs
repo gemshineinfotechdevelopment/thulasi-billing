@@ -1,7 +1,7 @@
 module.exports = {
   apps: [
     {
-      name: 'svm-crackers-api',
+      name: 'thulasi-crackers-api',
       cwd: './server',
       script: 'dist/index.js',
       instances: 1,

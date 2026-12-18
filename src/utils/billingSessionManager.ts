@@ -75,8 +75,8 @@ export interface GstDraftSession {
   lastUpdated: number;
 }
 
-const PARTICULAR_SESSIONS_PREFIX = 'svm_particular_sessions_';
-const GST_SESSIONS_PREFIX = 'svm_gst_sessions_';
+const PARTICULAR_SESSIONS_PREFIX = 'thulasi_particular_sessions_';
+const GST_SESSIONS_PREFIX = 'thulasi_gst_sessions_';
 
 const getTodayDateStr = (): string => {
   const d = new Date();

@@ -8,8 +8,8 @@ export interface WholesalePrintSettings {
   hsnCode: string;
 }
 
-export const WHOLESALE_SETTINGS_STORAGE_KEY = 'svm_wholesale_print_settings';
-export const WHOLESALE_SETTINGS_UPDATED_EVENT = 'svm_wholesale_settings_updated';
+export const WHOLESALE_SETTINGS_STORAGE_KEY = 'thulasi_wholesale_print_settings';
+export const WHOLESALE_SETTINGS_UPDATED_EVENT = 'thulasi_wholesale_settings_updated';
 
 export const DEFAULT_WHOLESALE_PRINT_SETTINGS: WholesalePrintSettings = {
   companyName: '',
@@ -23,7 +23,9 @@ export const DEFAULT_WHOLESALE_PRINT_SETTINGS: WholesalePrintSettings = {
 
 export const getWholesalePrintSettings = (): WholesalePrintSettings => {
   try {
-    const raw = localStorage.getItem(WHOLESALE_SETTINGS_STORAGE_KEY);
+    const raw =
+      localStorage.getItem(WHOLESALE_SETTINGS_STORAGE_KEY) ||
+      localStorage.getItem('svm_wholesale_print_settings');
     if (raw) {
       const parsed = JSON.parse(raw);
       return {
@@ -38,7 +40,7 @@ export const getWholesalePrintSettings = (): WholesalePrintSettings => {
     }
 
     // Also inspect synced app settings if wholesale fields exist on backend Settings
-    const appRaw = localStorage.getItem('svm_app_settings');
+    const appRaw = localStorage.getItem('thulasi_app_settings');
     if (appRaw) {
       const appParsed = JSON.parse(appRaw);
       if (

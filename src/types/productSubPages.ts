@@ -19,7 +19,7 @@ export const PRODUCT_SUB_PAGES: ProductSubPageConfig[] = [
     id: 'pricemap master',
     label: 'pricemap master',
     shortName: 'Price Map',
-    description: 'Price Map list master (SVM, MSK, Manjula, Gift, MPS)',
+    description: 'Price Map list master (Thulasi, MSK, Manjula, Gift, MPS)',
     color: '#0284C7',
     badgeBg: '#E0F2FE',
     badgeText: '#0369A1',

@@ -19,8 +19,8 @@ async function test() {
     uri = uri.replace(/<([^>]+)>/g, '$1');
   }
   // ensure database name is present
-  if (!uri.includes('.mongodb.net/svm_crackers')) {
-    uri = uri.replace('.mongodb.net/?', '.mongodb.net/svm_crackers?');
+  if (!uri.includes('.mongodb.net/thulasi_crackers')) {
+    uri = uri.replace('.mongodb.net/?', '.mongodb.net/thulasi_crackers?');
   }
   console.log('Sanitized URI:', uri.replace(/:([^@]+)@/, ':****@'));
 

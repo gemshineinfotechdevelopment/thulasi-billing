@@ -1,7 +1,7 @@
 {
-  "name": "svm-crackers-backend",
+  "name": "thulasi-billing-backend",
   "version": "1.0.0",
-  "description": "Backend API Server for SVM Crackers application",
+  "description": "Backend API Server for Thulasi Crackers application",
   "main": "dist/index.js",
   "scripts": {
     "dev": "tsx watch index.ts",
@@ -17,7 +17,7 @@
     "express",
     "typescript",
     "mongodb",
-    "svm-crackers"
+    "thulasi-crackers"
   ],
   "author": "",
   "license": "ISC",

@@ -54,8 +54,8 @@ const allowedOrigins = [
   'http://127.0.0.1:5017',
   'http://localhost:3000',
   'http://127.0.0.1:3000',
-  'https://svm-crackers.gemshine.tech',
-  'http://svm-crackers.gemshine.tech',
+  'https://thulasi-crackers.gemshine.tech',
+  'http://thulasi-crackers.gemshine.tech',
 ];
 
 const corsOptions: cors.CorsOptions = {
@@ -99,7 +99,7 @@ app.use(express.urlencoded({ extended: true, limit: '15mb' }));
 app.get('/api/health', (_req: Request, res: Response) => {
   res.status(200).json({
     status: 'OK',
-    message: 'SVM Crackers API Server is running smoothly',
+    message: 'Thulasi Crackers API Server is running smoothly',
     port: PORT,
     timestamp: new Date().toISOString(),
   });
@@ -108,7 +108,7 @@ app.get('/api/health', (_req: Request, res: Response) => {
 app.get('/', (_req: Request, res: Response) => {
   res.status(200).json({
     status: 'OK',
-    service: 'SVM Crackers Backend API',
+    service: 'Thulasi Crackers Backend API',
     health: '/api/health',
   });
 });
@@ -143,7 +143,7 @@ app.use(errorHandler);
 // Start Server
 app.listen(PORT, () => {
   console.log(`=============================================`);
-  console.log(` 🚀 SVM Crackers Server running on port ${PORT}`);
+  console.log(` 🚀 Thulasi Crackers Server running on port ${PORT}`);
   console.log(` 🔗 Health check: http://localhost:${PORT}/api/health`);
   console.log(` 🌐 Environment: ${process.env.NODE_ENV || 'development'}`);
   console.log(`=============================================`);

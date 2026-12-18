@@ -197,13 +197,13 @@ export const AllCustomersPage: FC<AllCustomersPageProps> = ({
       }
     };
 
-    window.addEventListener('svm_settings_updated', handleSettingsUpdate);
+    window.addEventListener('thulasi_settings_updated', handleSettingsUpdate);
     window.addEventListener(YEAR_CHANGE_EVENT, handleYearChange);
-    window.addEventListener('svm_bill_year_changed', handleYearChange);
+    window.addEventListener('thulasi_bill_year_changed', handleYearChange);
     return () => {
-      window.removeEventListener('svm_settings_updated', handleSettingsUpdate);
+      window.removeEventListener('thulasi_settings_updated', handleSettingsUpdate);
       window.removeEventListener(YEAR_CHANGE_EVENT, handleYearChange);
-      window.removeEventListener('svm_bill_year_changed', handleYearChange);
+      window.removeEventListener('thulasi_bill_year_changed', handleYearChange);
     };
   }, []);
 
@@ -316,7 +316,7 @@ export const AllCustomersPage: FC<AllCustomersPageProps> = ({
       companyName:
         bill.companyName && bill.companyName.trim() !== '' && bill.companyName !== 'General'
           ? bill.companyName
-          : storeSettings.companyName || 'S.V.M Fireworks Agencies',
+          : storeSettings.companyName || 'THULASI CRACKERS',
       transport: String(bill.transport || '0'),
       caseCount: String(bill.caseCount || '0'),
       discount: String(bill.discount || '0'),
@@ -367,7 +367,7 @@ export const AllCustomersPage: FC<AllCustomersPageProps> = ({
       customerPhone: bill.customerPhone || '',
       customerAddress: bill.customerAddress || '',
       customerGst: bill.customerGst || '',
-      companyName: bill.companyName || storeSettings.companyName || 'S.V.M Fireworks Agencies',
+      companyName: bill.companyName || storeSettings.companyName || 'THULASI CRACKERS',
       caseCount: String(bill.caseCount || '0'),
       discount: String(bill.discount ?? '0'),
       transport: String(bill.transport ?? '0'),
@@ -470,7 +470,7 @@ export const AllCustomersPage: FC<AllCustomersPageProps> = ({
         customerPhone: editBillFormData.customerPhone.trim(),
         customerAddress: editBillFormData.customerAddress.trim(),
         customerGst: editBillFormData.customerGst.trim(),
-        companyName: editBillFormData.companyName.trim() || storeSettings.companyName || 'S.V.M Fireworks Agencies',
+        companyName: editBillFormData.companyName.trim() || storeSettings.companyName || 'THULASI CRACKERS',
         caseCount: editBillFormData.caseCount || '0',
         discount: editBillFormData.discount || '0',
         transport: editBillFormData.transport || '0',

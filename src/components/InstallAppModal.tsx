@@ -80,12 +80,12 @@ export const InstallAppModal: FC<InstallAppModalProps> = ({ open, onClose, onIns
           <Box
             component="img"
             src="/pwa-192x192.png"
-            alt="SVM Crackers"
+            alt="Thulasi Crackers"
             sx={{ width: 32, height: 32, borderRadius: '6px', border: '1px solid #F59E0B' }}
           />
           <Box>
             <Typography sx={{ fontSize: '15px', fontWeight: 700 }}>
-              Install SVM Crackers
+              Install Thulasi Crackers
             </Typography>
             <Typography sx={{ fontSize: '11px', color: '#93C5FD' }}>
               Desktop, Laptop, Tablet & Mobile App
@@ -233,7 +233,7 @@ export const InstallAppModal: FC<InstallAppModalProps> = ({ open, onClose, onIns
                   Click the "Install" Icon or Menu
                 </Typography>
                 <Typography sx={{ fontSize: '12px', color: '#64748B', mt: 0.2 }}>
-                  Click the computer monitor with a down arrow icon (⬇) or plus icon (⊕) in the address bar. Alternatively, click the 3 dots menu (⋮) → select <strong>"Install SVM Crackers..."</strong>.
+                  Click the computer monitor with a down arrow icon (⬇) or plus icon (⊕) in the address bar. Alternatively, click the 3 dots menu (⋮) → select <strong>"Install Thulasi Crackers..."</strong>.
                 </Typography>
               </Box>
             </Box>
@@ -262,7 +262,7 @@ export const InstallAppModal: FC<InstallAppModalProps> = ({ open, onClose, onIns
                   Desktop Shortcut Created Automatically!
                 </Typography>
                 <Typography sx={{ fontSize: '12px', color: '#475569', mt: 0.2 }}>
-                  Click <strong>"Install"</strong>. An app shortcut with the <strong>SVM Crackers icon</strong> will immediately appear on your <strong>Windows Desktop Screen</strong> and Start Menu!
+                  Click <strong>"Install"</strong>. An app shortcut with the <strong>Thulasi Crackers icon</strong> will immediately appear on your <strong>Windows Desktop Screen</strong> and Start Menu!
                 </Typography>
               </Box>
             </Box>
@@ -354,7 +354,7 @@ export const InstallAppModal: FC<InstallAppModalProps> = ({ open, onClose, onIns
                   Added to Mobile Home Screen
                 </Typography>
                 <Typography sx={{ fontSize: '12px', color: '#475569', mt: 0.2 }}>
-                  Tap <strong>"Install"</strong> to confirm. The SVM Crackers app icon will appear on your device's home screen.
+                  Tap <strong>"Install"</strong> to confirm. The Thulasi Crackers app icon will appear on your device's home screen.
                 </Typography>
               </Box>
             </Box>
@@ -446,7 +446,7 @@ export const InstallAppModal: FC<InstallAppModalProps> = ({ open, onClose, onIns
                   Tap "Add" at Top Right
                 </Typography>
                 <Typography sx={{ fontSize: '12px', color: '#475569', mt: 0.2 }}>
-                  Tap <strong>"Add"</strong> in the top right corner. SVM Crackers is now installed like a native iOS app!
+                  Tap <strong>"Add"</strong> in the top right corner. Thulasi Crackers is now installed like a native iOS app!
                 </Typography>
               </Box>
             </Box>

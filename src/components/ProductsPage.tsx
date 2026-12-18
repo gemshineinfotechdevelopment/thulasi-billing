@@ -83,7 +83,7 @@ export const ProductsPage: FC<ProductsPageProps> = ({
   const [currentSubPage, setCurrentSubPage] = useState<ProductSubPage>(() => {
     return (
       initialSubPage ||
-      (localStorage.getItem('svm_product_subpage') as ProductSubPage) ||
+      (localStorage.getItem('thulasi_product_subpage') as ProductSubPage) ||
       'product-Retail sales'
     );
   });
@@ -98,7 +98,7 @@ export const ProductsPage: FC<ProductsPageProps> = ({
 
   const handleSubPageChange = (newPage: ProductSubPage) => {
     setCurrentSubPage(newPage);
-    localStorage.setItem('svm_product_subpage', newPage);
+    localStorage.setItem('thulasi_product_subpage', newPage);
     if (onSubPageChangeProp) {
       onSubPageChangeProp(newPage);
     }
@@ -880,7 +880,7 @@ export const ProductsPage: FC<ProductsPageProps> = ({
     const ws = XLSX.utils.json_to_sheet(sampleData);
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, ws, 'Products Template');
-    XLSX.writeFile(wb, `SVM_Crackers_${currentMode}_Products_Template.xlsx`);
+    XLSX.writeFile(wb, `Thulasi_Crackers_${currentMode}_Products_Template.xlsx`);
   };
 
   const handlePrint = () => {

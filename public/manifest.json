@@ -1,7 +1,7 @@
 {
-  "name": "SVM Crackers - Billing & Invoice Management",
-  "short_name": "SVM Crackers",
-  "description": "Billing, Estimate, GST Bill, Despatch & Stock Management ERP for S.V.M Fireworks Agencies",
+  "name": "Thulasi Crackers - Billing & Invoice Management",
+  "short_name": "Thulasi Crackers",
+  "description": "Billing, Estimate, Sales Invoice, Wholesale & Despatch ERP for Thulasi Crackers",
   "id": "/",
   "start_url": "/",
   "scope": "/",

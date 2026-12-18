@@ -144,7 +144,7 @@ async function chitRequest<T>(endpoint: string, options: RequestInit = {}): Prom
   const url = `${API_BASE_URL}/chits${normalized}`;
 
   const token = typeof window !== 'undefined'
-    ? (sessionStorage.getItem('svm_auth_token') || localStorage.getItem('svm_auth_token'))
+    ? (sessionStorage.getItem('thulasi_auth_token') || localStorage.getItem('thulasi_auth_token'))
     : null;
 
   const headers: Record<string, string> = {

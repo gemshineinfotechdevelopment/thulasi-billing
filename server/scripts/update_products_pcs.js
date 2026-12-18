@@ -54,7 +54,7 @@ async function updateDbProducts(dbName) {
 }
 
 async function main() {
-  await updateDbProducts('svm_crackers');
+  await updateDbProducts('thulasi_crackers');
   console.log('\nAll products updated with pcs successfully!');
   process.exit(0);
 }

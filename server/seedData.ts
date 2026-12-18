@@ -38,9 +38,9 @@ const seedSampleData = async () => {
 
     console.log('⚙️ Seeding Settings...');
     await Settings.create({
-      companyName: 'S.V.M Fireworks Agencies',
+      companyName: 'Thulasi Crackers',
       tagline: 'Standard Fire Works & Fancy Crackers',
-      ownerName: 'S.V.M Fireworks Agencies',
+      ownerName: 'Thulasi Crackers',
       phone: '9843067073',
       whatsapp: '8778429299',
       email: '',
@@ -129,7 +129,7 @@ const seedSampleData = async () => {
       },
       {
         slNo: '02',
-        name: 'SVM Fireworks',
+        name: 'Thulasi Fireworks',
         avatarLetter: 'S',
         avatarBg: '#DCFCE7',
         avatarColor: '#166534',
@@ -304,7 +304,7 @@ const seedSampleData = async () => {
       customerPhone: '+91 94432 98765',
       customerAddress: '77, Anna Salai, Chennai, Tamil Nadu - 600002',
       customerGst: '33AAICA3333C1Z3',
-      companyName: 'SVM Fireworks',
+      companyName: 'Thulasi Fireworks',
       caseCount: '6',
       billNo: '1003',
       date: '2026-09-20',
@@ -397,7 +397,7 @@ const seedSampleData = async () => {
         particularId: bill3._id.toString(),
         billNo: '1003',
         customerName: 'Balaji Novelty Stores',
-        companyName: 'SVM Fireworks',
+        companyName: 'Thulasi Fireworks',
         date: '2026-09-20',
         debit: '31400.00',
         credit: '0.00',

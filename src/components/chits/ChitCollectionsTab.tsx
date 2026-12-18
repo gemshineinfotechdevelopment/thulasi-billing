@@ -41,7 +41,7 @@ interface ChitCollectionsTabProps {
   onRefreshDashboard?: () => void;
 }
 
-const STORAGE_KEY_FILTERS = 'svm_chit_collection_filters';
+const STORAGE_KEY_FILTERS = 'thulasi_chit_collection_filters';
 
 export const ChitCollectionsTab: React.FC<ChitCollectionsTabProps> = ({ onRefreshDashboard }) => {
   // Load saved filters from localStorage / URL search params

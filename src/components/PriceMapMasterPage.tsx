@@ -204,8 +204,8 @@ export const PriceMapMasterPage: FC<PriceMapMasterPageProps> = ({
 
   // Handle navigate to Product Price Map (Image 2)
   const handleOpenProductPriceMap = (mapName?: string) => {
-    const targetName = mapName || priceMaps[selectedIndex]?.name || 'SVM';
-    localStorage.setItem('svm_selected_pricemap_name', targetName);
+    const targetName = mapName || priceMaps[selectedIndex]?.name || 'Thulasi';
+    localStorage.setItem('thulasi_selected_pricemap_name', targetName);
     if (onSelectPriceMapForRate) {
       onSelectPriceMapForRate(targetName);
     }
@@ -224,7 +224,7 @@ export const PriceMapMasterPage: FC<PriceMapMasterPageProps> = ({
     setEditingIndex(null);
   };
 
-  const selectedShopName = priceMaps[selectedIndex]?.name || 'SVM';
+  const selectedShopName = priceMaps[selectedIndex]?.name || 'Thulasi';
 
   return (
     <Box sx={{ width: '100%', p: { xs: 1, sm: 1.5 }, bgcolor: '#D9E4F2', minHeight: 'calc(100vh - 70px)' }}>
@@ -650,7 +650,7 @@ export const PriceMapMasterPage: FC<PriceMapMasterPageProps> = ({
         </DialogTitle>
         <DialogContent sx={{ pt: 2, pb: 1, px: 2 }}>
           <Typography sx={{ fontSize: '12px', mb: 1, color: '#334155' }}>
-            Enter the name of the new price map list (e.g., SVM, MSK, Retail Promo, Festival):
+            Enter the name of the new price map list (e.g., Thulasi, MSK, Retail Promo, Festival):
           </Typography>
           <TextField
             autoFocus

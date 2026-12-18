@@ -1,19 +1,29 @@
 import { PriceMapsApi, type PriceMapRecord, type PriceMapRateItem } from '../services/api';
 
-export const DEFAULT_PRICE_MAP_NAMES = ['SVM', 'MSK', 'Manjula', 'Gift', 'MPS'];
+export const DEFAULT_PRICE_MAP_NAMES = ['Thulasi', 'MSK', 'Manjula', 'Gift', 'MPS'];
 
 export const REFERENCE_RETAIL_PRODUCTS: PriceMapRateItem[] = [];
 
-export const PRICEMAP_CHANGE_EVENT = 'svm_pricemaps_updated';
+export const PRICEMAP_CHANGE_EVENT = 'thulasi_pricemaps_updated';
 
-const getStorageKey = (year?: number | string) => `svm_pricemaps_${year || 'all'}`;
+const getStorageKey = (year?: number | string) => `thulasi_pricemaps_${year || 'all'}`;
+
+const normalizeLegacyMapNames = (maps: PriceMapRecord[]): PriceMapRecord[] => {
+  const hasThulasi = maps.some((m) => (m.name || '').trim().toLowerCase() === 'thulasi');
+  if (hasThulasi) return maps;
+  return maps.map((m) =>
+    (m.name || '').trim().toLowerCase() === 'svm' ? { ...m, name: 'Thulasi' } : m
+  );
+};
 
 export const getLocalPriceMaps = (year?: number | string): PriceMapRecord[] => {
   try {
-    const raw = localStorage.getItem(getStorageKey(year));
+    const raw =
+      localStorage.getItem(getStorageKey(year)) ||
+      localStorage.getItem(`svm_pricemaps_${year || 'all'}`);
     if (raw) {
       const parsed = JSON.parse(raw);
-      if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+      if (Array.isArray(parsed) && parsed.length > 0) return normalizeLegacyMapNames(parsed);
     }
   } catch (e) {
     console.warn('Failed to parse price maps from localStorage', e);
@@ -43,8 +53,9 @@ export const fetchPriceMaps = async (year?: number | string): Promise<PriceMapRe
     const res = await PriceMapsApi.getAll(year);
     const data = Array.isArray(res) ? res : (res as any)?.data || [];
     if (data.length > 0) {
-      saveLocalPriceMaps(data, year, true);
-      return data;
+      const normalized = normalizeLegacyMapNames(data);
+      saveLocalPriceMaps(normalized, year, true);
+      return normalized;
     }
   } catch (err) {
     console.warn('API call failed for PriceMaps, falling back to local storage:', err);

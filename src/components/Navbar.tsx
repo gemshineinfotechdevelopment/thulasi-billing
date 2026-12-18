@@ -35,6 +35,7 @@ import AddShoppingCartRoundedIcon from '@mui/icons-material/AddShoppingCartRound
 import AssessmentRoundedIcon from '@mui/icons-material/AssessmentRounded';
 import AccountBalanceWalletRoundedIcon from '@mui/icons-material/AccountBalanceWalletRounded';
 import MenuBookRoundedIcon from '@mui/icons-material/MenuBookRounded';
+import AnalyticsRoundedIcon from '@mui/icons-material/AnalyticsRounded';
 // import SavingsRoundedIcon from '@mui/icons-material/SavingsRounded';
 import { getStoredSettings, type CompanySettings } from './SettingsPage';
 import { HealthApi, API_BASE_URL } from '../services/api';
@@ -52,6 +53,7 @@ import { checkIsStandalone, canInstallPwa, promptPwaInstall } from '../utils/pwa
 export type NavTab =
   | 'All Customers'
   | 'Reports'
+  | 'Analytics Report'
   | 'Purchase Entry'
   | 'Estimate'
   | 'Wholesale'
@@ -72,7 +74,7 @@ interface NavbarProps {
   onSelectProductSubPage?: (subPage: ProductSubPage) => void;
 }
 
-type HoverDropdownKey = 'master' | 'sales' | 'transaction';
+type HoverDropdownKey = 'master' | 'sales' | 'transaction' | 'reports';
 
 interface ErpMenuItem {
   label: string;
@@ -95,6 +97,10 @@ const DROPDOWN_MENUS: Record<HoverDropdownKey, Array<{ label: string; tabKey: Na
     { label: 'Cash Entry', tabKey: 'Cash Entry' },
     { label: 'Journal Entry', tabKey: 'Journal Entry' },
   ],
+  reports: [
+    { label: 'Sales Bill', tabKey: 'Reports' },
+    { label: 'Analytics Report', tabKey: 'Analytics Report' },
+  ],
 };
 
 export const Navbar: FC<NavbarProps> = ({
@@ -113,7 +119,7 @@ export const Navbar: FC<NavbarProps> = ({
   const [currentUsername, setCurrentUsername] = useState<string>('Administrator');
   const [currentUserRole, setCurrentUserRole] = useState<string>(() => {
     try {
-      const stored = sessionStorage.getItem('svm_auth_user') || localStorage.getItem('svm_auth_user');
+      const stored = sessionStorage.getItem('thulasi_auth_user') || localStorage.getItem('thulasi_auth_user');
       if (stored) {
         const parsed = JSON.parse(stored);
         return parsed.role || 'admin';
@@ -129,7 +135,7 @@ export const Navbar: FC<NavbarProps> = ({
 
   useEffect(() => {
     try {
-      const stored = sessionStorage.getItem('svm_auth_user') || localStorage.getItem('svm_auth_user');
+      const stored = sessionStorage.getItem('thulasi_auth_user') || localStorage.getItem('thulasi_auth_user');
       if (stored) {
         const parsed = JSON.parse(stored);
         if (parsed.username) {
@@ -177,9 +183,9 @@ export const Navbar: FC<NavbarProps> = ({
     const handleSettingsUpdate = () => {
       setCompanySettings(getStoredSettings());
     };
-    window.addEventListener('svm_settings_updated', handleSettingsUpdate);
+    window.addEventListener('thulasi_settings_updated', handleSettingsUpdate);
     return () => {
-      window.removeEventListener('svm_settings_updated', handleSettingsUpdate);
+      window.removeEventListener('thulasi_settings_updated', handleSettingsUpdate);
     };
   }, []);
 
@@ -233,12 +239,12 @@ export const Navbar: FC<NavbarProps> = ({
     { label: 'Categories', tabKey: 'Categories' },
     // { label: 'Stock', tabKey: 'Stock' },
     { label: 'Despatch', tabKey: 'Despatch' },
-    { label: 'Reports', tabKey: 'Reports' },
+    { label: 'Reports', dropdownKey: 'reports' },
     // ...(isSuperAdmin ? [{ label: 'Chits', tabKey: 'Chits' as NavTab }] : []),
     { label: 'Settings', tabKey: 'Settings' },
   ];
 
-  const firmName = (companySettings.companyName || 'S.V.M FIREWORKS AGENCIES').toUpperCase();
+  const firmName = (companySettings.companyName || 'THULASI CRACKERS').toUpperCase();
 
   return (
     <Box component="header" sx={{ width: '100%', userSelect: 'none' }}>
@@ -721,7 +727,8 @@ export const Navbar: FC<NavbarProps> = ({
             { label: 'Categories', tab: 'Categories' as NavTab, icon: <CategoryRoundedIcon sx={{ fontSize: 18 }} /> },
             // { label: 'Stock (Sales)', tab: 'Stock' as NavTab, icon: <TrendingUpRoundedIcon sx={{ fontSize: 18 }} /> },
             { label: 'Despatch', tab: 'Despatch' as NavTab, icon: <LocalShippingRoundedIcon sx={{ fontSize: 18 }} /> },
-            { label: 'Reports', tab: 'Reports' as NavTab, icon: <AssessmentRoundedIcon sx={{ fontSize: 18 }} /> },
+            { label: 'Sales Bill (Reports)', tab: 'Reports' as NavTab, icon: <AssessmentRoundedIcon sx={{ fontSize: 18 }} /> },
+            { label: 'Analytics Report', tab: 'Analytics Report' as NavTab, icon: <AnalyticsRoundedIcon sx={{ fontSize: 18 }} /> },
             // ...(isSuperAdmin ? [{ label: 'Chits', tab: 'Chits' as NavTab, icon: <SavingsRoundedIcon sx={{ fontSize: 18 }} /> }] : []),
             { label: 'Settings', tab: 'Settings' as NavTab, icon: <SettingsRoundedIcon sx={{ fontSize: 18 }} /> },
           ].map((item) => (

@@ -71,7 +71,7 @@ export const generateBillHtml = (bill: BillPrintData): string => {
       ? storeSettings.companyName
       : bill.companyName && bill.companyName !== 'General' && bill.companyName !== 'false'
       ? bill.companyName
-      : 'S.V.M FIREWORKS AGENCIES').toUpperCase();
+      : 'THULASI CRACKERS').toUpperCase();
 
   const companySubtitle = 'MANJULA TRADERS';
   const companyAddressLine1 = '2/A13-14, SIVAKASI-VIRUDHUNAGAR MAIN ROAD,';
@@ -296,7 +296,7 @@ export const generateBillHtml = (bill: BillPrintData): string => {
         : '';
 
       return `
-        <div class="svm-page-wrapper" style="position: relative; box-sizing: border-box; margin-bottom: ${pageIdx < pages.length - 1 ? '32px' : '0'}; padding-bottom: 22px;">
+        <div class="Thulasi-page-wrapper" style="position: relative; box-sizing: border-box; margin-bottom: ${pageIdx < pages.length - 1 ? '32px' : '0'}; padding-bottom: 22px;">
           <div style="border: 1px solid #000000; box-sizing: border-box; background-color: #FFFFFF;">
             ${headerHtml}
             <table style="width: 100%; border-collapse: collapse; font-size: 12px; font-weight: 700; background-color: #FFFFFF; table-layout: fixed;">
@@ -351,26 +351,26 @@ export const generateBillHtml = (bill: BillPrintData): string => {
       size: A4 portrait;
       margin: 8mm 6mm;
     }
-    .svm-bill-print-container {
+    .Thulasi-bill-print-container {
       width: 100%;
       max-width: 794px;
       margin: 0 auto;
       background-color: #FFFFFF;
     }
-    .svm-page-wrapper {
+    .Thulasi-page-wrapper {
       page-break-after: always !important;
       break-after: page !important;
       box-shadow: none !important;
       margin-bottom: 0 !important;
     }
-    .svm-page-wrapper:last-child {
+    .Thulasi-page-wrapper:last-child {
       page-break-after: auto !important;
       break-after: auto !important;
     }
   </style>
 </head>
 <body>
-  <div class="svm-bill-print-container">
+  <div class="Thulasi-bill-print-container">
     ${pagesHtml}
   </div>
 </body>
@@ -588,9 +588,9 @@ export const generateGstBillHtml = (bill: GstBillPrintData, copiesCount: number 
   const companyNameLine1 =
     (storeSettings.companyName && typeof storeSettings.companyName === 'string' && storeSettings.companyName.trim() !== '' && storeSettings.companyName !== 'General' && storeSettings.companyName !== 'false'
       ? storeSettings.companyName.trim()
-      : bill.companyName && typeof bill.companyName === 'string' && bill.companyName.trim() !== '' && bill.companyName !== 'General' && bill.companyName !== 'SVM Crackers' && bill.companyName !== 'false'
+      : bill.companyName && typeof bill.companyName === 'string' && bill.companyName.trim() !== '' && bill.companyName !== 'General' && bill.companyName !== 'Thulasi Crackers' && bill.companyName !== 'false'
         ? bill.companyName.trim()
-        : 'S.V.M FIREWORKS AGENCIES').toUpperCase();
+        : 'THULASI CRACKERS').toUpperCase();
 
   const companySubtitle = 'MANJULA TRADERS';
   const companyAddressLine1 = '2/A13-14, SIVAKASI-VIRUDHUNAGAR MAIN ROAD,';
@@ -1126,7 +1126,7 @@ export const generateCustomerListPrintHtml = (
   dateRangeText?: string
 ): string => {
   const storeSettings = getStoredSettings();
-  const compName = (storeSettings.companyName || 'S.V.M FIREWORKS AGENCIES').toUpperCase();
+  const compName = (storeSettings.companyName || 'THULASI CRACKERS').toUpperCase();
   const compSub = storeSettings.tagline || `Wholesale & Retail Trading • ${storeSettings.city || 'Sivakasi'}`;
   const phoneVal = (storeSettings.phone && !storeSettings.phone.includes('98765')) ? storeSettings.phone : '9843067073, 8778429299';
 
@@ -1461,7 +1461,7 @@ export const generateLedgerStatementHtml = (
   dateRangeText?: string
 ): string => {
   const storeSettings = getStoredSettings();
-  const compName = (storeSettings.companyName || 'S.V.M FIREWORKS AGENCIES').toUpperCase();
+  const compName = (storeSettings.companyName || 'THULASI CRACKERS').toUpperCase();
   const compSub = storeSettings.tagline || `Wholesale & Retail Trading • ${storeSettings.city || 'Sivakasi'}`;
 
   const currentDate = new Date().toLocaleDateString('en-GB').replace(/\//g, '-');
@@ -1565,7 +1565,7 @@ export const printLedgerStatementDirectly = (customerName: string, ledgerEntries
  */
 export const generateParticularsListPrintHtml = (particulars: any[], dateRangeText?: string): string => {
   const storeSettings = getStoredSettings();
-  const compName = (storeSettings.companyName || 'S.V.M FIREWORKS AGENCIES').toUpperCase();
+  const compName = (storeSettings.companyName || 'THULASI CRACKERS').toUpperCase();
   const compSub = storeSettings.tagline || `Wholesale & Retail Trading • ${storeSettings.city || 'Sivakasi'}`;
 
   const currentDate = new Date().toLocaleDateString('en-GB').replace(/\//g, '-');
@@ -1665,7 +1665,7 @@ export const printParticularsListDirectly = (particulars: any[], dateRangeText?:
  */
 export const generateCompaniesListPrintHtml = (companies: any[]): string => {
   const storeSettings = getStoredSettings();
-  const compName = (storeSettings.companyName || 'S.V.M FIREWORKS AGENCIES').toUpperCase();
+  const compName = (storeSettings.companyName || 'THULASI CRACKERS').toUpperCase();
   const currentDate = new Date().toLocaleDateString('en-GB').replace(/\//g, '-');
   const rowsHtml = companies.map((c, idx) => `
     <tr>
@@ -1731,7 +1731,7 @@ export const printCompaniesListDirectly = (companies: any[]) => {
  */
 export const generateProductsListPrintHtml = (products: any[], categoryTitle?: string, typeTitle?: string): string => {
   const storeSettings = getStoredSettings();
-  const compName = (storeSettings.companyName || 'S.V.M FIREWORKS AGENCIES').toUpperCase();
+  const compName = (storeSettings.companyName || 'THULASI CRACKERS').toUpperCase();
   const currentDate = new Date().toLocaleDateString('en-GB').replace(/\//g, '-');
   const catTitle = categoryTitle && categoryTitle !== 'ALL' ? ` - ${categoryTitle}` : '';
   const modeTitle = typeTitle && typeTitle !== 'ALL' ? ` [${typeTitle.toUpperCase()}]` : '';
@@ -1806,13 +1806,13 @@ export const printProductsListDirectly = (products: any[], categoryTitle?: strin
  */
 const triggerBrowserPrint = (htmlContent: string) => {
   // Clean up any existing iframe to avoid stale listeners or stacked frames
-  const existingIframe = document.getElementById('svm-print-iframe');
+  const existingIframe = document.getElementById('Thulasi-print-iframe');
   if (existingIframe) {
     existingIframe.remove();
   }
 
   const iframe = document.createElement('iframe');
-  iframe.id = 'svm-print-iframe';
+  iframe.id = 'Thulasi-print-iframe';
   iframe.style.position = 'fixed';
   iframe.style.right = '0';
   iframe.style.bottom = '0';

@@ -145,9 +145,9 @@ export const GstBillPrintTemplate: React.FC<GstBillPrintTemplateProps> = ({ bill
     const handleSettingsUpdate = () => {
       setStoreSettings(getStoredSettings());
     };
-    window.addEventListener('svm_settings_updated', handleSettingsUpdate);
+    window.addEventListener('thulasi_settings_updated', handleSettingsUpdate);
     return () => {
-      window.removeEventListener('svm_settings_updated', handleSettingsUpdate);
+      window.removeEventListener('thulasi_settings_updated', handleSettingsUpdate);
     };
   }, []);
 
@@ -155,9 +155,9 @@ export const GstBillPrintTemplate: React.FC<GstBillPrintTemplateProps> = ({ bill
   const companyNameLine1 =
     (storeSettings.companyName && typeof storeSettings.companyName === 'string' && storeSettings.companyName.trim() !== '' && storeSettings.companyName !== 'General' && storeSettings.companyName !== 'false'
       ? storeSettings.companyName.trim()
-      : bill.companyName && typeof bill.companyName === 'string' && bill.companyName.trim() !== '' && bill.companyName !== 'General' && bill.companyName !== 'SVM Crackers' && bill.companyName !== 'false'
+      : bill.companyName && typeof bill.companyName === 'string' && bill.companyName.trim() !== '' && bill.companyName !== 'General' && bill.companyName !== 'Thulasi Crackers' && bill.companyName !== 'false'
         ? bill.companyName.trim()
-        : 'S.V.M FIREWORKS AGENCIES').toUpperCase();
+        : 'THULASI CRACKERS').toUpperCase();
 
   const companySubtitle = 'MANJULA TRADERS';
   const companyAddressLine1 = '2/A13-14, SIVAKASI-VIRUDHUNAGAR MAIN ROAD,';

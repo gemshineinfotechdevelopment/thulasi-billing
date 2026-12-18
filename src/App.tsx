@@ -23,13 +23,14 @@ import { SettingsApi } from './services/api';
 import { YearRestrictionDialog } from './components/YearRestrictionDialog';
 import { type ProductSubPage } from './types/productSubPages';
 
-const ACTIVE_TAB_KEY = 'svm_active_tab';
-const CUSTOMER_SUBVIEW_KEY = 'svm_customer_subview';
-const PRODUCT_SUBPAGE_KEY = 'svm_product_subpage';
+const ACTIVE_TAB_KEY = 'thulasi_active_tab';
+const CUSTOMER_SUBVIEW_KEY = 'thulasi_customer_subview';
+const PRODUCT_SUBPAGE_KEY = 'thulasi_product_subpage';
 
 const VALID_TABS = [
   'All Customers',
   'Reports',
+  'Analytics Report',
   'Purchase Entry',
   'Estimate',
   'Wholesale',
@@ -48,7 +49,7 @@ const VALID_TABS = [
 function App() {
   // const [currentUserRole, setCurrentUserRole] = useState<string>(() => {
   //   try {
-  //     const stored = sessionStorage.getItem('svm_auth_user') || localStorage.getItem('svm_auth_user');
+  //     const stored = sessionStorage.getItem('thulasi_auth_user') || localStorage.getItem('thulasi_auth_user');
   //     if (stored) {
   //       const parsed = JSON.parse(stored);
   //       return parsed.role || 'admin';
@@ -60,12 +61,12 @@ function App() {
   const [isAuthenticated, setIsAuthenticated] = useState<boolean>(() => {
     // Purge persistent localStorage tokens so closing the window ends the session
     if (typeof window !== 'undefined') {
-      localStorage.removeItem('svm_auth_token');
-      localStorage.removeItem('svm_auth_user');
+      localStorage.removeItem('thulasi_auth_token');
+      localStorage.removeItem('thulasi_auth_user');
       localStorage.removeItem('apsara_auth_token');
       localStorage.removeItem('apsara_auth_user');
     }
-    return Boolean(sessionStorage.getItem('svm_auth_token'));
+    return Boolean(sessionStorage.getItem('thulasi_auth_token'));
   });
   const [activeTab, setActiveTab] = useState<NavTab>(() => {
     const saved = localStorage.getItem(ACTIVE_TAB_KEY) || localStorage.getItem('apsara_active_tab');
@@ -73,7 +74,7 @@ function App() {
     if (saved === 'Sales') return 'Reports';
     // if (saved === 'Chits') {
     //   try {
-    //     const stored = sessionStorage.getItem('svm_auth_user') || localStorage.getItem('svm_auth_user');
+    //     const stored = sessionStorage.getItem('thulasi_auth_user') || localStorage.getItem('thulasi_auth_user');
     //     if (stored) {
     //       const parsed = JSON.parse(stored);
     //       if (parsed.role === 'superadmin') return 'Chits';
@@ -123,7 +124,7 @@ function App() {
 
     const updateTitle = () => {
       const settings = getStoredSettings();
-      const compName = settings.companyName || 'S.V.M Fireworks Agencies';
+      const compName = settings.companyName || 'THULASI CRACKERS';
       document.title = `${compName} - Billing & Management`;
     };
     updateTitle();
@@ -133,7 +134,7 @@ function App() {
       .then((res) => {
         const data = (res && typeof res === 'object' && 'data' in res && res.data) ? res.data : res;
         if (data && typeof data === 'object') {
-          const compName = (!data.companyName || typeof data.companyName !== 'string' || data.companyName === 'false' || data.companyName.toLowerCase().includes('varun') || data.companyName.toLowerCase().includes('dheeksha') || data.companyName.toLowerCase().includes('apsara') || data.companyName.toLowerCase().includes('manjula'))
+          const compName = (!data.companyName || typeof data.companyName !== 'string' || data.companyName === 'false' || data.companyName.toLowerCase().includes('varun') || data.companyName.toLowerCase().includes('dheeksha') || data.companyName.toLowerCase().includes('apsara') || data.companyName.toLowerCase().includes('manjula') || data.companyName.toLowerCase().includes('s.v.m') || data.companyName.toLowerCase() === 'svm crackers')
             ? DEFAULT_COMPANY_SETTINGS.companyName
             : data.companyName;
 
@@ -151,7 +152,7 @@ function App() {
             gstin: data.gstin || DEFAULT_COMPANY_SETTINGS.gstin,
             licNo: data.licNo || DEFAULT_COMPANY_SETTINGS.licNo,
           };
-          localStorage.setItem('svm_app_settings', JSON.stringify(remoteSettings));
+          localStorage.setItem('thulasi_app_settings', JSON.stringify(remoteSettings));
           if (
             data.wholesaleCompanyName ||
             data.wholesaleAddress ||
@@ -162,7 +163,7 @@ function App() {
             data.wholesaleHsnCode
           ) {
             localStorage.setItem(
-              'svm_wholesale_print_settings',
+              'thulasi_wholesale_print_settings',
               JSON.stringify({
                 companyName: data.wholesaleCompanyName || '',
                 tagline: data.wholesaleTagline || '',
@@ -173,9 +174,9 @@ function App() {
                 hsnCode: data.wholesaleHsnCode !== undefined ? data.wholesaleHsnCode : '3604',
               })
             );
-            window.dispatchEvent(new Event('svm_wholesale_settings_updated'));
+            window.dispatchEvent(new Event('thulasi_wholesale_settings_updated'));
           }
-          window.dispatchEvent(new Event('svm_settings_updated'));
+          window.dispatchEvent(new Event('thulasi_settings_updated'));
           updateTitle();
         }
       })
@@ -183,15 +184,15 @@ function App() {
         console.warn('Could not connect to settings API on startup:', err);
       });
 
-    window.addEventListener('svm_settings_updated', updateTitle);
+    window.addEventListener('thulasi_settings_updated', updateTitle);
     return () => {
-      window.removeEventListener('svm_settings_updated', updateTitle);
+      window.removeEventListener('thulasi_settings_updated', updateTitle);
     };
   }, []);
 
   // useEffect(() => {
   //   try {
-  //     const stored = sessionStorage.getItem('svm_auth_user') || localStorage.getItem('svm_auth_user');
+  //     const stored = sessionStorage.getItem('thulasi_auth_user') || localStorage.getItem('thulasi_auth_user');
   //     if (stored) {
   //       const parsed = JSON.parse(stored);
   //       if (parsed.role) {
@@ -216,7 +217,7 @@ function App() {
   };
 
   const handleLogout = () => {
-    ['svm_auth_token', 'svm_auth_user', 'svm_active_customer', 'svm_draft_bill',
+    ['thulasi_auth_token', 'thulasi_auth_user', 'thulasi_active_customer', 'thulasi_draft_bill',
      'apsara_auth_token', 'apsara_auth_user', 'apsara_active_customer', 'apsara_draft_bill',
      'varun_auth_token', 'dheeksha_auth_token', 'varun_auth_user', 'dheeksha_auth_user',
      'varun_active_customer', 'dheeksha_active_customer',
@@ -342,9 +343,10 @@ function App() {
             </>
           )}
 
-          {/* Reports Tab (Displays all regular / estimate / wholesale bills) */}
-          {activeTab === 'Reports' && (
+          {/* Reports Tabs: Sales Bill & Analytics Report */}
+          {(activeTab === 'Reports' || activeTab === 'Analytics Report') && (
             <SalesPage
+              initialSubTab={activeTab === 'Analytics Report' ? 'analytics' : 'sales-bill'}
               onNewEstimate={() => handleSelectTab('Estimate')}
               onNewQuotation={() => handleSelectTab('Estimate')}
               onEditBill={handleEditBill}

@@ -1,5 +1,5 @@
-// SVM Crackers Service Worker
-const CACHE_NAME = 'svm-crackers-v1';
+// Thulasi Crackers Service Worker
+const CACHE_NAME = 'thulasi-crackers-v1';
 const PRECACHE_ASSETS = [
   '/',
   '/index.html',

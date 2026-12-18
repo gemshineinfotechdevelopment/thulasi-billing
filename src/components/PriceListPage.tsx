@@ -146,7 +146,7 @@ export const PriceListPage: FC = () => {
   // Uploaded Documents List (Persisted in localStorage)
   const [uploadedDocs, setUploadedDocs] = useState<UploadedPriceDoc[]>(() => {
     try {
-      const saved = localStorage.getItem('svm_uploaded_price_docs') || localStorage.getItem('apsara_uploaded_price_docs') || localStorage.getItem('varun_uploaded_price_docs') || localStorage.getItem('dheeksha_uploaded_price_docs');
+      const saved = localStorage.getItem('thulasi_uploaded_price_docs') || localStorage.getItem('apsara_uploaded_price_docs') || localStorage.getItem('varun_uploaded_price_docs') || localStorage.getItem('dheeksha_uploaded_price_docs');
       return saved ? JSON.parse(saved) : [];
     } catch {
       return [];
@@ -169,7 +169,7 @@ export const PriceListPage: FC = () => {
   const saveDocsList = (docs: UploadedPriceDoc[]) => {
     setUploadedDocs(docs);
     try {
-      localStorage.setItem('svm_uploaded_price_docs', JSON.stringify(docs));
+      localStorage.setItem('thulasi_uploaded_price_docs', JSON.stringify(docs));
       localStorage.removeItem('apsara_uploaded_price_docs');
       localStorage.removeItem('varun_uploaded_price_docs');
       localStorage.removeItem('dheeksha_uploaded_price_docs');
@@ -220,10 +220,10 @@ export const PriceListPage: FC = () => {
       }
     };
     window.addEventListener(YEAR_CHANGE_EVENT, handleGlobalYear);
-    window.addEventListener('svm_bill_year_changed', handleGlobalYear);
+    window.addEventListener('thulasi_bill_year_changed', handleGlobalYear);
     return () => {
       window.removeEventListener(YEAR_CHANGE_EVENT, handleGlobalYear);
-      window.removeEventListener('svm_bill_year_changed', handleGlobalYear);
+      window.removeEventListener('thulasi_bill_year_changed', handleGlobalYear);
     };
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -343,7 +343,7 @@ export const PriceListPage: FC = () => {
         lower.includes('gstin') ||
         lower.includes('terms &') ||
         lower.includes('manjula') ||
-        lower.includes('svm') ||
+        lower.includes('Thulasi') ||
         lower.includes('apsara')
       ) {
         for (const cat of knownCats) {
@@ -568,7 +568,7 @@ export const PriceListPage: FC = () => {
         l.includes('total') ||
         l.includes('grand total') ||
         l.includes('manjula') ||
-        l.includes('svm') ||
+        l.includes('Thulasi') ||
         l.includes('apsara')
       );
     };
@@ -1137,7 +1137,7 @@ export const PriceListPage: FC = () => {
     ];
 
     const storeSettings = getStoredSettings();
-    const compName = storeSettings.companyName || 'S.V.M Fireworks Agencies';
+    const compName = storeSettings.companyName || 'THULASI CRACKERS';
     const cleanPrefix = compName.replace(/[^a-zA-Z0-9_-]/g, '_');
 
     const worksheet = XLSX.utils.json_to_sheet(templateData);
@@ -1152,7 +1152,7 @@ export const PriceListPage: FC = () => {
       return;
     }
     const storeSettings = getStoredSettings();
-    const compName = storeSettings.companyName || 'S.V.M Fireworks Agencies';
+    const compName = storeSettings.companyName || 'THULASI CRACKERS';
     const cleanPrefix = compName.replace(/[^a-zA-Z0-9_-]/g, '_');
 
     const exportData = filteredItems.map((item, idx) => ({
@@ -1177,7 +1177,7 @@ export const PriceListPage: FC = () => {
     if (!printWindow) return;
 
     const storeSettings = getStoredSettings();
-    const compName = storeSettings.companyName || 'S.V.M Fireworks Agencies';
+    const compName = storeSettings.companyName || 'THULASI CRACKERS';
     const compUpper = compName.toUpperCase();
     const compTagline = storeSettings.tagline || `Official Wholesale & Retail Price List • ${storeSettings.city || 'Sivakasi'}`;
 

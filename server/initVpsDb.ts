@@ -26,7 +26,7 @@ const hashPassword = (password: string): string => {
 
 export const initVpsDatabase = async (): Promise<void> => {
   console.log('=============================================');
-  console.log('🚀 Initializing SVM Crackers Database on VPS');
+  console.log('🚀 Initializing Thulasi Crackers Database on VPS');
   console.log('=============================================');
 
   try {
@@ -105,29 +105,29 @@ export const initVpsDatabase = async (): Promise<void> => {
       console.log(`👤 Super Admin Role Updated: shana_maayo_16`);
     }
 
-    // 2. Seed Default Company (SVM Crackers) if none exists
+    // 2. Seed Default Company (Thulasi Crackers) if none exists
     const companyCount = await Company.countDocuments();
     if (companyCount === 0) {
       await Company.create({
         slNo: '01',
-        name: 'SVM Crackers',
-        avatarLetter: 'A',
+        name: 'Thulasi Crackers',
+        avatarLetter: 'T',
         avatarBg: '#DBEAFE',
         avatarColor: '#0B4DB7',
         address: 'Sivakasi, Tamil Nadu - 626123',
         gstin: '33AAAAA0000A1Z5',
       });
-      console.log(`\n🏢 Default Company Created: SVM Crackers`);
+      console.log(`\n🏢 Default Company Created: Thulasi Crackers`);
     }
 
     // 3. Seed Default Settings if none exists
     const settingsCount = await Settings.countDocuments();
     if (settingsCount === 0) {
       await Settings.create({
-        companyName: 'SVM Crackers',
+        companyName: 'Thulasi Crackers',
         address: 'Sivakasi, Tamil Nadu - 626123',
         phone: '9876543210',
-        email: 'info@svmcrackers.com',
+        email: 'info@thulasicrackers.com',
         gstin: '33AAAAA0000A1Z5',
         theme: 'dark',
       });
@@ -135,7 +135,7 @@ export const initVpsDatabase = async (): Promise<void> => {
     }
 
     console.log('\n=============================================');
-    console.log('✅ SVM Crackers VPS Database initialized successfully!');
+    console.log('✅ Thulasi Crackers VPS Database initialized successfully!');
     console.log(`   Database Name : ${mongoose.connection.name}`);
     console.log(`   Admin Login   : ${defaultUsername} / ${defaultPassword}`);
     console.log('=============================================\n');

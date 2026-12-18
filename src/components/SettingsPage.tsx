@@ -67,7 +67,7 @@ export interface CompanySettings {
 }
 
 export const DEFAULT_COMPANY_SETTINGS: CompanySettings = {
-  companyName: 'S.V.M Fireworks Agencies',
+  companyName: 'THULASI CRACKERS',
   tagline: 'Standard Fire Works & Fancy Crackers',
   ownerName: '',
   phone: '9843067073',
@@ -197,12 +197,12 @@ export const formatDisplayDate = (dateVal: string | Date | undefined, style: 'dm
 
 export const getStoredSettings = (): CompanySettings => {
   try {
-    const saved = localStorage.getItem('svm_app_settings') || localStorage.getItem('apsara_app_settings') || localStorage.getItem('varun_app_settings') || localStorage.getItem('dheeksha_app_settings');
+    const saved = localStorage.getItem('thulasi_app_settings') || localStorage.getItem('apsara_app_settings') || localStorage.getItem('varun_app_settings') || localStorage.getItem('dheeksha_app_settings');
     const currentYear = new Date().getFullYear();
     if (saved) {
       const parsed = JSON.parse(saved);
-      if (!parsed.companyName || typeof parsed.companyName !== 'string' || parsed.companyName === 'false' || parsed.companyName === 'true' || parsed.companyName.toLowerCase().includes('varun') || parsed.companyName.toLowerCase().includes('dheeksha') || parsed.companyName.toLowerCase().includes('apsara') || parsed.companyName.toLowerCase().includes('manjula')) {
-        parsed.companyName = 'S.V.M Fireworks Agencies';
+      if (!parsed.companyName || typeof parsed.companyName !== 'string' || parsed.companyName === 'false' || parsed.companyName === 'true' || parsed.companyName.toLowerCase().includes('varun') || parsed.companyName.toLowerCase().includes('dheeksha') || parsed.companyName.toLowerCase().includes('apsara') || parsed.companyName.toLowerCase().includes('manjula') || parsed.companyName.toLowerCase().includes('s.v.m') || parsed.companyName.toLowerCase() === 'svm crackers') {
+        parsed.companyName = 'Thulasi Crackers';
       }
       if (parsed.logoUrl && typeof parsed.logoUrl === 'string' && parsed.logoUrl.includes('varun-traders.png')) {
         parsed.logoUrl = '';
@@ -297,8 +297,8 @@ export const SettingsPage: React.FC = () => {
         const res = await SettingsApi.get();
         const data = (res && typeof res === 'object' && 'data' in res && res.data) ? res.data : res;
         if (data && typeof data === 'object') {
-          const compName = (!data.companyName || typeof data.companyName !== 'string' || data.companyName === 'false' || data.companyName === 'true' || data.companyName.toLowerCase().includes('varun') || data.companyName.toLowerCase().includes('dheeksha') || data.companyName.toLowerCase().includes('apsara') || data.companyName.toLowerCase().includes('manjula'))
-            ? 'S.V.M Fireworks Agencies'
+          const compName = (!data.companyName || typeof data.companyName !== 'string' || data.companyName === 'false' || data.companyName === 'true' || data.companyName.toLowerCase().includes('varun') || data.companyName.toLowerCase().includes('dheeksha') || data.companyName.toLowerCase().includes('apsara') || data.companyName.toLowerCase().includes('manjula') || data.companyName.toLowerCase().includes('s.v.m') || data.companyName.toLowerCase() === 'svm crackers')
+            ? 'Thulasi Crackers'
             : data.companyName;
 
           const logo = (data.logoUrl && typeof data.logoUrl === 'string' && !data.logoUrl.includes('varun-traders.png'))
@@ -348,8 +348,8 @@ export const SettingsPage: React.FC = () => {
             systemYear: sysYear,
           };
           setSettings(remoteSettings);
-          localStorage.setItem('svm_app_settings', JSON.stringify(remoteSettings));
-          window.dispatchEvent(new Event('svm_settings_updated'));
+          localStorage.setItem('thulasi_app_settings', JSON.stringify(remoteSettings));
+          window.dispatchEvent(new Event('thulasi_settings_updated'));
         }
       } catch (err) {
         console.warn('Could not fetch settings from backend, using local storage:', err);
@@ -467,8 +467,8 @@ export const SettingsPage: React.FC = () => {
         billingStatus: 'Active',
       };
 
-      localStorage.setItem('svm_app_settings', JSON.stringify(savePayload));
-      window.dispatchEvent(new Event('svm_settings_updated'));
+      localStorage.setItem('thulasi_app_settings', JSON.stringify(savePayload));
+      window.dispatchEvent(new Event('thulasi_settings_updated'));
 
       const saveRes = await SettingsApi.update(savePayload);
       const data = (saveRes && typeof saveRes === 'object' && 'data' in saveRes && saveRes.data) ? saveRes.data : saveRes;
@@ -502,8 +502,8 @@ export const SettingsPage: React.FC = () => {
           systemYear: syncedSysYear,
         };
         setSettings(syncedSettings);
-        localStorage.setItem('svm_app_settings', JSON.stringify(syncedSettings));
-        window.dispatchEvent(new Event('svm_settings_updated'));
+        localStorage.setItem('thulasi_app_settings', JSON.stringify(syncedSettings));
+        window.dispatchEvent(new Event('thulasi_settings_updated'));
       }
 
       setToast({
@@ -535,8 +535,8 @@ export const SettingsPage: React.FC = () => {
         systemYear: serverSystemYear,
       };
       setSettings(resetSettings);
-      localStorage.setItem('svm_app_settings', JSON.stringify(resetSettings));
-      window.dispatchEvent(new Event('svm_settings_updated'));
+      localStorage.setItem('thulasi_app_settings', JSON.stringify(resetSettings));
+      window.dispatchEvent(new Event('thulasi_settings_updated'));
       try {
         await SettingsApi.update(resetSettings);
       } catch (e) {

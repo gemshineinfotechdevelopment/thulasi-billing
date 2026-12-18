@@ -1,5 +1,5 @@
 /**
- * Centralized Product Utilities for SVM Fireworks
+ * Centralized Product Utilities for Thulasi Fireworks
  * Guarantees that only Retail sales products from Product Master are used
  * in Estimate, Quotation, and Tax Bill (GST Bill), with strictly unique serial numbers (no duplicates).
  */

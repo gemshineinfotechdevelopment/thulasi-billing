@@ -53,16 +53,16 @@
     <circle cx="97" cy="345" r="5" />
   </g>
 
-  <!-- SVM Text Monogram -->
-  <text x="256" y="275"
+  <!-- Thulasi Text Monogram -->
+  <text x="256" y="272"
         text-anchor="middle"
         font-family="'Plus Jakarta Sans', 'Inter', -apple-system, sans-serif"
         font-weight="900"
-        font-size="125"
-        letter-spacing="6"
+        font-size="76"
+        letter-spacing="4"
         fill="url(#goldGrad)"
         filter="url(#glow)">
-    SVM
+    THULASI
   </text>
 
   <!-- Golden Divider -->

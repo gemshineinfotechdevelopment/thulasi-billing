@@ -18,7 +18,7 @@ import { ChitSchemesTab } from './ChitSchemesTab';
 import { ChitCustomersTab } from './ChitCustomersTab';
 import { ChitCollectionsTab } from './ChitCollectionsTab';
 
-const CHIT_TAB_STORAGE_KEY = 'svm_chit_active_subtab';
+const CHIT_TAB_STORAGE_KEY = 'thulasi_chit_active_subtab';
 
 export const ChitsPage: React.FC = () => {
   const [activeSubTab, setActiveSubTab] = useState<'schemes' | 'customers' | 'collections'>(() => {

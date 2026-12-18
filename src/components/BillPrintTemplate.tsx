@@ -189,7 +189,7 @@ export const getProductCode = (item: BillPrintProduct): string => {
     if (typeof window !== 'undefined' && window.localStorage) {
       for (let i = 0; i < window.localStorage.length; i++) {
         const key = window.localStorage.key(i);
-        if (key && key.startsWith('svm_pricemaps_')) {
+        if (key && key.startsWith('thulasi_pricemaps_')) {
           const raw = window.localStorage.getItem(key);
           if (raw) {
             const parsed = JSON.parse(raw);
@@ -278,9 +278,9 @@ export const BillPrintTemplate: React.FC<BillPrintTemplateProps> = ({ bill }) =>
     const handleSettingsUpdate = () => {
       setStoreSettings(getStoredSettings());
     };
-    window.addEventListener('svm_settings_updated', handleSettingsUpdate);
+    window.addEventListener('thulasi_settings_updated', handleSettingsUpdate);
     return () => {
-      window.removeEventListener('svm_settings_updated', handleSettingsUpdate);
+      window.removeEventListener('thulasi_settings_updated', handleSettingsUpdate);
     };
   }, []);
 
@@ -290,7 +290,7 @@ export const BillPrintTemplate: React.FC<BillPrintTemplateProps> = ({ bill }) =>
       ? storeSettings.companyName
       : bill.companyName && bill.companyName !== 'General' && bill.companyName !== 'false'
       ? bill.companyName
-      : 'S.V.M FIREWORKS AGENCIES').toUpperCase();
+      : 'THULASI CRACKERS').toUpperCase();
 
   const companySubtitle = 'MANJULA TRADERS';
   const companyAddressLine1 = '2/A13-14, SIVAKASI-VIRUDHUNAGAR MAIN ROAD,';
@@ -378,7 +378,7 @@ export const BillPrintTemplate: React.FC<BillPrintTemplateProps> = ({ bill }) =>
 
   return (
     <div
-      className="svm-bill-print-container"
+      className="Thulasi-bill-print-container"
       style={{
         width: '100%',
         maxWidth: '794px',
@@ -404,17 +404,17 @@ export const BillPrintTemplate: React.FC<BillPrintTemplateProps> = ({ bill }) =>
               -webkit-print-color-adjust: exact !important;
               print-color-adjust: exact !important;
             }
-            .svm-bill-print-container {
+            .Thulasi-bill-print-container {
               width: 100% !important;
               max-width: none !important;
             }
-            .svm-page-wrapper {
+            .Thulasi-page-wrapper {
               page-break-after: always !important;
               break-after: page !important;
               box-shadow: none !important;
               margin-bottom: 0 !important;
             }
-            .svm-page-wrapper:last-child {
+            .Thulasi-page-wrapper:last-child {
               page-break-after: auto !important;
               break-after: auto !important;
             }
@@ -435,7 +435,7 @@ export const BillPrintTemplate: React.FC<BillPrintTemplateProps> = ({ bill }) =>
         return (
           <div
             key={pageIdx}
-            className="svm-page-wrapper"
+            className="Thulasi-page-wrapper"
             style={{
               position: 'relative',
               boxSizing: 'border-box',

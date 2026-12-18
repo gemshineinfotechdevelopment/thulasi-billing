@@ -42,7 +42,7 @@ interface AdminUserItem {
 
 const getStoredUser = (): { username: string; role: string } => {
   try {
-    const stored = sessionStorage.getItem('svm_auth_user') || localStorage.getItem('svm_auth_user');
+    const stored = sessionStorage.getItem('thulasi_auth_user') || localStorage.getItem('thulasi_auth_user');
     if (stored) {
       const parsed = JSON.parse(stored);
       if (parsed.username) {
@@ -164,8 +164,8 @@ export const ChangePasswordModal: FC<ChangePasswordModalProps> = ({ open, onClos
       if (cleanTarget === operator.username) {
         try {
           const userObj = JSON.stringify({ username: cleanTarget, role: operator.role });
-          sessionStorage.setItem('svm_auth_user', userObj);
-          localStorage.removeItem('svm_auth_user');
+          sessionStorage.setItem('thulasi_auth_user', userObj);
+          localStorage.removeItem('thulasi_auth_user');
         } catch {}
       }
 

@@ -31,7 +31,7 @@ export const triggerYearRestrictionDialog = (options: YearRestrictionDialogDetai
   const isFuture = options.isFutureYear ?? (Number(selYear) > Number(currentSysYear));
 
   window.dispatchEvent(
-    new CustomEvent<YearRestrictionDialogDetail>('svm_show_year_restriction', {
+    new CustomEvent<YearRestrictionDialogDetail>('thulasi_show_year_restriction', {
       detail: {
         selectedYear: selYear,
         currentSystemYear: currentSysYear,
@@ -68,9 +68,9 @@ export const YearRestrictionDialog: React.FC = () => {
       }
     };
 
-    window.addEventListener('svm_show_year_restriction', handleShowDialog);
+    window.addEventListener('thulasi_show_year_restriction', handleShowDialog);
     return () => {
-      window.removeEventListener('svm_show_year_restriction', handleShowDialog);
+      window.removeEventListener('thulasi_show_year_restriction', handleShowDialog);
     };
   }, []);
 

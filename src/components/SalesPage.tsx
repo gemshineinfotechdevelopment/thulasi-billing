@@ -35,7 +35,9 @@ import ArrowUpwardRoundedIcon from '@mui/icons-material/ArrowUpwardRounded';
 import ArrowDownwardRoundedIcon from '@mui/icons-material/ArrowDownwardRounded';
 import SortRoundedIcon from '@mui/icons-material/SortRounded';
 import CloseRoundedIcon from '@mui/icons-material/CloseRounded';
+import AnalyticsRoundedIcon from '@mui/icons-material/AnalyticsRounded';
 import { ParticularsApi } from '../services/api';
+import { AnalyticsReportView } from './AnalyticsReportView';
 import { BillPrintModal } from './BillPrintModal';
 import type { BillPrintData } from './BillPrintTemplate';
 import { DuplicateBillModal } from './DuplicateBillModal';
@@ -51,6 +53,7 @@ import {
 import { getSelectedBillYear } from '../utils/billYearUtils';
 
 interface SalesPageProps {
+  initialSubTab?: 'sales-bill' | 'analytics';
   onNewEstimate?: () => void;
   onNewQuotation?: () => void;
   onEditBill?: (bill: any) => void;
@@ -59,7 +62,32 @@ interface SalesPageProps {
 type SortField = 'billNo' | 'date' | 'customerName' | 'total' | 'products' | 'sNo';
 type SortOrder = 'asc' | 'desc';
 
-export const SalesPage: FC<SalesPageProps> = ({ onNewEstimate, onNewQuotation, onEditBill }) => {
+export const SalesPage: FC<SalesPageProps> = ({ initialSubTab, onNewEstimate, onNewQuotation, onEditBill }) => {
+  const [activeReportTab, setActiveReportTab] = useState<'sales-bill' | 'analytics'>(() => {
+    if (initialSubTab) return initialSubTab;
+    try {
+      const saved = localStorage.getItem('thulasi_reports_subtab');
+      if (saved === 'analytics' || saved === 'sales-bill') return saved;
+    } catch {}
+    return 'sales-bill';
+  });
+
+  useEffect(() => {
+    if (initialSubTab) {
+      setActiveReportTab(initialSubTab);
+      try {
+        localStorage.setItem('thulasi_reports_subtab', initialSubTab);
+      } catch {}
+    }
+  }, [initialSubTab]);
+
+  const handleReportTabSwitch = (tab: 'sales-bill' | 'analytics') => {
+    setActiveReportTab(tab);
+    try {
+      localStorage.setItem('thulasi_reports_subtab', tab);
+    } catch {}
+  };
+
   const [storeSettings, setStoreSettings] = useState(() => getStoredSettings());
   const [bills, setBills] = useState<any[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
@@ -131,15 +159,15 @@ export const SalesPage: FC<SalesPageProps> = ({ onNewEstimate, onNewQuotation, o
       fetchBills();
     };
 
-    window.addEventListener('svm_settings_updated', handleSettingsUpdate);
+    window.addEventListener('thulasi_settings_updated', handleSettingsUpdate);
     window.addEventListener(YEAR_CHANGE_EVENT, handleYearChange);
-    window.addEventListener('svm_bill_year_changed', handleYearChange);
-    window.addEventListener('svm_bill_saved', handleBillSaved);
+    window.addEventListener('thulasi_bill_year_changed', handleYearChange);
+    window.addEventListener('thulasi_bill_saved', handleBillSaved);
     return () => {
-      window.removeEventListener('svm_settings_updated', handleSettingsUpdate);
+      window.removeEventListener('thulasi_settings_updated', handleSettingsUpdate);
       window.removeEventListener(YEAR_CHANGE_EVENT, handleYearChange);
-      window.removeEventListener('svm_bill_year_changed', handleYearChange);
-      window.removeEventListener('svm_bill_saved', handleBillSaved);
+      window.removeEventListener('thulasi_bill_year_changed', handleYearChange);
+      window.removeEventListener('thulasi_bill_saved', handleBillSaved);
     };
   }, []);
 
@@ -309,7 +337,7 @@ export const SalesPage: FC<SalesPageProps> = ({ onNewEstimate, onNewQuotation, o
       companyName:
         bill.companyName && bill.companyName.trim() !== '' && bill.companyName !== 'General'
           ? bill.companyName
-          : storeSettings.companyName || 'S.V.M Fireworks Agencies',
+          : storeSettings.companyName || 'THULASI CRACKERS',
       companyAddress: storeSettings.address,
       companyCity: storeSettings.city,
       companyPincode: storeSettings.pincode,
@@ -489,24 +517,26 @@ export const SalesPage: FC<SalesPageProps> = ({ onNewEstimate, onNewQuotation, o
                 letterSpacing: '0.01em',
               }}
             >
-              Reports (Sales & Estimate Bills)
+              Reports
             </Typography>
-            <Box
-              sx={{
-                bgcolor: '#1E40AF',
-                color: '#FFFFFF',
-                px: 0.9,
-                py: 0.15,
-                borderRadius: '10px',
-                fontSize: '11px',
-                fontWeight: 700,
-              }}
-            >
-              {filteredBills.length} {filteredBills.length === 1 ? 'Bill' : 'Bills'}
-            </Box>
+            {activeReportTab === 'sales-bill' && (
+              <Box
+                sx={{
+                  bgcolor: '#1E40AF',
+                  color: '#FFFFFF',
+                  px: 0.9,
+                  py: 0.15,
+                  borderRadius: '10px',
+                  fontSize: '11px',
+                  fontWeight: 700,
+                }}
+              >
+                {filteredBills.length} {filteredBills.length === 1 ? 'Bill' : 'Bills'}
+              </Box>
+            )}
 
             {/* If filtered to a particular bill, show active chip badge */}
-            {selectedBillNo !== 'ALL' && (
+            {activeReportTab === 'sales-bill' && selectedBillNo !== 'ALL' && (
               <Chip
                 size="small"
                 label={`Filtered: Bill #${selectedBillNo}`}
@@ -524,7 +554,8 @@ export const SalesPage: FC<SalesPageProps> = ({ onNewEstimate, onNewQuotation, o
             )}
           </Box>
 
-          {/* Right: Year Filter + Quick Actions */}
+          {/* Right: Year Filter + Quick Actions (Sales Bill Tab) */}
+          {activeReportTab === 'sales-bill' && (
           <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.8, flexWrap: 'wrap' }}>
             {/* Year Selector */}
             <Box
@@ -656,9 +687,66 @@ export const SalesPage: FC<SalesPageProps> = ({ onNewEstimate, onNewQuotation, o
               </Button>
             )}
           </Box>
+          )}
+        </Box>
+
+        {/* Sub-Tabs Strip inside Reports: Sales Bill | Analytics Report */}
+        <Box
+          sx={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: 0.8,
+            px: 1.5,
+            py: 0.7,
+            bgcolor: '#F8FAFC',
+            borderBottom: '1px solid #CBD5E1',
+          }}
+        >
+          <Button
+            size="small"
+            startIcon={<ReceiptLongRoundedIcon sx={{ fontSize: 15 }} />}
+            onClick={() => handleReportTabSwitch('sales-bill')}
+            sx={{
+              height: '28px',
+              px: 1.5,
+              fontSize: '12px',
+              fontWeight: activeReportTab === 'sales-bill' ? 800 : 600,
+              textTransform: 'none',
+              borderRadius: '4px',
+              bgcolor: activeReportTab === 'sales-bill' ? '#1E40AF' : '#FFFFFF',
+              color: activeReportTab === 'sales-bill' ? '#FFFFFF' : '#334155',
+              border: `1px solid ${activeReportTab === 'sales-bill' ? '#1E40AF' : '#CBD5E1'}`,
+              '&:hover': { bgcolor: activeReportTab === 'sales-bill' ? '#1E3A8A' : '#EFF6FF' },
+            }}
+          >
+            Sales Bill
+          </Button>
+
+          <Button
+            size="small"
+            startIcon={<AnalyticsRoundedIcon sx={{ fontSize: 15 }} />}
+            onClick={() => handleReportTabSwitch('analytics')}
+            sx={{
+              height: '28px',
+              px: 1.5,
+              fontSize: '12px',
+              fontWeight: activeReportTab === 'analytics' ? 800 : 600,
+              textTransform: 'none',
+              borderRadius: '4px',
+              bgcolor: activeReportTab === 'analytics' ? '#1E40AF' : '#FFFFFF',
+              color: activeReportTab === 'analytics' ? '#FFFFFF' : '#334155',
+              border: `1px solid ${activeReportTab === 'analytics' ? '#1E40AF' : '#CBD5E1'}`,
+              '&:hover': { bgcolor: activeReportTab === 'analytics' ? '#1E3A8A' : '#EFF6FF' },
+            }}
+          >
+            Analytics Report
+          </Button>
         </Box>
 
         {/* Content Body */}
+        {activeReportTab === 'analytics' ? (
+          <AnalyticsReportView />
+        ) : (
         <Box sx={{ p: { xs: 1, sm: 1.5 }, bgcolor: '#F0F5FA' }}>
           {/* Controls Bar: Particular Bill Selector + Search + Sort Control + Summary */}
           <Box
@@ -1216,6 +1304,7 @@ export const SalesPage: FC<SalesPageProps> = ({ onNewEstimate, onNewQuotation, o
             </TableContainer>
           </Box>
         </Box>
+        )}
       </Box>
 
       {/* Bill Line Items Data Inspection Modal ("particular bill mattum data edukura marii") */}

@@ -34,7 +34,7 @@ export const getSettings = async (_req: Request, res: Response, next: NextFuncti
 
     if (!settings) {
       settings = await Settings.create({
-        companyName: 'S.V.M Fireworks Agencies',
+        companyName: 'Thulasi Crackers',
         tagline: 'Standard Fire Works & Fancy Crackers',
         phone: '9843067073',
         whatsapp: '8778429299',
@@ -51,8 +51,8 @@ export const getSettings = async (_req: Request, res: Response, next: NextFuncti
       });
     } else {
       let needsSave = false;
-      if (!settings.companyName || typeof settings.companyName !== 'string' || settings.companyName === 'false' || settings.companyName === 'true' || settings.companyName.toLowerCase().includes('varun') || settings.companyName.toLowerCase().includes('dheeksha') || settings.companyName.toLowerCase().includes('apsara') || settings.companyName.toLowerCase().includes('manjula')) {
-        settings.companyName = 'S.V.M Fireworks Agencies';
+      if (!settings.companyName || typeof settings.companyName !== 'string' || settings.companyName === 'false' || settings.companyName === 'true' || settings.companyName.toLowerCase().includes('varun') || settings.companyName.toLowerCase().includes('dheeksha') || settings.companyName.toLowerCase().includes('apsara') || settings.companyName.toLowerCase().includes('manjula') || settings.companyName.toLowerCase().includes('s.v.m') || settings.companyName.toLowerCase() === 'svm crackers') {
+        settings.companyName = 'Thulasi Crackers';
         needsSave = true;
       }
       if (!settings.phone) {
@@ -137,8 +137,8 @@ export const updateSettings = async (req: Request, res: Response, next: NextFunc
     cleanedData.billingEndDate = billingInfo.billingEndDate;
     cleanedData.billingStatus = billingInfo.billingStatus;
 
-    if (!cleanedData.companyName || typeof cleanedData.companyName !== 'string' || cleanedData.companyName === 'false' || cleanedData.companyName.toLowerCase().includes('varun') || cleanedData.companyName.toLowerCase().includes('dheeksha') || cleanedData.companyName.toLowerCase().includes('apsara') || cleanedData.companyName.toLowerCase().includes('manjula')) {
-      cleanedData.companyName = 'S.V.M Fireworks Agencies';
+    if (!cleanedData.companyName || typeof cleanedData.companyName !== 'string' || cleanedData.companyName === 'false' || cleanedData.companyName.toLowerCase().includes('varun') || cleanedData.companyName.toLowerCase().includes('dheeksha') || cleanedData.companyName.toLowerCase().includes('apsara') || cleanedData.companyName.toLowerCase().includes('manjula') || cleanedData.companyName.toLowerCase().includes('s.v.m') || cleanedData.companyName.toLowerCase() === 'svm crackers') {
+      cleanedData.companyName = 'Thulasi Crackers';
     }
     if (!cleanedData.address || typeof cleanedData.address !== 'string' || cleanedData.address === 'false' || !cleanedData.address.trim() || cleanedData.address.toLowerCase().includes('tirupur') || cleanedData.address.toLowerCase().includes('varun') || cleanedData.address.toLowerCase().includes('rajivgandhi') || cleanedData.address.toLowerCase().includes('67 - h/e')) {
       cleanedData.address = 'No. 2/A13 & 2/A14, Sivakasi - Virudhunagar Road, Keela Thiruthangal - 626 130. Tamil Nadu';

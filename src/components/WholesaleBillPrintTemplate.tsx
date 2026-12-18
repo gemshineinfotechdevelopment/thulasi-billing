@@ -151,7 +151,7 @@ export const WholesaleBillPrintTemplate: React.FC<WholesaleBillPrintTemplateProp
 
   return (
     <div
-      className="svm-bill-print-container"
+      className="Thulasi-bill-print-container"
       style={{
         width: '100%',
         maxWidth: '794px',
