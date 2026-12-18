@@ -23,6 +23,14 @@ export interface ISettings extends Document {
   billingStartDate?: string;
   billingEndDate?: string;
   billingStatus?: string;
+  // Wholesale Bill Print Specific Settings
+  wholesaleCompanyName?: string;
+  wholesaleTagline?: string;
+  wholesaleAddress?: string;
+  wholesaleGstin?: string;
+  wholesalePhone?: string;
+  wholesaleDespatchFrom?: string;
+  wholesaleHsnCode?: string;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -51,6 +59,14 @@ const SettingsSchema: Schema = new Schema(
     billingStartDate: { type: String, default: () => `01-01-${new Date().getFullYear()}`, trim: true },
     billingEndDate: { type: String, default: () => `31-12-${new Date().getFullYear()}`, trim: true },
     billingStatus: { type: String, default: 'Active', trim: true },
+    // Wholesale Bill Print Specific Settings
+    wholesaleCompanyName: { type: String, default: '', trim: true },
+    wholesaleTagline: { type: String, default: '', trim: true },
+    wholesaleAddress: { type: String, default: '', trim: true },
+    wholesaleGstin: { type: String, default: '', trim: true },
+    wholesalePhone: { type: String, default: '', trim: true },
+    wholesaleDespatchFrom: { type: String, default: '', trim: true },
+    wholesaleHsnCode: { type: String, default: '3604', trim: true },
   },
   { timestamps: true, strict: false }
 );

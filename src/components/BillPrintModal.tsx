@@ -14,6 +14,8 @@ import WhatsAppIcon from '@mui/icons-material/WhatsApp';
 import PictureAsPdfRoundedIcon from '@mui/icons-material/PictureAsPdfRounded';
 import CircularProgress from '@mui/material/CircularProgress';
 import { BillPrintTemplate, type BillPrintData } from './BillPrintTemplate';
+import { WholesaleBillPrintTemplate } from './WholesaleBillPrintTemplate';
+import { getWholesalePrintSettings } from '../utils/wholesaleSettings';
 import { printBillDirectly } from '../utils/printUtils';
 import { shareBillViaWhatsApp, downloadBillAsPdf } from '../utils/pdfShareUtils';
 
@@ -24,14 +26,23 @@ interface BillPrintModalProps {
 }
 
 export const BillPrintModal: React.FC<BillPrintModalProps> = ({ open, onClose, bill }) => {
-  if (!bill) return null;
-
   const printAreaRef = React.useRef<HTMLDivElement>(null);
   const [sharing, setSharing] = React.useState<boolean>(false);
   const [downloading, setDownloading] = React.useState<boolean>(false);
 
+  if (!bill) return null;
+
+  const isWholesaleBill = Boolean(
+    bill.isWholesale || (bill.invoiceTitle && bill.invoiceTitle.toUpperCase().includes('WHOLESALE'))
+  );
+  const wholesaleSettings = isWholesaleBill ? getWholesalePrintSettings() : null;
+  const pdfCompanyName =
+    isWholesaleBill && wholesaleSettings?.companyName
+      ? wholesaleSettings.companyName
+      : bill.companyName || 'S.V.M FIREWORKS AGENCIES';
+
   const handleTriggerPrint = () => {
-    printBillDirectly(bill);
+    printBillDirectly(isWholesaleBill ? { ...bill, isWholesale: true } : bill);
   };
 
   const handleShareWhatsApp = async () => {
@@ -44,7 +55,7 @@ export const BillPrintModal: React.FC<BillPrintModalProps> = ({ open, onClose, b
         customerPhone: bill.customerPhone,
         totalAmount: bill.total || bill.amount || 0,
         date: bill.date,
-        companyName: bill.companyName || 'S.V.M FIREWORKS AGENCIES',
+        companyName: pdfCompanyName,
         isGst: false,
       });
     } catch (err) {
@@ -65,7 +76,7 @@ export const BillPrintModal: React.FC<BillPrintModalProps> = ({ open, onClose, b
         customerPhone: bill.customerPhone,
         totalAmount: bill.total || bill.amount || 0,
         date: bill.date,
-        companyName: bill.companyName || 'S.V.M FIREWORKS AGENCIES',
+        companyName: pdfCompanyName,
         isGst: false,
       });
     } catch (err) {
@@ -201,7 +212,11 @@ export const BillPrintModal: React.FC<BillPrintModalProps> = ({ open, onClose, b
               maxWidth: '820px',
             }}
           >
-            <BillPrintTemplate bill={bill} />
+            {isWholesaleBill ? (
+              <WholesaleBillPrintTemplate bill={bill} />
+            ) : (
+              <BillPrintTemplate bill={bill} />
+            )}
           </Box>
         </DialogContent>
 
