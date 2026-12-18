@@ -11,8 +11,6 @@ import {
   TableRow,
   IconButton,
   CircularProgress,
-  Autocomplete,
-  TextField,
   Chip,
   Snackbar,
   Alert,
@@ -48,8 +46,8 @@ export const PurchaseEntryPage: FC = () => {
   const [notes, setNotes] = useState<string>('');
 
   // Quick Add Row state
-  const [selectedProduct, setSelectedProduct] = useState<any | null>(null);
-  const [itemQty, setItemQty] = useState<string>('1');
+  const [productNameInput, setProductNameInput] = useState<string>('');
+  const [itemCase, setItemCase] = useState<string>('1');
   const [itemRate, setItemRate] = useState<string>('0');
   const [items, setItems] = useState<PurchaseEntryItemPayload[]>([]);
   const [searchTerm, setSearchTerm] = useState<string>('');
@@ -90,32 +88,37 @@ export const PurchaseEntryPage: FC = () => {
   }, []);
 
   const handleAddItem = () => {
-    if (!selectedProduct) {
-      setToast({ open: true, message: 'Please select a product.', severity: 'error' });
+    const cleanName = productNameInput.trim();
+    if (!cleanName) {
+      setToast({ open: true, message: 'Please enter a product name.', severity: 'error' });
       return;
     }
-    const qty = parseFloat(itemQty) || 0;
+    const cases = parseFloat(itemCase) || 0;
     const rate = parseFloat(itemRate) || 0;
-    if (qty <= 0) {
-      setToast({ open: true, message: 'Quantity must be greater than 0.', severity: 'error' });
+    if (cases <= 0) {
+      setToast({ open: true, message: 'Case count must be greater than 0.', severity: 'error' });
       return;
     }
 
+    const matchedProduct = products.find(
+      (p) => String(p.name || '').trim().toLowerCase() === cleanName.toLowerCase()
+    );
+
     const newItem: PurchaseEntryItemPayload = {
-      productId: String(selectedProduct._id || selectedProduct.id || ''),
-      productName: selectedProduct.name,
-      sku: selectedProduct.sku || String(selectedProduct.slNo || ''),
-      category: selectedProduct.category || 'General',
-      unit: selectedProduct.unit || 'Box',
-      quantity: qty,
-      pcs: Number(selectedProduct.pcs) || 0,
+      productId: matchedProduct ? String(matchedProduct._id || matchedProduct.id || '') : '',
+      productName: matchedProduct ? matchedProduct.name : cleanName,
+      sku: matchedProduct ? matchedProduct.sku || String(matchedProduct.slNo || '') : '',
+      category: matchedProduct?.category || 'General',
+      unit: 'Case',
+      quantity: cases,
+      pcs: Number(matchedProduct?.pcs) || 0,
       rate,
-      amount: Math.round(qty * rate * 100) / 100,
+      amount: Math.round(cases * rate * 100) / 100,
     };
 
     setItems((prev) => [...prev, newItem]);
-    setSelectedProduct(null);
-    setItemQty('1');
+    setProductNameInput('');
+    setItemCase('1');
     setItemRate('0');
   };
 
@@ -313,7 +316,7 @@ export const PurchaseEntryPage: FC = () => {
               </Box>
             </Box>
 
-            {/* Product Item Picker Bar */}
+            {/* Add Product Item Bar */}
             <Box
               sx={{
                 display: 'flex',
@@ -329,37 +332,40 @@ export const PurchaseEntryPage: FC = () => {
             >
               <Box sx={{ flex: 2, minWidth: '220px' }}>
                 <Typography sx={{ fontSize: '11px', fontWeight: 700, color: '#1E40AF', mb: 0.3 }}>
-                  Select Product
+                  Add Product
                 </Typography>
-                <Autocomplete
-                  size="small"
-                  options={products}
-                  value={selectedProduct}
-                  getOptionLabel={(opt) => `${opt.slNo ? `#${opt.slNo} ` : ''}${opt.name} (${opt.unit || 'Box'})`}
-                  onChange={(_, val) => {
-                    setSelectedProduct(val);
-                    if (val) setItemRate(String(val.rate || 0));
+                <input
+                  type="text"
+                  className="erp-input"
+                  placeholder="Enter product name to purchase..."
+                  value={productNameInput}
+                  onChange={(e) => setProductNameInput(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                      handleAddItem();
+                    }
                   }}
-                  renderInput={(params) => (
-                    <TextField
-                      {...params}
-                      placeholder="Search product..."
-                      sx={{ bgcolor: '#FFFFFF', '& .MuiOutlinedInput-root': { height: '30px', fontSize: '12px' } }}
-                    />
-                  )}
+                  style={{ width: '100%', height: '30px' }}
                 />
               </Box>
 
               <Box sx={{ width: '110px' }}>
                 <Typography sx={{ fontSize: '11px', fontWeight: 700, color: '#1E40AF', mb: 0.3 }}>
-                  Qty
+                  Case
                 </Typography>
                 <input
                   type="number"
                   className="erp-input"
                   min={1}
-                  value={itemQty}
-                  onChange={(e) => setItemQty(e.target.value)}
+                  value={itemCase}
+                  onChange={(e) => setItemCase(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                      handleAddItem();
+                    }
+                  }}
                   style={{ width: '100%' }}
                 />
               </Box>
@@ -374,6 +380,12 @@ export const PurchaseEntryPage: FC = () => {
                   min={0}
                   value={itemRate}
                   onChange={(e) => setItemRate(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                      handleAddItem();
+                    }
+                  }}
                   style={{ width: '100%' }}
                 />
               </Box>
@@ -406,7 +418,7 @@ export const PurchaseEntryPage: FC = () => {
                       <TableCell sx={{ fontWeight: 700 }}>#</TableCell>
                       <TableCell sx={{ fontWeight: 700 }}>Product Name</TableCell>
                       <TableCell align="center" sx={{ fontWeight: 700 }}>Unit</TableCell>
-                      <TableCell align="right" sx={{ fontWeight: 700 }}>Qty</TableCell>
+                      <TableCell align="right" sx={{ fontWeight: 700 }}>Case</TableCell>
                       <TableCell align="right" sx={{ fontWeight: 700 }}>Rate (₹)</TableCell>
                       <TableCell align="right" sx={{ fontWeight: 700 }}>Amount (₹)</TableCell>
                       <TableCell align="center" sx={{ fontWeight: 700 }}>Remove</TableCell>
@@ -417,7 +429,7 @@ export const PurchaseEntryPage: FC = () => {
                       <TableRow key={`${item.productName}-${idx}`} hover>
                         <TableCell>{idx + 1}</TableCell>
                         <TableCell sx={{ fontWeight: 600 }}>{item.productName}</TableCell>
-                        <TableCell align="center">{item.unit}</TableCell>
+                        <TableCell align="center">{item.unit || 'Case'}</TableCell>
                         <TableCell align="right" sx={{ fontWeight: 700 }}>{item.quantity}</TableCell>
                         <TableCell align="right">₹{item.rate.toFixed(2)}</TableCell>
                         <TableCell align="right" sx={{ fontWeight: 700 }}>₹{item.amount.toFixed(2)}</TableCell>
@@ -496,7 +508,8 @@ export const PurchaseEntryPage: FC = () => {
                     <TableCell sx={{ bgcolor: '#DCE7F5', fontWeight: 700 }}>Supplier Name</TableCell>
                     <TableCell sx={{ bgcolor: '#DCE7F5', fontWeight: 700 }}>Invoice #</TableCell>
                     <TableCell align="center" sx={{ bgcolor: '#DCE7F5', fontWeight: 700 }}>Destination</TableCell>
-                    <TableCell align="center" sx={{ bgcolor: '#DCE7F5', fontWeight: 700 }}>Items</TableCell>
+                    <TableCell align="left" sx={{ bgcolor: '#DCE7F5', fontWeight: 700 }}>Purchased Products (Case)</TableCell>
+                    <TableCell align="center" sx={{ bgcolor: '#DCE7F5', fontWeight: 700 }}>Total Case</TableCell>
                     <TableCell align="right" sx={{ bgcolor: '#DCE7F5', fontWeight: 700 }}>Total (₹)</TableCell>
                     <TableCell align="center" sx={{ bgcolor: '#DCE7F5', fontWeight: 700 }}>Action</TableCell>
                   </TableRow>
@@ -504,18 +517,20 @@ export const PurchaseEntryPage: FC = () => {
                 <TableBody>
                   {loading ? (
                     <TableRow>
-                      <TableCell colSpan={8} align="center" sx={{ py: 3 }}>
+                      <TableCell colSpan={9} align="center" sx={{ py: 3 }}>
                         <CircularProgress size={22} sx={{ color: '#1E40AF' }} />
                       </TableCell>
                     </TableRow>
                   ) : filteredPurchases.length === 0 ? (
                     <TableRow>
-                      <TableCell colSpan={8} align="center" sx={{ py: 3, color: '#64748B' }}>
+                      <TableCell colSpan={9} align="center" sx={{ py: 3, color: '#64748B' }}>
                         No purchase entries recorded for {selectedYear}.
                       </TableCell>
                     </TableRow>
                   ) : (
-                    filteredPurchases.map((entry) => (
+                    filteredPurchases.map((entry) => {
+                      const totalCases = (entry.items || []).reduce((sum, it) => sum + (Number(it.quantity) || 0), 0);
+                      return (
                       <TableRow key={entry._id || entry.purchaseNo} hover>
                         <TableCell sx={{ fontWeight: 800, color: '#1E40AF' }}>{entry.purchaseNo}</TableCell>
                         <TableCell>{entry.date}</TableCell>
@@ -534,7 +549,12 @@ export const PurchaseEntryPage: FC = () => {
                             }}
                           />
                         </TableCell>
-                        <TableCell align="center">{entry.items.length}</TableCell>
+                        <TableCell sx={{ fontSize: '11.5px', color: '#334155' }}>
+                          {(entry.items || [])
+                            .map((it) => `${it.productName} (${it.quantity} Case)`)
+                            .join(', ') || '-'}
+                        </TableCell>
+                        <TableCell align="center" sx={{ fontWeight: 700 }}>{totalCases}</TableCell>
                         <TableCell align="right" sx={{ fontWeight: 800, color: '#0F172A' }}>
                           ₹{Number(entry.totalAmount || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
                         </TableCell>
@@ -544,7 +564,8 @@ export const PurchaseEntryPage: FC = () => {
                           </IconButton>
                         </TableCell>
                       </TableRow>
-                    ))
+                      );
+                    })
                   )}
                 </TableBody>
               </Table>

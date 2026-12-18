@@ -393,12 +393,12 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
   const codeInputRef = useRef<HTMLInputElement>(null);
   const qtyInputRef = useRef<HTMLInputElement>(null);
 
-  // 4. Products Table Rows (Starts clean with 1 empty editable row or restored rows)
+  // 4. Products Table Rows (Starts clean with empty rows or restored rows)
   const [productRows, setProductRows] = useState<ProductRowItem[]>(() => {
     if (initialDraft?.productRows && initialDraft.productRows.length > 0) {
       return initialDraft.productRows;
     }
-    return [{ id: '1', particular: '', pktUnit: unitDefault, rate: '0', quantity: '1', pcs: '0', amount: '0' }];
+    return [];
   });
 
   // 5. Payment Info Right Box State
@@ -429,9 +429,7 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
     selectedPriceMapRef.current = targetMap;
     setSelectedCustomer(null);
     setProductRows(
-      sess.productRows && sess.productRows.length > 0
-        ? sess.productRows
-        : [{ id: '1', particular: '', pktUnit: unitDefault, rate: '0', quantity: '1', pcs: '0', amount: '0' }]
+      sess.productRows && sess.productRows.length > 0 ? sess.productRows : []
     );
     setDiscountPercent(sess.discountPercent || '0');
     setDiscountRs(sess.discountRs || '0');
@@ -537,8 +535,8 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
       agent: '',
       customerMobile: '',
       customerAddress: '',
-      companyName: storeSettings.companyName || 'Manjula Crackers',
-      productRows: [{ id: '1', particular: '', pktUnit: unitDefault, rate: '0', quantity: '1', pcs: '0', amount: '0' }],
+      companyName: storeSettings.companyName || 'Thulasi Crackers',
+      productRows: [],
       discountPercent: '0',
       discountRs: '0',
       packingRs: '',
@@ -852,7 +850,7 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
           const mClean = (m.name || '').trim().toLowerCase().replace(/[\s\-_]/g, '');
           return mClean === cleanMap || cleanMap.startsWith(mClean) || mClean.startsWith(cleanMap);
         })
-      : priceMapsList.find((m) => (m.name || '').trim().toLowerCase() === 'Thulasi') || priceMapsList[0];
+      : priceMapsList.find((m) => (m.name || '').trim().toLowerCase() === 'thulasi') || priceMapsList[0];
 
     const existingRatesMap = new Map<string, number>();
     const codeLookup = new Map<string, number>();
@@ -1290,9 +1288,7 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
 
         if (field === 'particular') {
           const currentOptions = productOptionsRef.current.length > 0 ? productOptionsRef.current : productOptions;
-          const match =
-            currentOptions.find((p) => p.name.trim().toLowerCase() === val.trim().toLowerCase()) ||
-            findProductByCode(val, currentOptions);
+          const match = currentOptions.find((p) => p.name.trim().toLowerCase() === val.trim().toLowerCase());
           if (match) {
             updated.particular = match.name;
             const calculatedRate = getRateForType(match, rateType, Boolean(selectedPriceMapRef.current));
@@ -1827,9 +1823,7 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
     setSelectedCatalogProduct(null);
     setQuickUnit(unitDefault);
     setQuickQty('1');
-    setProductRows([
-      { id: '1', particular: '', pktUnit: unitDefault, rate: '0', quantity: '1', pcs: '0', amount: '0' },
-    ]);
+    setProductRows([]);
     setDiscountRs('0');
     setDiscountPercent('0');
     setPackingRs('');
@@ -1870,8 +1864,8 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
               agent: '',
               customerMobile: '',
               customerAddress: '',
-              companyName: storeSettings.companyName || 'Manjula Crackers',
-              productRows: [{ id: '1', particular: '', pktUnit: unitDefault, rate: '0', quantity: '1', pcs: '0', amount: '0' }],
+              companyName: storeSettings.companyName || 'Thulasi Crackers',
+              productRows: [],
               discountPercent: '0',
               discountRs: '0',
               packingRs: '',

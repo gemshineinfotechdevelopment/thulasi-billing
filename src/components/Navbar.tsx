@@ -53,6 +53,7 @@ import { checkIsStandalone, canInstallPwa, promptPwaInstall } from '../utils/pwa
 export type NavTab =
   | 'All Customers'
   | 'Reports'
+  | 'Day Book'
   | 'Analytics Report'
   | 'Purchase Entry'
   | 'Estimate'
@@ -97,6 +98,7 @@ const DROPDOWN_MENUS: Record<HoverDropdownKey, Array<{ label: string; tabKey: Na
     { label: 'Journal Entry', tabKey: 'Journal Entry' },
   ],
   reports: [
+    { label: 'Day Book', tabKey: 'Day Book' },
     { label: 'Sales Bill', tabKey: 'Reports' },
     { label: 'Analytics Report', tabKey: 'Analytics Report' },
   ],
@@ -726,6 +728,7 @@ export const Navbar: FC<NavbarProps> = ({
             // { label: 'Categories', tab: 'Categories' as NavTab, icon: <CategoryRoundedIcon sx={{ fontSize: 18 }} /> },
             // { label: 'Stock (Sales)', tab: 'Stock' as NavTab, icon: <TrendingUpRoundedIcon sx={{ fontSize: 18 }} /> },
             { label: 'Despatch', tab: 'Despatch' as NavTab, icon: <LocalShippingRoundedIcon sx={{ fontSize: 18 }} /> },
+            { label: 'Day Book (Reports)', tab: 'Day Book' as NavTab, icon: <MenuBookRoundedIcon sx={{ fontSize: 18 }} /> },
             { label: 'Sales Bill (Reports)', tab: 'Reports' as NavTab, icon: <AssessmentRoundedIcon sx={{ fontSize: 18 }} /> },
             { label: 'Analytics Report', tab: 'Analytics Report' as NavTab, icon: <AnalyticsRoundedIcon sx={{ fontSize: 18 }} /> },
             // ...(isSuperAdmin ? [{ label: 'Chits', tab: 'Chits' as NavTab, icon: <SavingsRoundedIcon sx={{ fontSize: 18 }} /> }] : []),

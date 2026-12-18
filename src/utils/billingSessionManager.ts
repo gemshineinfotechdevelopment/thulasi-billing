@@ -93,10 +93,33 @@ export const getParticularSessions = (mode: ParticularMode): { sessions: Particu
     if (raw) {
       const parsed = JSON.parse(raw);
       if (Array.isArray(parsed.sessions) && parsed.sessions.length > 0) {
-        const enrichedSessions = parsed.sessions.map((s: ParticularDraftSession) => ({
-          ...s,
-          billDate: getTodayDateStr(),
-        }));
+        const cleanupKey = `thulasi_cleaned_static_${mode.toLowerCase()}_v2`;
+        const needsCleanup = !localStorage.getItem(cleanupKey);
+
+        const enrichedSessions = parsed.sessions.map((s: ParticularDraftSession) => {
+          let rows = Array.isArray(s.productRows) ? s.productRows : [];
+          if (needsCleanup) {
+            rows = rows.filter((r) => {
+              const name = (r.particular || '').trim().toLowerCase();
+              const isZeroVal = (Number(r.rate) || 0) === 0 && (Number(r.amount) || 0) === 0;
+              return !(name.includes('lakshmi') && isZeroVal) && name !== '';
+            });
+          }
+          return {
+            ...s,
+            productRows: rows,
+            billDate: getTodayDateStr(),
+          };
+        });
+
+        if (needsCleanup) {
+          localStorage.setItem(cleanupKey, '1');
+          localStorage.setItem(
+            `${PARTICULAR_SESSIONS_PREFIX}${mode.toLowerCase()}`,
+            JSON.stringify({ sessions: enrichedSessions, activeId: parsed.activeId || enrichedSessions[0].id })
+          );
+        }
+
         return {
           sessions: enrichedSessions,
           activeId: parsed.activeId || enrichedSessions[0].id,
@@ -120,7 +143,7 @@ export const getParticularSessions = (mode: ParticularMode): { sessions: Particu
     customerMobile: '',
     customerAddress: '',
     companyName: '',
-    productRows: [{ id: '1', particular: '', pktUnit: mode === 'WHOLESALE' ? '1 Case' : '1 Box', rate: '0', quantity: '1', amount: '0' }],
+    productRows: [],
     discountPercent: '0',
     discountRs: '0',
     packingRs: '',
@@ -151,12 +174,17 @@ export const getGstSessions = (): { sessions: GstDraftSession[]; activeId: strin
     if (raw) {
       const parsed = JSON.parse(raw);
       if (Array.isArray(parsed.sessions) && parsed.sessions.length > 0) {
+        const gstCleanupKey = 'thulasi_gst_cleaned_static_v1';
+        const needsGstCleanup = !localStorage.getItem(gstCleanupKey);
+
         const enrichedGst = parsed.sessions.map((s: GstDraftSession) => {
-          let rows = s.productRows;
-          if (!rows || rows.length === 0) {
-            rows = [{ id: '1', code: '', particular: 'Assorted Crackers', hsnCode: '3604', quantity: '1', unit: 'Case', rate: '', amount: '0' }];
-          } else if (rows.length === 1 && (!rows[0].particular || !rows[0].particular.trim())) {
-            rows = [{ ...rows[0], particular: 'Assorted Crackers', quantity: rows[0].quantity || '1' }];
+          let rows = Array.isArray(s.productRows) ? s.productRows : [];
+          if (needsGstCleanup) {
+            rows = rows.filter((r) => {
+              const name = (r.particular || '').trim().toLowerCase();
+              const isZeroVal = (Number(r.rate) || 0) === 0 && (Number(r.amount) || 0) === 0;
+              return !(name === 'assorted crackers' && isZeroVal) && name !== '';
+            });
           }
           return {
             ...s,
@@ -165,6 +193,15 @@ export const getGstSessions = (): { sessions: GstDraftSession[]; activeId: strin
             productRows: rows,
           };
         });
+
+        if (needsGstCleanup) {
+          localStorage.setItem(gstCleanupKey, '1');
+          localStorage.setItem(
+            GST_SESSIONS_PREFIX,
+            JSON.stringify({ sessions: enrichedGst, activeId: parsed.activeId || enrichedGst[0].id })
+          );
+        }
+
         return {
           sessions: enrichedGst,
           activeId: parsed.activeId || enrichedGst[0].id,
@@ -191,9 +228,7 @@ export const getGstSessions = (): { sessions: GstDraftSession[]; activeId: strin
     lrNo: '',
     lrDate: '',
     totalCases: '0',
-    productRows: [
-      { id: '1', code: '', particular: 'Assorted Crackers', hsnCode: '3604', quantity: '1', unit: 'Case', rate: '', amount: '0' },
-    ],
+    productRows: [],
     taxPercent: '18',
     taxType: 'IGST',
     billFlag: true,

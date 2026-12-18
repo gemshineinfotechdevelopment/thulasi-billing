@@ -36,8 +36,10 @@ import ArrowDownwardRoundedIcon from '@mui/icons-material/ArrowDownwardRounded';
 import SortRoundedIcon from '@mui/icons-material/SortRounded';
 import CloseRoundedIcon from '@mui/icons-material/CloseRounded';
 import AnalyticsRoundedIcon from '@mui/icons-material/AnalyticsRounded';
+import MenuBookRoundedIcon from '@mui/icons-material/MenuBookRounded';
 import { ParticularsApi } from '../services/api';
 import { AnalyticsReportView } from './AnalyticsReportView';
+import { DayBookView } from './DayBookView';
 import { BillPrintModal } from './BillPrintModal';
 import type { BillPrintData } from './BillPrintTemplate';
 import { DuplicateBillModal } from './DuplicateBillModal';
@@ -53,7 +55,7 @@ import {
 import { getSelectedBillYear } from '../utils/billYearUtils';
 
 interface SalesPageProps {
-  initialSubTab?: 'sales-bill' | 'analytics';
+  initialSubTab?: 'day-book' | 'sales-bill' | 'analytics';
   onNewEstimate?: () => void;
   onNewQuotation?: () => void;
   onEditBill?: (bill: any) => void;
@@ -63,11 +65,11 @@ type SortField = 'billNo' | 'date' | 'customerName' | 'total' | 'products' | 'sN
 type SortOrder = 'asc' | 'desc';
 
 export const SalesPage: FC<SalesPageProps> = ({ initialSubTab, onNewEstimate, onNewQuotation, onEditBill }) => {
-  const [activeReportTab, setActiveReportTab] = useState<'sales-bill' | 'analytics'>(() => {
+  const [activeReportTab, setActiveReportTab] = useState<'day-book' | 'sales-bill' | 'analytics'>(() => {
     if (initialSubTab) return initialSubTab;
     try {
       const saved = localStorage.getItem('thulasi_reports_subtab');
-      if (saved === 'analytics' || saved === 'sales-bill') return saved;
+      if (saved === 'day-book' || saved === 'analytics' || saved === 'sales-bill') return saved;
     } catch {}
     return 'sales-bill';
   });
@@ -81,7 +83,7 @@ export const SalesPage: FC<SalesPageProps> = ({ initialSubTab, onNewEstimate, on
     }
   }, [initialSubTab]);
 
-  const handleReportTabSwitch = (tab: 'sales-bill' | 'analytics') => {
+  const handleReportTabSwitch = (tab: 'day-book' | 'sales-bill' | 'analytics') => {
     setActiveReportTab(tab);
     try {
       localStorage.setItem('thulasi_reports_subtab', tab);
@@ -690,7 +692,7 @@ export const SalesPage: FC<SalesPageProps> = ({ initialSubTab, onNewEstimate, on
           )}
         </Box>
 
-        {/* Sub-Tabs Strip inside Reports: Sales Bill | Analytics Report */}
+        {/* Sub-Tabs Strip inside Reports: Day Book | Sales Bill | Analytics Report */}
         <Box
           sx={{
             display: 'flex',
@@ -702,6 +704,26 @@ export const SalesPage: FC<SalesPageProps> = ({ initialSubTab, onNewEstimate, on
             borderBottom: '1px solid #CBD5E1',
           }}
         >
+          <Button
+            size="small"
+            startIcon={<MenuBookRoundedIcon sx={{ fontSize: 15 }} />}
+            onClick={() => handleReportTabSwitch('day-book')}
+            sx={{
+              height: '28px',
+              px: 1.5,
+              fontSize: '12px',
+              fontWeight: activeReportTab === 'day-book' ? 800 : 600,
+              textTransform: 'none',
+              borderRadius: '4px',
+              bgcolor: activeReportTab === 'day-book' ? '#1E40AF' : '#FFFFFF',
+              color: activeReportTab === 'day-book' ? '#FFFFFF' : '#334155',
+              border: `1px solid ${activeReportTab === 'day-book' ? '#1E40AF' : '#CBD5E1'}`,
+              '&:hover': { bgcolor: activeReportTab === 'day-book' ? '#1E3A8A' : '#EFF6FF' },
+            }}
+          >
+            Day Book
+          </Button>
+
           <Button
             size="small"
             startIcon={<ReceiptLongRoundedIcon sx={{ fontSize: 15 }} />}
@@ -744,7 +766,9 @@ export const SalesPage: FC<SalesPageProps> = ({ initialSubTab, onNewEstimate, on
         </Box>
 
         {/* Content Body */}
-        {activeReportTab === 'analytics' ? (
+        {activeReportTab === 'day-book' ? (
+          <DayBookView />
+        ) : activeReportTab === 'analytics' ? (
           <AnalyticsReportView />
         ) : (
         <Box sx={{ p: { xs: 1, sm: 1.5 }, bgcolor: '#F0F5FA' }}>

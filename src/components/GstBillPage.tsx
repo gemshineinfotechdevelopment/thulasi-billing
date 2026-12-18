@@ -200,7 +200,6 @@ export const GstBillPage: FC = () => {
 
   // 4. Product Quick Entry Bar
   const quickCodeInputRef = useRef<HTMLInputElement>(null);
-  const quickHsnInputRef = useRef<HTMLInputElement>(null);
   const quickQtyInputRef = useRef<HTMLInputElement>(null);
   const quickPcsInputRef = useRef<HTMLInputElement>(null);
   const quickUnitInputRef = useRef<HTMLInputElement>(null);
@@ -216,15 +215,12 @@ export const GstBillPage: FC = () => {
   const [productCatalogModalOpen, setProductCatalogModalOpen] = useState<boolean>(false);
   const [catalogSearchTerm, setCatalogSearchTerm] = useState<string>('');
 
-  // 5. Product List Table State
+  // 5. Product List Table State (Starts empty with no static default row)
   const [productRows, setProductRows] = useState<GstRowItem[]>(() => {
     if (initialDraft?.productRows && initialDraft.productRows.length > 0) {
-      if (initialDraft.productRows.length === 1 && (!initialDraft.productRows[0].particular || !initialDraft.productRows[0].particular.trim())) {
-        return [{ ...initialDraft.productRows[0], particular: 'Assorted Crackers', quantity: initialDraft.productRows[0].quantity || '1', pcs: initialDraft.productRows[0].pcs || '0' }];
-      }
       return initialDraft.productRows.map((r: any) => ({ ...r, pcs: r.pcs !== undefined ? String(r.pcs) : '0' }));
     }
-    return [{ id: '1', code: '', particular: 'Assorted Crackers', hsnCode: '3604', quantity: '1', pcs: '0', unit: 'Case', rate: '', amount: '0' }];
+    return [];
   });
   const [selectedRowId, setSelectedRowId] = useState<string | null>(null);
 
@@ -252,10 +248,8 @@ export const GstBillPage: FC = () => {
     setTotalCasesManual(false);
     const rowsToApply =
       sess.productRows && sess.productRows.length > 0
-        ? (sess.productRows.length === 1 && (!sess.productRows[0].particular || !sess.productRows[0].particular.trim())
-            ? [{ ...sess.productRows[0], particular: 'Assorted Crackers', quantity: sess.productRows[0].quantity || '1', pcs: sess.productRows[0].pcs || '0' }]
-            : sess.productRows.map((r: any) => ({ ...r, pcs: r.pcs !== undefined ? String(r.pcs) : '0' })))
-        : [{ id: '1', code: '', particular: 'Assorted Crackers', hsnCode: '3604', quantity: '1', pcs: '0', unit: 'Case', rate: '', amount: '0' }];
+        ? sess.productRows.map((r: any) => ({ ...r, pcs: r.pcs !== undefined ? String(r.pcs) : '0' }))
+        : [];
     setProductRows(rowsToApply);
     setSelectedRowId(null);
     setTaxType((sess.taxType as any) || 'IGST');
@@ -352,9 +346,7 @@ export const GstBillPage: FC = () => {
       lrNo: '',
       lrDate: getTodayDateStr(),
       totalCases: '0',
-      productRows: [
-        { id: '1', code: '', particular: 'Assorted Crackers', hsnCode: '3604', quantity: '1', pcs: '0', unit: 'Case', rate: '', amount: '0' },
-      ],
+      productRows: [],
       taxPercent: '18',
       taxType: 'IGST',
       billFlag: true,
@@ -754,9 +746,7 @@ export const GstBillPage: FC = () => {
     setTaxPercent('18');
     setBillFlag(true);
     setQuickPcs('0');
-    setProductRows([
-      { id: '1', code: '', particular: 'Assorted Crackers', hsnCode: '3604', quantity: '1', pcs: '0', unit: 'Case', rate: '', amount: '0' },
-    ]);
+    setProductRows([]);
     setSelectedRowId(null);
     await fetchNextGstBillNo(targetYear);
   };
@@ -814,11 +804,7 @@ export const GstBillPage: FC = () => {
       };
     });
 
-    setProductRows(
-      formattedRows.length > 0
-        ? formattedRows
-        : [{ id: '1', code: '', particular: 'Assorted Crackers', hsnCode: '3604', quantity: '1', pcs: '0', unit: 'Case', rate: '', amount: '0' }]
-    );
+    setProductRows(formattedRows);
     setSelectedRowId(null);
 
     // Switch to create form tab
@@ -838,7 +824,7 @@ export const GstBillPage: FC = () => {
     const newId = String(Date.now());
     setProductRows((prev) => [
       ...prev,
-      { id: newId, code: '', particular: 'Assorted Crackers', hsnCode: '3604', quantity: '1', pcs: '0', unit: 'Case', rate: '0', amount: '0' },
+      { id: newId, code: '', particular: '', hsnCode: '3604', quantity: '1', pcs: '0', unit: 'Case', rate: '0', amount: '0' },
     ]);
     setSelectedRowId(newId);
   };
@@ -2225,8 +2211,8 @@ export const GstBillPage: FC = () => {
                     const qVal = parseFloat(quickQty) || 1;
                     setQuickPcs(opt.pcs ? String(Number(opt.pcs) * qVal) : '0');
                     setTimeout(() => {
-                      quickHsnInputRef.current?.focus();
-                      quickHsnInputRef.current?.select();
+                      quickQtyInputRef.current?.focus();
+                      quickQtyInputRef.current?.select();
                     }, 50);
                   }
                 }}
@@ -2244,25 +2230,6 @@ export const GstBillPage: FC = () => {
                     }}
                   />
                 )}
-              />
-
-              <Typography sx={{ fontSize: '12px', fontWeight: 600, color: '#0F172A', ml: 0.5 }}>
-                HSN
-              </Typography>
-              <input
-                ref={quickHsnInputRef}
-                type="text"
-                value={quickHsn}
-                onChange={(e) => setQuickHsn(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter') {
-                    e.preventDefault();
-                    quickQtyInputRef.current?.focus();
-                    quickQtyInputRef.current?.select();
-                  }
-                }}
-                className="erp-input"
-                style={{ width: '60px', textAlign: 'center', fontWeight: 600, color: '#1E40AF' }}
               />
 
               <Typography sx={{ fontSize: '12px', fontWeight: 600, color: '#0F172A', ml: 0.5 }}>
@@ -2428,9 +2395,6 @@ export const GstBillPage: FC = () => {
                           <TableCell sx={{ fontWeight: 700, bgcolor: '#DCE7F5', py: 0.6 }}>
                             Particulars / Product Name
                           </TableCell>
-                          <TableCell sx={{ width: '65px', textAlign: 'center', fontWeight: 700, bgcolor: '#DCE7F5', py: 0.6 }}>
-                            HSN
-                          </TableCell>
                           <TableCell sx={{ width: '60px', textAlign: 'center', fontWeight: 700, bgcolor: '#DCE7F5', py: 0.6 }}>
                             Qty
                           </TableCell>
@@ -2490,7 +2454,7 @@ export const GstBillPage: FC = () => {
                                 type="text"
                                 value={row.particular}
                                 onChange={(e) => handleRowChange(row.id, 'particular', e.target.value)}
-                                placeholder="Assorted Crackers"
+                                placeholder="Enter product name..."
                                 style={{
                                   width: '100%',
                                   border: 'none',
@@ -2499,26 +2463,6 @@ export const GstBillPage: FC = () => {
                                   fontSize: '12px',
                                   fontWeight: 600,
                                   color: '#0F172A',
-                                }}
-                              />
-                            </TableCell>
-
-                            {/* HSN input */}
-                            <TableCell sx={{ textAlign: 'center', p: 0.4 }}>
-                              <input
-                                type="text"
-                                value={row.hsnCode || '3604'}
-                                onChange={(e) => handleRowChange(row.id, 'hsnCode', e.target.value)}
-                                placeholder="3604"
-                                style={{
-                                  width: '100%',
-                                  border: 'none',
-                                  outline: 'none',
-                                  background: 'transparent',
-                                  fontSize: '12px',
-                                  textAlign: 'center',
-                                  fontWeight: 600,
-                                  color: '#1E40AF',
                                 }}
                               />
                             </TableCell>
@@ -3250,8 +3194,8 @@ export const GstBillPage: FC = () => {
                             setQuickPcs(prod.pcs ? String(Number(prod.pcs) * qVal) : '0');
                             setProductCatalogModalOpen(false);
                             setTimeout(() => {
-                              quickHsnInputRef.current?.focus();
-                              quickHsnInputRef.current?.select();
+                              quickQtyInputRef.current?.focus();
+                              quickQtyInputRef.current?.select();
                             }, 50);
                           }}
                           sx={{ fontSize: '11px', py: 0.2, px: 1, bgcolor: '#1E40AF' }}

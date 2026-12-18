@@ -30,6 +30,7 @@ const PRODUCT_SUBPAGE_KEY = 'thulasi_product_subpage';
 const VALID_TABS = [
   'All Customers',
   'Reports',
+  'Day Book',
   'Analytics Report',
   'Purchase Entry',
   'Estimate',
@@ -343,10 +344,16 @@ function App() {
             </>
           )}
 
-          {/* Reports Tabs: Sales Bill & Analytics Report */}
-          {(activeTab === 'Reports' || activeTab === 'Analytics Report') && (
+          {/* Reports Tabs: Day Book, Sales Bill & Analytics Report */}
+          {(activeTab === 'Reports' || activeTab === 'Day Book' || activeTab === 'Analytics Report') && (
             <SalesPage
-              initialSubTab={activeTab === 'Analytics Report' ? 'analytics' : 'sales-bill'}
+              initialSubTab={
+                activeTab === 'Day Book'
+                  ? 'day-book'
+                  : activeTab === 'Analytics Report'
+                  ? 'analytics'
+                  : 'sales-bill'
+              }
               onNewEstimate={() => handleSelectTab('Estimate')}
               onNewQuotation={() => handleSelectTab('Estimate')}
               onEditBill={handleEditBill}
