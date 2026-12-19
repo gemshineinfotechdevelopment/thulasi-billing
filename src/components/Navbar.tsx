@@ -36,6 +36,8 @@ import AssessmentRoundedIcon from '@mui/icons-material/AssessmentRounded';
 import AccountBalanceWalletRoundedIcon from '@mui/icons-material/AccountBalanceWalletRounded';
 import MenuBookRoundedIcon from '@mui/icons-material/MenuBookRounded';
 import AnalyticsRoundedIcon from '@mui/icons-material/AnalyticsRounded';
+import PaymentsRoundedIcon from '@mui/icons-material/PaymentsRounded';
+import AccountBalanceRoundedIcon from '@mui/icons-material/AccountBalanceRounded';
 // import SavingsRoundedIcon from '@mui/icons-material/SavingsRounded';
 import { getStoredSettings, type CompanySettings } from './SettingsPage';
 import { HealthApi, API_BASE_URL } from '../services/api';
@@ -52,6 +54,10 @@ import { checkIsStandalone, canInstallPwa, promptPwaInstall } from '../utils/pwa
 
 export type NavTab =
   | 'All Customers'
+  | 'Wholesale Customers'
+  | 'Wholesale Payments'
+  | 'Wholesale Ledger'
+  | 'Wholesale Outstanding'
   | 'Reports'
   | 'Day Book'
   | 'Analytics Report'
@@ -85,7 +91,8 @@ interface ErpMenuItem {
 
 const DROPDOWN_MENUS: Record<HoverDropdownKey, Array<{ label: string; tabKey: NavTab }>> = {
   master: [
-    { label: 'Customers', tabKey: 'All Customers' },
+    { label: 'Wholesale Customers', tabKey: 'Wholesale Customers' },
+    { label: 'Customers (Retail)', tabKey: 'All Customers' },
     { label: 'Product Master', tabKey: 'Product' },
   ],
   sales: [
@@ -96,10 +103,13 @@ const DROPDOWN_MENUS: Record<HoverDropdownKey, Array<{ label: string; tabKey: Na
   transaction: [
     { label: 'Cash Entry', tabKey: 'Cash Entry' },
     { label: 'Journal Entry', tabKey: 'Journal Entry' },
+    { label: 'Customer Payments', tabKey: 'Wholesale Payments' },
   ],
   reports: [
     { label: 'Day Book', tabKey: 'Day Book' },
     { label: 'Sales Bill', tabKey: 'Reports' },
+    { label: 'Customer Ledger', tabKey: 'Wholesale Ledger' },
+    { label: 'Wholesale Outstanding', tabKey: 'Wholesale Outstanding' },
     { label: 'Analytics Report', tabKey: 'Analytics Report' },
   ],
 };
@@ -716,13 +726,17 @@ export const Navbar: FC<NavbarProps> = ({
         </Box>
         <List sx={{ p: 1 }}>
           {[
-            { label: 'Customers', tab: 'All Customers' as NavTab, icon: <PeopleAltRoundedIcon sx={{ fontSize: 18 }} /> },
+            { label: 'Wholesale Customers', tab: 'Wholesale Customers' as NavTab, icon: <PeopleAltRoundedIcon sx={{ fontSize: 18 }} /> },
+            { label: 'Customers (Retail)', tab: 'All Customers' as NavTab, icon: <PeopleAltRoundedIcon sx={{ fontSize: 18 }} /> },
             { label: 'Sales Invoice', tab: 'GST Bill' as NavTab, icon: <DescriptionRoundedIcon sx={{ fontSize: 18 }} /> },
             { label: 'Estimate (Sales)', tab: 'Estimate' as NavTab, icon: <ReceiptLongRoundedIcon sx={{ fontSize: 18 }} /> },
             { label: 'Whole Sale (Case)', tab: 'Wholesale' as NavTab, icon: <StorefrontRoundedIcon sx={{ fontSize: 18 }} /> },
             { label: 'Purchase Entry', tab: 'Purchase Entry' as NavTab, icon: <AddShoppingCartRoundedIcon sx={{ fontSize: 18 }} /> },
             { label: 'Cash Entry (Transaction)', tab: 'Cash Entry' as NavTab, icon: <AccountBalanceWalletRoundedIcon sx={{ fontSize: 18 }} /> },
             { label: 'Journal Entry (Transaction)', tab: 'Journal Entry' as NavTab, icon: <MenuBookRoundedIcon sx={{ fontSize: 18 }} /> },
+            { label: 'Customer Payments', tab: 'Wholesale Payments' as NavTab, icon: <PaymentsRoundedIcon sx={{ fontSize: 18 }} /> },
+            { label: 'Customer Ledger', tab: 'Wholesale Ledger' as NavTab, icon: <ReceiptLongRoundedIcon sx={{ fontSize: 18 }} /> },
+            { label: 'Wholesale Outstanding', tab: 'Wholesale Outstanding' as NavTab, icon: <AccountBalanceRoundedIcon sx={{ fontSize: 18 }} /> },
             { label: 'Product Master', tab: 'Product' as NavTab, icon: <Inventory2RoundedIcon sx={{ fontSize: 18 }} /> },
             // { label: 'Quotation', tab: 'Quotation' as NavTab, icon: <RequestQuoteRoundedIcon sx={{ fontSize: 18 }} /> },
             // { label: 'Categories', tab: 'Categories' as NavTab, icon: <CategoryRoundedIcon sx={{ fontSize: 18 }} /> },

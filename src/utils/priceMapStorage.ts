@@ -107,7 +107,16 @@ export const removeProductFromAllPriceMaps = (
  * Updates a product in ALL price maps while strictly preserving each price map's individual custom rate
  */
 export const updateProductInAllPriceMaps = (
-  product: { id?: string; _id?: string; name: string; slNo: number; qty?: number; rate?: number },
+  product: {
+    id?: string;
+    _id?: string;
+    name: string;
+    slNo: number;
+    qty?: number;
+    rate?: number;
+    estimateRate?: number;
+    wholesaleRate?: number;
+  },
   oldName?: string,
   year?: number | string
 ): PriceMapRecord[] => {
@@ -127,25 +136,43 @@ export const updateProductInAllPriceMaps = (
 
       if (isMatch) {
         found = true;
+        const estRate =
+          r.estimateRate !== undefined && r.estimateRate !== null && r.estimateRate > 0
+            ? r.estimateRate
+            : r.rate !== undefined && r.rate !== null && r.rate > 0
+            ? r.rate
+            : product.estimateRate || product.rate || 0;
+        const whRate =
+          r.wholesaleRate !== undefined && r.wholesaleRate !== null && r.wholesaleRate > 0
+            ? r.wholesaleRate
+            : r.rate !== undefined && r.rate !== null && r.rate > 0
+            ? r.rate
+            : product.wholesaleRate || product.rate || 0;
         return {
           ...r,
           productId: idStr || r.productId,
           productName: cleanName,
           code: product.slNo,
           quantity: product.qty || 1,
-          rate: (r.rate !== undefined && r.rate !== null && r.rate > 0) ? r.rate : (product.rate || 0),
+          rate: estRate,
+          estimateRate: estRate,
+          wholesaleRate: whRate,
         };
       }
       return r;
     });
 
     if (!found) {
+      const est = product.estimateRate ?? product.rate ?? 0;
+      const wh = product.wholesaleRate ?? product.rate ?? 0;
       updatedRates.push({
         productId: idStr,
         code: product.slNo,
         productName: cleanName,
         quantity: product.qty || 1,
-        rate: product.rate || 0,
+        rate: est,
+        estimateRate: est,
+        wholesaleRate: wh,
       });
     }
 
@@ -158,15 +185,26 @@ export const updateProductInAllPriceMaps = (
 };
 
 /**
- * Adds a new product to ALL price maps with initial rate
+ * Adds a new product to ALL price maps with initial Estimate & Wholesale rates
  */
 export const addProductToAllPriceMaps = (
-  product: { id?: string; _id?: string; name: string; slNo: number; qty?: number; rate?: number },
+  product: {
+    id?: string;
+    _id?: string;
+    name: string;
+    slNo: number;
+    qty?: number;
+    rate?: number;
+    estimateRate?: number;
+    wholesaleRate?: number;
+  },
   year?: number | string
 ): PriceMapRecord[] => {
   const idStr = String(product._id || product.id || '');
   const cleanName = product.name.trim();
   const maps = getLocalPriceMaps(year);
+  const est = product.estimateRate ?? product.rate ?? 0;
+  const wh = product.wholesaleRate ?? product.rate ?? 0;
 
   const updated = maps.map((pm) => {
     const rates = pm.rates || [];
@@ -187,7 +225,9 @@ export const addProductToAllPriceMaps = (
         code: product.slNo,
         productName: cleanName,
         quantity: product.qty || 1,
-        rate: product.rate || 0,
+        rate: est,
+        estimateRate: est,
+        wholesaleRate: wh,
       },
     ].sort((a, b) => Number(a.code) - Number(b.code));
 

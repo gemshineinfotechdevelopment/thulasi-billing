@@ -36,8 +36,12 @@ import {
   ProductsApi,
   ParticularsApi,
   SettingsApi,
+  WholesaleCustomersApi,
   type PriceMapRecord,
+  type WholesaleCustomerRecord,
 } from '../services/api';
+import { WholesaleCustomerFormModal } from './wholesale/WholesaleCustomerFormModal';
+import { getBalanceMeta } from './wholesale/wholesaleFormatters';
 import {
   getWholesalePrintSettings,
   saveWholesalePrintSettings,
@@ -301,7 +305,9 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
     previousYears: { year: number; billCount: number }[];
   } | null>(null);
 
-  const isEditMode = Boolean(editBillData && (editBillData._id || editBillData.id));
+  const [hasClearedEditProp, setHasClearedEditProp] = useState<boolean>(false);
+  const effectiveEditBillData = hasClearedEditProp ? null : editBillData;
+  const isEditMode = Boolean(effectiveEditBillData && (effectiveEditBillData._id || effectiveEditBillData.id));
 
   // 0. Session Draft Management State
   const initialSessionData = useMemo(() => {
@@ -376,6 +382,17 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
 
   // 2. Customer Middle Selection & Right New Customer Form
   const [selectedCustomer, setSelectedCustomer] = useState<CustomerOptionItem | null>(null);
+  const [wholesaleCustomers, setWholesaleCustomers] = useState<WholesaleCustomerRecord[]>([]);
+  const [selectedWholesaleCustomer, setSelectedWholesaleCustomer] = useState<WholesaleCustomerRecord | null>(null);
+  const [wholesaleCustomerId, setWholesaleCustomerId] = useState<string>(() => initialDraft?.wholesaleCustomerId || '');
+  const wholesaleCustomerIdRef = useRef<string>(wholesaleCustomerId);
+  wholesaleCustomerIdRef.current = wholesaleCustomerId;
+  const appliedInitialCustomerRef = useRef<string>('');
+  const hydratedEditIdRef = useRef<string>('');
+  const [customerCompanyName, setCustomerCompanyName] = useState<string>(() => initialDraft?.customerCompanyName || '');
+  const [customerState, setCustomerState] = useState<string>(() => initialDraft?.customerState || '');
+  const [customerCity, setCustomerCity] = useState<string>(() => initialDraft?.customerCity || '');
+  const [wholesaleCustomerModalOpen, setWholesaleCustomerModalOpen] = useState<boolean>(false);
   const [customerName, setCustomerName] = useState<string>(() => initialCustomerName || initialDraft?.customerName || '');
   const [agent, setAgent] = useState<string>(() => initialDraft?.agent || '');
   const [customerMobile, setCustomerMobile] = useState<string>(() => initialDraft?.customerMobile || '');
@@ -419,6 +436,15 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
     setRateType(sess.rateType || 'Befor Rate');
     setCustomerGst(sess.customerGst || '');
     setCustomerName(sess.customerName || '');
+    setWholesaleCustomerId(sess.wholesaleCustomerId || '');
+    setCustomerCompanyName(sess.customerCompanyName || '');
+    setCustomerState(sess.customerState || '');
+    setCustomerCity(sess.customerCity || '');
+    setSelectedWholesaleCustomer(
+      sess.wholesaleCustomerId
+        ? wholesaleCustomers.find((wc) => wc._id === sess.wholesaleCustomerId) || null
+        : null
+    );
     setAgent(sess.agent || '');
     setCustomerMobile(sess.customerMobile || '');
     setCustomerAddress(sess.customerAddress || '');
@@ -463,6 +489,10 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
             rateType,
             customerGst,
             customerName,
+            wholesaleCustomerId,
+            customerCompanyName,
+            customerState,
+            customerCity,
             agent,
             customerMobile,
             customerAddress,
@@ -496,6 +526,10 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
     rateType,
     customerGst,
     customerName,
+    wholesaleCustomerId,
+    customerCompanyName,
+    customerState,
+    customerCity,
     agent,
     customerMobile,
     customerAddress,
@@ -512,9 +546,10 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
 
   // Create a brand new bill session (preserves existing bill sessions)
   const handleCreateNewSession = async () => {
-    let nextNum = '1001';
+    let nextNum = isWholesale ? 'WH-001' : '1001';
     try {
-      const res = await ParticularsApi.getNextBillNo(mode === 'QUOTATION' ? 'QUOTATION' : 'REGULAR', selectedYear);
+      const billNoType = mode === 'QUOTATION' ? 'QUOTATION' : isWholesale ? 'WHOLESALE' : 'REGULAR';
+      const res = await ParticularsApi.getNextBillNo(billNoType, selectedYear);
       if (res?.nextBillNo) nextNum = res.nextBillNo;
     } catch {
       // fallback
@@ -532,6 +567,10 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
       rateType: 'Befor Rate',
       customerGst: '',
       customerName: '',
+      wholesaleCustomerId: '',
+      customerCompanyName: '',
+      customerState: '',
+      customerCity: '',
       agent: '',
       customerMobile: '',
       customerAddress: '',
@@ -576,6 +615,10 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
           rateType,
           customerGst,
           customerName,
+          wholesaleCustomerId,
+          customerCompanyName,
+          customerState,
+          customerCity,
           agent,
           customerMobile,
           customerAddress,
@@ -718,6 +761,10 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
           rateType: foundBill.rateType || 'Befor Rate',
           customerGst: foundBill.customerGst || '',
           customerName: foundBill.customerName || '',
+          wholesaleCustomerId: foundBill.wholesaleCustomerId ? String(foundBill.wholesaleCustomerId) : '',
+          customerCompanyName: foundBill.customerCompanyName || '',
+          customerState: foundBill.customerState || '',
+          customerCity: foundBill.customerCity || '',
           agent: foundBill.agent || '',
           customerMobile: foundBill.customerPhone || '',
           customerAddress: foundBill.customerAddress || '',
@@ -852,19 +899,24 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
         })
       : priceMapsList.find((m) => (m.name || '').trim().toLowerCase() === 'thulasi') || priceMapsList[0];
 
-    const existingRatesMap = new Map<string, number>();
-    const codeLookup = new Map<string, number>();
-    const idLookup = new Map<string, number>();
+    const existingRatesMap = new Map<string, { estimateRate: number; wholesaleRate: number }>();
+    const codeLookup = new Map<string, { estimateRate: number; wholesaleRate: number }>();
+    const idLookup = new Map<string, { estimateRate: number; wholesaleRate: number }>();
 
     if (targetMap && Array.isArray(targetMap.rates)) {
       targetMap.rates.forEach((r) => {
-        const numRate = Number(r.rate);
-        if (!isNaN(numRate) && numRate >= 0) {
-          if (r.productId) idLookup.set(String(r.productId), numRate);
-          if (r.productName) existingRatesMap.set(r.productName.trim().toLowerCase(), numRate);
-          if (r.code !== undefined && r.code !== null && String(r.code).trim() !== '') {
-            codeLookup.set(String(r.code).trim().toLowerCase(), numRate);
-          }
+        const estRaw =
+          r.estimateRate !== undefined && r.estimateRate !== null ? Number(r.estimateRate) : Number(r.rate);
+        const whRaw =
+          r.wholesaleRate !== undefined && r.wholesaleRate !== null ? Number(r.wholesaleRate) : Number(r.rate);
+        const estVal = !isNaN(estRaw) && estRaw >= 0 ? estRaw : 0;
+        const whVal = !isNaN(whRaw) && whRaw >= 0 ? whRaw : 0;
+        const pair = { estimateRate: estVal, wholesaleRate: whVal };
+
+        if (r.productId) idLookup.set(String(r.productId), pair);
+        if (r.productName) existingRatesMap.set(r.productName.trim().toLowerCase(), pair);
+        if (r.code !== undefined && r.code !== null && String(r.code).trim() !== '') {
+          codeLookup.set(String(r.code).trim().toLowerCase(), pair);
         }
       });
     }
@@ -879,16 +931,22 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
       const lowerKey = p.name ? p.name.trim().toLowerCase() : '';
       const slStr = p.slNo !== undefined ? String(p.slNo).trim().toLowerCase() : '';
 
-      let rateVal = Number(p.rate) || 0;
+      const fallbackRate = Number(p.rate) || 0;
+      let estRate = fallbackRate;
+      let whRate = fallbackRate;
 
       // Priority lookup in active price map: ID -> Name -> Code
-      if (pId && idLookup.has(pId)) {
-        rateVal = idLookup.get(pId)!;
-      } else if (lowerKey && existingRatesMap.has(lowerKey)) {
-        rateVal = existingRatesMap.get(lowerKey)!;
-      } else if (slStr && codeLookup.has(slStr)) {
-        rateVal = codeLookup.get(slStr)!;
+      const matchedRates =
+        (pId && idLookup.get(pId)) ||
+        (lowerKey && existingRatesMap.get(lowerKey)) ||
+        (slStr && codeLookup.get(slStr));
+
+      if (matchedRates) {
+        estRate = matchedRates.estimateRate;
+        whRate = matchedRates.wholesaleRate;
       }
+
+      const activeModeRate = isWholesale ? whRate : estRate;
 
       return {
         id: p.id,
@@ -896,10 +954,10 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
         slNo: String(p.slNo),
         name: p.name,
         category: p.category || 'General',
-        rate: rateVal,
-        mrp: (cleanMap && targetMap) ? rateVal : (p.mrp || rateVal),
-        wholesaleRate: rateVal,
-        retailRate: rateVal,
+        rate: activeModeRate,
+        mrp: (cleanMap && targetMap) ? activeModeRate : (p.mrp || activeModeRate),
+        wholesaleRate: whRate,
+        retailRate: estRate,
         productType: p.productType,
         unit: p.unit || '1 Box',
         qty: typeof p.qty === 'number' ? p.qty : (Number(p.qty) || 0),
@@ -995,13 +1053,46 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
   const loadOptions = async (targetYear: number = selectedYear, targetPriceMap?: string) => {
     try {
       const activeMap = targetPriceMap !== undefined ? targetPriceMap : selectedPriceMapRef.current;
-      const [custRes, compRes, prodRes, priceMapsRes, lastBillRes] = await Promise.all([
-        CustomersApi.getAll(targetYear).catch(() => []),
+      const nextBillType = mode === 'QUOTATION' ? 'QUOTATION' : isWholesale ? 'WHOLESALE' : 'REGULAR';
+      const [custRes, wholesaleCustRes, compRes, prodRes, priceMapsRes, lastBillRes] = await Promise.all([
+        isWholesale ? Promise.resolve([]) : CustomersApi.getAll(targetYear).catch(() => []),
+        isWholesale ? WholesaleCustomersApi.getAll().catch(() => []) : Promise.resolve([]),
         CompaniesApi.getAll().catch(() => []),
         ProductsApi.getAll(undefined, targetYear).catch(() => []),
         fetchPriceMaps(targetYear).catch(() => []),
-        ParticularsApi.getNextBillNo(mode === 'QUOTATION' ? 'QUOTATION' : 'REGULAR', targetYear).catch(() => ({ nextBillNo: '1001' })),
+        ParticularsApi.getNextBillNo(nextBillType, targetYear).catch(() => ({
+          nextBillNo: isWholesale ? 'WH-001' : '1001',
+        })),
       ]);
+
+      if (isWholesale && Array.isArray(wholesaleCustRes)) {
+        setWholesaleCustomers(wholesaleCustRes);
+        const currentWcId = wholesaleCustomerIdRef.current;
+        if (currentWcId) {
+          const matchedWc = wholesaleCustRes.find((wc) => wc._id === currentWcId);
+          if (matchedWc) setSelectedWholesaleCustomer(matchedWc);
+        } else if (initialCustomerName && appliedInitialCustomerRef.current !== initialCustomerName) {
+          appliedInitialCustomerRef.current = initialCustomerName;
+          const matchedWc = wholesaleCustRes.find(
+            (wc) => (wc.customerName || '').toLowerCase().trim() === initialCustomerName.toLowerCase().trim()
+          );
+          if (matchedWc) {
+            setSelectedWholesaleCustomer(matchedWc);
+            setWholesaleCustomerId(matchedWc._id);
+            wholesaleCustomerIdRef.current = matchedWc._id;
+            setCustomerName(
+              matchedWc.customerName || matchedWc.companyName || matchedWc.mobileNumber || matchedWc.idCode || ''
+            );
+            setCustomerCompanyName(matchedWc.companyName || '');
+            setCustomerMobile(matchedWc.mobileNumber || '');
+            setCustomerGst(matchedWc.gstNumber || '');
+            setCustomerAddress(matchedWc.billingAddress || '');
+            setCustomerState(matchedWc.state || '');
+            setCustomerCity(matchedWc.city || '');
+            setCustomerNo(matchedWc.idCode || '');
+          }
+        }
+      }
 
       if (Array.isArray(custRes) && custRes.length > 0) {
         const mapped: CustomerOptionItem[] = custRes.map((c: any, idx: number) => ({
@@ -1015,8 +1106,9 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
         }));
         setCustomerOptions(mapped);
 
-        // Match initial customer if provided
-        if (initialCustomerName) {
+        // Match initial customer if provided (only once per prop value)
+        if (initialCustomerName && appliedInitialCustomerRef.current !== initialCustomerName) {
+          appliedInitialCustomerRef.current = initialCustomerName;
           const match = mapped.find(
             (c) => c.name.toLowerCase().trim() === initialCustomerName.toLowerCase().trim()
           );
@@ -1087,9 +1179,31 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
 
     window.addEventListener(YEAR_CHANGE_EVENT, handleGlobalYear);
     window.addEventListener(PRICEMAP_CHANGE_EVENT, handlePriceMapsUpdated);
+    const handleWholesaleCustUpdate = () => {
+      if (isWholesale) {
+        WholesaleCustomersApi.getAll()
+          .then((list) => {
+            if (Array.isArray(list)) {
+              setWholesaleCustomers(list);
+              const currentWcId = wholesaleCustomerIdRef.current;
+              if (currentWcId) {
+                const matched = list.find((wc) => wc._id === currentWcId);
+                setSelectedWholesaleCustomer(matched || null);
+              } else {
+                setSelectedWholesaleCustomer(null);
+              }
+            }
+          })
+          .catch(() => {});
+      }
+    };
+    window.addEventListener('thulasi_wholesale_customers_updated', handleWholesaleCustUpdate);
+    window.addEventListener('thulasi_wholesale_ledger_updated', handleWholesaleCustUpdate);
     return () => {
       window.removeEventListener(YEAR_CHANGE_EVENT, handleGlobalYear);
       window.removeEventListener(PRICEMAP_CHANGE_EVENT, handlePriceMapsUpdated);
+      window.removeEventListener('thulasi_wholesale_customers_updated', handleWholesaleCustUpdate);
+      window.removeEventListener('thulasi_wholesale_ledger_updated', handleWholesaleCustUpdate);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedYear]);
@@ -1107,10 +1221,23 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
     }
   }, [mode]);
 
-  // Handle Edit Mode population
+  // Handle Edit Mode population (hydrate once per editBillData id so post-save reset stays cleared)
   useEffect(() => {
-    if (editBillData && (editBillData._id || editBillData.id)) {
+    setHasClearedEditProp(false);
+    const incomingEditId = editBillData ? String(editBillData._id || editBillData.id || '') : '';
+    if (editBillData && incomingEditId && hydratedEditIdRef.current !== incomingEditId) {
+      hydratedEditIdRef.current = incomingEditId;
+      setActiveEditingBillId(incomingEditId);
       setCustomerName(editBillData.customerName || '');
+      const editWcId = editBillData.wholesaleCustomerId ? String(editBillData.wholesaleCustomerId) : '';
+      setWholesaleCustomerId(editWcId);
+      setCustomerCompanyName(editBillData.customerCompanyName || '');
+      setCustomerState(editBillData.customerState || '');
+      setCustomerCity(editBillData.customerCity || '');
+      if (editWcId && wholesaleCustomers.length > 0) {
+        const matchedWc = wholesaleCustomers.find((wc) => wc._id === editWcId);
+        if (matchedWc) setSelectedWholesaleCustomer(matchedWc);
+      }
       setAgent(editBillData.agent || '');
       setCustomerMobile(editBillData.customerPhone || '');
       setCustomerAddress(editBillData.customerAddress || '');
@@ -1149,7 +1276,32 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
     }
   }, [editBillData, storeSettings]);
 
-  // When Customer dropdown is selected
+  // When Wholesale Customer dropdown is selected (Wholesale Mode ONLY)
+  const applyWholesaleCustomerSelection = (wc: WholesaleCustomerRecord | null) => {
+    setSelectedWholesaleCustomer(wc);
+    if (wc) {
+      setWholesaleCustomerId(wc._id);
+      setCustomerName(wc.customerName || wc.companyName || wc.mobileNumber || wc.idCode || '');
+      setCustomerCompanyName(wc.companyName || '');
+      setCustomerMobile(wc.mobileNumber || '');
+      setCustomerGst(wc.gstNumber || '');
+      setCustomerAddress(wc.billingAddress || '');
+      setCustomerState(wc.state || '');
+      setCustomerCity(wc.city || '');
+      if (wc.idCode) setCustomerNo(wc.idCode);
+    } else {
+      setWholesaleCustomerId('');
+      setCustomerName('');
+      setCustomerCompanyName('');
+      setCustomerMobile('');
+      setCustomerGst('');
+      setCustomerAddress('');
+      setCustomerState('');
+      setCustomerCity('');
+    }
+  };
+
+  // When Customer dropdown is selected (Retail / Quotation)
   const handleSelectCustomer = (_: any, opt: CustomerOptionItem | null) => {
     setSelectedCustomer(opt);
     if (opt) {
@@ -1513,6 +1665,27 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
       return;
     }
 
+    if (isWholesale && !wholesaleCustomerId) {
+      setSnackbarMessage('Please select a Wholesale Customer from Master (or click "+ Add Customer").');
+      setSnackbarOpen(true);
+      return;
+    }
+
+    if (isWholesale) {
+      const cleanMobile = customerMobile.replace(/\D/g, '');
+      if (cleanMobile && cleanMobile.length !== 10) {
+        setSnackbarMessage('Mobile Number must be exactly 10 digits.');
+        setSnackbarOpen(true);
+        return;
+      }
+      const cleanGst = customerGst.trim().toUpperCase();
+      if (cleanGst && !/^[A-Z0-9]{15}$/.test(cleanGst)) {
+        setSnackbarMessage('GST Number must be exactly 15 alphanumeric characters.');
+        setSnackbarOpen(true);
+        return;
+      }
+    }
+
     // Validate bill date matches selected year
     if (!validateDateMatchesYear(billDate, selectedYear)) {
       setSnackbarMessage(`Bill date (${billDate}) does not belong to the selected year ${selectedYear}. Please select a date from ${selectedYear}.`);
@@ -1541,12 +1714,20 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
       const totalCaseCount = validRows.reduce((sum, r) => sum + (parseFloat(r.quantity) || 0), 0);
       const payload = {
         customerName: customerName.trim(),
+        ...(isWholesale
+          ? {
+              wholesaleCustomerId: wholesaleCustomerId || undefined,
+              customerCompanyName: customerCompanyName.trim(),
+              customerState: customerState.trim(),
+              customerCity: customerCity.trim(),
+            }
+          : {}),
         agent: agent.trim(),
         customerPhone: customerMobile.trim(),
         customerAddress: customerAddress.trim(),
         customerGst: customerGst.trim(),
         companyName: companyName || storeSettings.companyName || 'THULASI CRACKERS',
-        billNo: billNo || '1001',
+        billNo: billNo || (isWholesale ? 'WH-001' : '1001'),
         date: billDate,
         rateType: rateType,
         year: selectedYear,
@@ -1557,9 +1738,13 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
         tax: '0',
         amount: subtotal.toFixed(2),
         total: netPayment.toFixed(2),
-        paymentMode: paymentMode || 'Cash',
-        paymentStatus: paymentMode === 'Cash' || paymentMode === 'UPI' ? 'PAID' : 'UNPAID',
-        paidAmount: paymentMode === 'Cash' || paymentMode === 'UPI' ? netPayment.toFixed(2) : '0.00',
+        paymentMode: isWholesale ? 'CREDIT' : (paymentMode || 'Cash'),
+        paymentStatus: isWholesale
+          ? 'UNPAID'
+          : (paymentMode === 'Cash' || paymentMode === 'UPI' ? 'PAID' : 'UNPAID'),
+        paidAmount: isWholesale
+          ? '0.00'
+          : (paymentMode === 'Cash' || paymentMode === 'UPI' ? netPayment.toFixed(2) : '0.00'),
         notes: remarks,
         priceMap: selectedPriceMap,
         billType: isQuotation ? 'QUOTATION' : isWholesale ? 'WHOLESALE' : 'REGULAR',
@@ -1574,7 +1759,7 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
         })),
       };
 
-      const targetEditId = activeEditingBillId || (isEditMode && editBillData ? (editBillData._id || editBillData.id) : null);
+      const targetEditId = activeEditingBillId;
 
       if (targetEditId) {
         await ParticularsApi.update(targetEditId, payload);
@@ -1596,12 +1781,9 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
         );
       }
 
-      window.dispatchEvent(new Event('thulasi_bill_saved'));
-      setSnackbarOpen(true);
-
       // Construct bill data and open PDF Preview & Print Modal immediately
       const savedBillData: BillPrintData = {
-        billNo: billNo || '1001',
+        billNo: billNo || (isWholesale ? 'WH-001' : '1001'),
         date: billDate,
         rateType: rateType,
         customerName: customerName.trim() || 'Valued Customer',
@@ -1641,8 +1823,14 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
       setSelectedBillForPrint(savedBillData);
       setPrintModalOpen(true);
 
-      // Immediately reset and clear form so user is ready for new bill entry
+      // Immediately reset and clear form (including customer) so user is ready for a fresh new bill
       await resetFormForNewBill();
+
+      window.dispatchEvent(new Event('thulasi_bill_saved'));
+      if (isWholesale) {
+        window.dispatchEvent(new Event('thulasi_wholesale_ledger_updated'));
+      }
+      setSnackbarOpen(true);
     } catch (err: any) {
       console.error('Failed to save bill:', err);
       setSnackbarMessage(err.message || `Failed to save ${mode === 'QUOTATION' ? 'Quotation' : 'Estimate Bill'}.`);
@@ -1676,7 +1864,7 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
 
     setSavingBill(true);
     try {
-      const targetEditId = activeEditingBillId || (isEditMode && editBillData ? (editBillData._id || editBillData.id) : null);
+      const targetEditId = activeEditingBillId;
       if (targetEditId) {
         const id = targetEditId;
         const res = await ParticularsApi.convertToBill(id);
@@ -1810,8 +1998,15 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
 
   // Helper to completely clear the form and reset draft session for a fresh new bill
   const resetFormForNewBill = async (overrideNextBillNo?: string) => {
+    wholesaleCustomerIdRef.current = '';
+    setHasClearedEditProp(true);
     setActiveEditingBillId(null);
     setCustomerName('');
+    setWholesaleCustomerId('');
+    setSelectedWholesaleCustomer(null);
+    setCustomerCompanyName('');
+    setCustomerState('');
+    setCustomerCity('');
     setAgent('');
     setCustomerMobile('');
     setCustomerAddress('');
@@ -1824,6 +2019,7 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
     setQuickUnit(unitDefault);
     setQuickQty('1');
     setProductRows([]);
+    setRateType('Befor Rate');
     setDiscountRs('0');
     setDiscountPercent('0');
     setPackingRs('');
@@ -1832,20 +2028,7 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
     setPaymentMode('Cash');
     setBillDate(getInitialDateStr());
 
-    let nextNum = overrideNextBillNo;
-    if (!nextNum) {
-      try {
-        const nextRes = await ParticularsApi.getNextBillNo(mode === 'QUOTATION' ? 'QUOTATION' : 'REGULAR', selectedYear);
-        if (nextRes?.nextBillNo) nextNum = nextRes.nextBillNo;
-      } catch (err) {
-        console.warn('Could not fetch next bill no:', err);
-      }
-    }
-    const freshBillNo = nextNum || '1001';
-    setBillNo(freshBillNo);
-    activeSessionAssignedBillNoRef.current = freshBillNo;
-
-    // Reset active session in sessions array and localStorage
+    // Synchronously clear active draft session in localStorage before async billNo fetch
     if (activeSessionId) {
       setSessions((prev) => {
         const updated = prev.map((s) => {
@@ -1856,11 +2039,13 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
               title: `${sessionLabelPrefix} ${idx >= 0 ? idx + 1 : 1}`,
               customerNo: '',
               billDate: getInitialDateStr(),
-              billNo: freshBillNo,
-              assignedBillNo: freshBillNo,
               rateType: 'Befor Rate',
               customerGst: '',
               customerName: '',
+              wholesaleCustomerId: '',
+              customerCompanyName: '',
+              customerState: '',
+              customerCity: '',
               agent: '',
               customerMobile: '',
               customerAddress: '',
@@ -1875,6 +2060,38 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
               lastUpdated: Date.now(),
               isEdit: false,
               editingBillId: undefined,
+            };
+          }
+          return s;
+        });
+        saveParticularSessions(mode, updated, activeSessionId);
+        return updated;
+      });
+    }
+
+    let nextNum = overrideNextBillNo;
+    if (!nextNum) {
+      try {
+        const billNoType = mode === 'QUOTATION' ? 'QUOTATION' : isWholesale ? 'WHOLESALE' : 'REGULAR';
+        const nextRes = await ParticularsApi.getNextBillNo(billNoType, selectedYear);
+        if (nextRes?.nextBillNo) nextNum = nextRes.nextBillNo;
+      } catch (err) {
+        console.warn('Could not fetch next bill no:', err);
+      }
+    }
+    const freshBillNo = nextNum || (isWholesale ? 'WH-001' : '1001');
+    setBillNo(freshBillNo);
+    activeSessionAssignedBillNoRef.current = freshBillNo;
+
+    // Update billNo in active session
+    if (activeSessionId) {
+      setSessions((prev) => {
+        const updated = prev.map((s) => {
+          if (s.id === activeSessionId) {
+            return {
+              ...s,
+              billNo: freshBillNo,
+              assignedBillNo: freshBillNo,
             };
           }
           return s;
@@ -2320,7 +2537,8 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
                       <span
                         onClick={() => {
                           setActiveEditingBillId(null);
-                          ParticularsApi.getNextBillNo(mode === 'QUOTATION' ? 'QUOTATION' : 'REGULAR', selectedYear)
+                          const billNoType = mode === 'QUOTATION' ? 'QUOTATION' : isWholesale ? 'WHOLESALE' : 'REGULAR';
+                          ParticularsApi.getNextBillNo(billNoType, selectedYear)
                             .then((res) => { if (res?.nextBillNo) setBillNo(res.nextBillNo); })
                             .catch(() => {});
                           setSnackbarMessage('Switched back to new bill creation.');
@@ -2337,6 +2555,227 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
               </Box>
             </fieldset>
 
+            {/* Box 2 & 3 & 4: Wholesale Customer Master Auto-Fill (WHOLESALE ONLY) OR Existing Retail Customer Panels */}
+            {isWholesale ? (
+              <>
+                {/* Box 2 (Wholesale): Searchable Wholesale Customer Selector + Outstanding Balance + Quick Add */}
+                <fieldset className="erp-fieldset" style={{ display: 'flex', flexDirection: 'column', justifyContent: 'center', gap: '8px' }}>
+                  <legend className="erp-legend">Wholesale Customer Master</legend>
+                  <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.8 }}>
+                    <Autocomplete
+                      size="small"
+                      fullWidth
+                      options={wholesaleCustomers}
+                      value={selectedWholesaleCustomer}
+                      onChange={(_, val) => applyWholesaleCustomerSelection(val)}
+                      filterOptions={(opts, state) => {
+                        const q = state.inputValue.toLowerCase().trim();
+                        if (!q) return opts;
+                        return opts.filter(
+                          (o) =>
+                            (o.customerName || '').toLowerCase().includes(q) ||
+                            (o.companyName || '').toLowerCase().includes(q) ||
+                            (o.mobileNumber || '').toLowerCase().includes(q)
+                        );
+                      }}
+                      getOptionLabel={(opt) =>
+                        `${opt.customerName || opt.companyName || opt.idCode || 'Customer'}${opt.customerName && opt.companyName ? ` (${opt.companyName})` : ''}${opt.mobileNumber ? ` - ${opt.mobileNumber}` : ''}`
+                      }
+                      renderOption={(props, opt) => {
+                        const meta = getBalanceMeta(opt.outstandingBalance);
+                        return (
+                          <li {...props} key={opt._id}>
+                            <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', width: '100%', gap: 1 }}>
+                              <Box>
+                                <Typography sx={{ fontSize: '12px', fontWeight: 700 }}>
+                                  {opt.customerName || opt.companyName || opt.idCode || 'Customer'}
+                                </Typography>
+                                <Typography sx={{ fontSize: '10.5px', color: '#64748B' }}>
+                                  {[opt.companyName, opt.mobileNumber, opt.city].filter(Boolean).join(' • ') || opt.idCode}
+                                </Typography>
+                              </Box>
+                              <Chip
+                                size="small"
+                                label={meta.label}
+                                sx={{
+                                  bgcolor: meta.bgColor,
+                                  color: meta.textColor,
+                                  border: `1px solid ${meta.borderColor}`,
+                                  fontWeight: 700,
+                                  fontSize: '10.5px',
+                                  height: '20px',
+                                }}
+                              />
+                            </Box>
+                          </li>
+                        );
+                      }}
+                      renderInput={(params) => (
+                        <TextField
+                          {...params}
+                          placeholder="Search by customer, company or mobile..."
+                          sx={{
+                            '& .MuiOutlinedInput-root': {
+                              height: '30px',
+                              fontSize: '12px',
+                              padding: '0 4px',
+                              bgcolor: '#FFFFFF',
+                            },
+                          }}
+                        />
+                      )}
+                    />
+                    <Button
+                      size="small"
+                      variant="contained"
+                      onClick={() => setWholesaleCustomerModalOpen(true)}
+                      startIcon={<AddRoundedIcon sx={{ fontSize: 14 }} />}
+                      sx={{
+                        height: '30px',
+                        px: 1.2,
+                        bgcolor: '#1E3A8A',
+                        color: '#FFFFFF',
+                        fontSize: '11px',
+                        fontWeight: 700,
+                        textTransform: 'none',
+                        whiteSpace: 'nowrap',
+                        '&:hover': { bgcolor: '#1E40AF' },
+                      }}
+                    >
+                      Add Customer
+                    </Button>
+                  </Box>
+
+                  {/* Current Outstanding Balance Display */}
+                  {selectedWholesaleCustomer ? (
+                    (() => {
+                      const balMeta = getBalanceMeta(selectedWholesaleCustomer.outstandingBalance);
+                      return (
+                        <Box
+                          sx={{
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'space-between',
+                            px: 1,
+                            py: 0.5,
+                            borderRadius: '3px',
+                            bgcolor: balMeta.bgColor,
+                            border: `1px solid ${balMeta.borderColor}`,
+                          }}
+                        >
+                          <Typography sx={{ fontSize: '11px', fontWeight: 700, color: '#334155' }}>
+                            Current Outstanding Balance:
+                          </Typography>
+                          <Typography sx={{ fontSize: '12.5px', fontWeight: 900, color: balMeta.textColor }}>
+                            {balMeta.label}
+                          </Typography>
+                        </Box>
+                      );
+                    })()
+                  ) : (
+                    <Typography sx={{ fontSize: '11px', color: '#64748B', fontStyle: 'italic' }}>
+                      Select a wholesale customer to auto-fill details & post Debit to their ledger.
+                    </Typography>
+                  )}
+                </fieldset>
+
+                {/* Box 3 (Wholesale): Auto-Populated Customer Details */}
+                <fieldset className="erp-fieldset">
+                  <legend className="erp-legend">Customer & Tax Info</legend>
+                  <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.6 }}>
+                    <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                      <Typography sx={{ fontSize: '11px', fontWeight: 600, color: '#0F172A', minWidth: '68px' }}>
+                        Name
+                      </Typography>
+                      <input
+                        type="text"
+                        value={customerName}
+                        onChange={(e) => setCustomerName(e.target.value)}
+                        className="erp-input"
+                        style={{ flex: 1 }}
+                      />
+                    </Box>
+                    <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                      <Typography sx={{ fontSize: '11px', fontWeight: 600, color: '#0F172A', minWidth: '68px' }}>
+                        Company
+                      </Typography>
+                      <input
+                        type="text"
+                        value={customerCompanyName}
+                        onChange={(e) => setCustomerCompanyName(e.target.value)}
+                        placeholder="Company name..."
+                        className="erp-input"
+                        style={{ flex: 1 }}
+                      />
+                    </Box>
+                    <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                      <Typography sx={{ fontSize: '11px', fontWeight: 600, color: '#0F172A', minWidth: '68px' }}>
+                        Mobile No
+                      </Typography>
+                      <input
+                        type="tel"
+                        inputMode="numeric"
+                        maxLength={10}
+                        value={customerMobile}
+                        onChange={(e) =>
+                          setCustomerMobile(e.target.value.replace(/\D/g, '').slice(0, 10))
+                        }
+                        placeholder="10 digits..."
+                        className="erp-input"
+                        style={{ flex: 1 }}
+                      />
+                    </Box>
+                    <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                      <Typography sx={{ fontSize: '11px', fontWeight: 600, color: '#0F172A', minWidth: '68px' }}>
+                        GSTIN
+                      </Typography>
+                      <input
+                        type="text"
+                        maxLength={15}
+                        value={customerGst}
+                        onChange={(e) =>
+                          setCustomerGst(
+                            e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 15)
+                          )
+                        }
+                        placeholder="15 alphanumeric chars..."
+                        className="erp-input"
+                        style={{ flex: 1, textTransform: 'uppercase' }}
+                      />
+                    </Box>
+                  </Box>
+                </fieldset>
+
+                {/* Box 4 (Wholesale): Billing Address & State */}
+                <fieldset className="erp-fieldset">
+                  <legend className="erp-legend">Address & State</legend>
+                  <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.6 }}>
+                    <textarea
+                      rows={2}
+                      value={customerAddress}
+                      onChange={(e) => setCustomerAddress(e.target.value)}
+                      placeholder="Billing address..."
+                      className="erp-input"
+                      style={{ width: '100%', resize: 'none', fontSize: '11.5px' }}
+                    />
+                    <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.6 }}>
+                      <Typography sx={{ fontSize: '11px', fontWeight: 600, color: '#0F172A', minWidth: '38px' }}>
+                        State
+                      </Typography>
+                      <input
+                        type="text"
+                        value={customerState}
+                        onChange={(e) => setCustomerState(e.target.value)}
+                        placeholder="State..."
+                        className="erp-input"
+                        style={{ flex: 1 }}
+                      />
+                    </Box>
+                  </Box>
+                </fieldset>
+              </>
+            ) : (
+              <>
             {/* Box 2: Customer Selection (Middle) with bold blue OR */}
             <fieldset className="erp-fieldset" style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
               <legend className="erp-legend">Customer Info</legend>
@@ -2446,6 +2885,8 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
                 }}
               />
             </fieldset>
+              </>
+            )}
           </Box>
 
           {/* ========================================================= */}
@@ -3741,6 +4182,22 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
           </Button>
         </DialogActions>
       </Dialog>
+
+      {/* Direct Add Wholesale Customer Modal (Wholesale Billing Only) */}
+      {isWholesale && (
+        <WholesaleCustomerFormModal
+          open={wholesaleCustomerModalOpen}
+          onClose={() => setWholesaleCustomerModalOpen(false)}
+          onSaved={(savedCustomer) => {
+            setWholesaleCustomers((prev) => [savedCustomer, ...prev]);
+            applyWholesaleCustomerSelection(savedCustomer);
+            setSnackbarMessage(
+              `Wholesale customer "${savedCustomer.customerName || savedCustomer.companyName || savedCustomer.idCode || 'Customer'}" added & selected!`
+            );
+            setSnackbarOpen(true);
+          }}
+        />
+      )}
 
       {/* Snackbar Feedback */}
       <Snackbar

@@ -10,6 +10,10 @@ import { AllCustomersPage } from './components/AllCustomersPage';
 import { AddCustomerPage } from './components/AddCustomerPage';
 import { ParticularsPage } from './components/ParticularsPage';
 import { WholesalePage } from './components/WholesalePage';
+import { WholesaleCustomersPage } from './components/wholesale/WholesaleCustomersPage';
+import { WholesalePaymentsPage } from './components/wholesale/WholesalePaymentsPage';
+import { WholesaleLedgerPage } from './components/wholesale/WholesaleLedgerPage';
+import { WholesaleOutstandingPage } from './components/wholesale/WholesaleOutstandingPage';
 import { PurchaseEntryPage } from './components/PurchaseEntryPage';
 import { CashEntryPage } from './components/CashEntryPage';
 import { JournalEntryPage } from './components/JournalEntryPage';
@@ -29,6 +33,10 @@ const PRODUCT_SUBPAGE_KEY = 'thulasi_product_subpage';
 
 const VALID_TABS = [
   'All Customers',
+  'Wholesale Customers',
+  'Wholesale Payments',
+  'Wholesale Ledger',
+  'Wholesale Outstanding',
   'Reports',
   'Day Book',
   'Analytics Report',
@@ -93,8 +101,7 @@ function App() {
     if (
       saved === 'pricemap master' ||
       saved === 'product-Retail sales' ||
-      saved === 'product-price map' ||
-      saved === 'product-whole sales'
+      saved === 'product-price map'
     ) {
       return saved as ProductSubPage;
     }
@@ -105,6 +112,7 @@ function App() {
     return saved === 'list' ? 'list' : 'list';
   });
   const [selectedCustomerName, setSelectedCustomerName] = useState<string>('');
+  const [selectedWholesaleCustomerId, setSelectedWholesaleCustomerId] = useState<string>('');
   const [editingBill, setEditingBill] = useState<any | null>(null);
 
   const handleSelectProductSubPage = (sub: ProductSubPage) => {
@@ -324,7 +332,7 @@ function App() {
         />
 
         <Box component="main" sx={{ flexGrow: 1, width: '100%', py: 0.5 }}>
-          {/* All Customers Tab */}
+          {/* All Customers Tab (Retail) */}
           {activeTab === 'All Customers' && (
             <>
               {customerSubView === 'add' ? (
@@ -342,6 +350,54 @@ function App() {
                 />
               )}
             </>
+          )}
+
+          {/* Wholesale Customer Management & Ledger System (Wholesale ONLY) */}
+          {activeTab === 'Wholesale Customers' && (
+            <WholesaleCustomersPage
+              onNavigateModule={(tab) => handleSelectTab(tab)}
+              onViewCustomerLedger={(cid) => {
+                setSelectedWholesaleCustomerId(cid);
+                handleSelectTab('Wholesale Ledger');
+              }}
+              onReceivePayment={(cid) => {
+                setSelectedWholesaleCustomerId(cid);
+                handleSelectTab('Wholesale Payments');
+              }}
+            />
+          )}
+          {activeTab === 'Wholesale Payments' && (
+            <WholesalePaymentsPage
+              initialCustomerId={selectedWholesaleCustomerId}
+              onNavigateModule={(tab) => handleSelectTab(tab)}
+              onViewCustomerLedger={(cid) => {
+                setSelectedWholesaleCustomerId(cid);
+                handleSelectTab('Wholesale Ledger');
+              }}
+            />
+          )}
+          {activeTab === 'Wholesale Ledger' && (
+            <WholesaleLedgerPage
+              initialCustomerId={selectedWholesaleCustomerId}
+              onNavigateModule={(tab) => handleSelectTab(tab)}
+              onReceivePayment={(cid) => {
+                setSelectedWholesaleCustomerId(cid);
+                handleSelectTab('Wholesale Payments');
+              }}
+            />
+          )}
+          {activeTab === 'Wholesale Outstanding' && (
+            <WholesaleOutstandingPage
+              onNavigateModule={(tab) => handleSelectTab(tab)}
+              onViewCustomerLedger={(cid) => {
+                setSelectedWholesaleCustomerId(cid);
+                handleSelectTab('Wholesale Ledger');
+              }}
+              onReceivePayment={(cid) => {
+                setSelectedWholesaleCustomerId(cid);
+                handleSelectTab('Wholesale Payments');
+              }}
+            />
           )}
 
           {/* Reports Tabs: Day Book, Sales Bill & Analytics Report */}

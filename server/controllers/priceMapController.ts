@@ -15,49 +15,39 @@ export const getPriceMaps = async (req: Request, res: Response): Promise<void> =
 
     let priceMaps = await PriceMap.find(query).sort({ createdAt: 1 });
 
-    // Fetch active retail products directly from database ONLY (no static dummy data)
-    const retailProducts = await Product.find({
-      $or: [
-        { productType: 'Retail' },
-        { productType: 'Both' },
-        { productType: { $exists: false } },
-        { productType: null },
-        { productType: '' },
-      ],
-    }).sort({ slNo: 1 });
+    // Fetch all active products directly from database
+    const allProducts = await Product.find({}).sort({ slNo: 1 });
 
-    const retailNames = new Set(retailProducts.map((p) => p.name.trim().toLowerCase()));
-    const retailIds = new Set(retailProducts.map((p) => String(p._id)));
-    const retailMapById = new Map<string, any>();
-    const retailMapByName = new Map<string, any>();
-    retailProducts.forEach((p) => {
-      retailMapById.set(String(p._id), p);
-      retailMapByName.set(p.name.trim().toLowerCase(), p);
+    const prodNames = new Set(allProducts.map((p) => p.name.trim().toLowerCase()));
+    const prodIds = new Set(allProducts.map((p) => String(p._id)));
+    const prodMapById = new Map<string, any>();
+    const prodMapByName = new Map<string, any>();
+    allProducts.forEach((p) => {
+      prodMapById.set(String(p._id), p);
+      prodMapByName.set(p.name.trim().toLowerCase(), p);
     });
 
-    // Auto-seed default price maps if none exist (rates strictly from database retail products, or empty)
+    // Auto-seed default price maps if none exist (rates strictly from database products, or empty)
     if (priceMaps.length === 0) {
       console.log(`[PriceMap] No price maps found for year ${year}. Creating default Price Maps...`);
       const defaultDocs = DEFAULT_PRICE_MAP_NAMES.map((name) => ({
         name,
         year: Number(year) || new Date().getFullYear(),
-        rates: retailProducts.map((p: any) => ({
+        rates: allProducts.map((p: any) => ({
           productId: String(p._id),
           code: p.slNo,
           productName: (p.name || '').trim(),
           quantity: p.qty || 1,
           rate: p.rate || 0,
+          estimateRate: p.rate || 0,
+          wholesaleRate: p.rate || 0,
         })),
       }));
 
       await PriceMap.insertMany(defaultDocs);
       priceMaps = await PriceMap.find(query).sort({ createdAt: 1 });
     } else {
-      // Synchronize existing price maps with active retail products:
-      // 1. Migrate legacy 'SVM' price map name to 'Thulasi' if 'Thulasi' doesn't exist yet
-      // 2. Remove deleted retail products
-      // 3. Add missing retail products (preserving custom rates)
-      // 4. Ensure productId and code are updated
+      // Synchronize existing price maps with active products:
       let anyMapChanged = false;
       const hasThulasiMap = priceMaps.some((m) => (m.name || '').trim().toLowerCase() === 'thulasi');
 
@@ -71,8 +61,8 @@ export const getPriceMaps = async (req: Request, res: Response): Promise<void> =
 
         // Prune deleted products
         const validRates = currentRates.filter((r) => {
-          const idValid = r.productId && retailIds.has(String(r.productId));
-          const nameValid = r.productName && retailNames.has(r.productName.trim().toLowerCase());
+          const idValid = r.productId && prodIds.has(String(r.productId));
+          const nameValid = r.productName && prodNames.has(r.productName.trim().toLowerCase());
           return idValid || nameValid;
         });
 
@@ -80,12 +70,12 @@ export const getPriceMaps = async (req: Request, res: Response): Promise<void> =
           pmChanged = true;
         }
 
-        // Check each valid rate to ensure productId and code are up to date
+        // Check each valid rate to ensure productId, code, estimateRate, and wholesaleRate are up to date
         const existingKeySet = new Set<string>();
         for (const r of validRates) {
           const matchedProd =
-            (r.productId && retailMapById.get(String(r.productId))) ||
-            (r.productName && retailMapByName.get(r.productName.trim().toLowerCase()));
+            (r.productId && prodMapById.get(String(r.productId))) ||
+            (r.productName && prodMapByName.get(r.productName.trim().toLowerCase()));
 
           if (matchedProd) {
             if (!r.productId) {
@@ -100,13 +90,21 @@ export const getPriceMaps = async (req: Request, res: Response): Promise<void> =
               r.code = matchedProd.slNo;
               pmChanged = true;
             }
+            if (r.estimateRate === undefined || r.estimateRate === null) {
+              r.estimateRate = Number(r.rate) || Number(matchedProd.rate) || 0;
+              pmChanged = true;
+            }
+            if (r.wholesaleRate === undefined || r.wholesaleRate === null) {
+              r.wholesaleRate = Number(r.rate) || Number(matchedProd.rate) || 0;
+              pmChanged = true;
+            }
             existingKeySet.add(String(matchedProd._id));
             existingKeySet.add(matchedProd.name.trim().toLowerCase());
           }
         }
 
-        // Add any active retail products missing from this price map
-        for (const p of retailProducts) {
+        // Add any active products missing from this price map
+        for (const p of allProducts) {
           const pId = String(p._id);
           const pKey = p.name.trim().toLowerCase();
           if (!existingKeySet.has(pId) && !existingKeySet.has(pKey)) {
@@ -116,6 +114,8 @@ export const getPriceMaps = async (req: Request, res: Response): Promise<void> =
               productName: p.name.trim(),
               quantity: p.qty || 1,
               rate: p.rate || 0,
+              estimateRate: p.rate || 0,
+              wholesaleRate: p.rate || 0,
             });
             pmChanged = true;
           }
@@ -167,24 +167,28 @@ export const createPriceMap = async (req: Request, res: Response): Promise<void>
 
     let initialRates = Array.isArray(rates) && rates.length > 0 ? rates : [];
     if (initialRates.length === 0) {
-      // Auto-populate with current Retail products
-      const currentRetail = await Product.find({
-        $or: [
-          { productType: 'Retail' },
-          { productType: 'Both' },
-          { productType: { $exists: false } },
-          { productType: null },
-          { productType: '' },
-        ],
-      }).sort({ slNo: 1 });
+      const currentProds = await Product.find({}).sort({ slNo: 1 });
 
-      initialRates = currentRetail.map((p) => ({
+      initialRates = currentProds.map((p) => ({
         productId: String(p._id),
         code: p.slNo,
         productName: p.name.trim(),
         quantity: p.qty || 1,
         rate: p.rate || 0,
+        estimateRate: p.rate || 0,
+        wholesaleRate: p.rate || 0,
       }));
+    } else {
+      initialRates = initialRates.map((r: any) => {
+        const est = r.estimateRate !== undefined && r.estimateRate !== null ? Number(r.estimateRate) : (Number(r.rate) || 0);
+        const wh = r.wholesaleRate !== undefined && r.wholesaleRate !== null ? Number(r.wholesaleRate) : (Number(r.rate) || 0);
+        return {
+          ...r,
+          rate: est,
+          estimateRate: est,
+          wholesaleRate: wh,
+        };
+      });
     }
 
     const newMap = await PriceMap.create({
@@ -221,7 +225,18 @@ export const updatePriceMap = async (req: Request, res: Response): Promise<void>
     }
 
     if (name && name.trim()) map.name = name.trim();
-    if (rates !== undefined && Array.isArray(rates)) map.rates = rates;
+    if (rates !== undefined && Array.isArray(rates)) {
+      map.rates = rates.map((r: any) => {
+        const est = r.estimateRate !== undefined && r.estimateRate !== null ? Number(r.estimateRate) : (Number(r.rate) || 0);
+        const wh = r.wholesaleRate !== undefined && r.wholesaleRate !== null ? Number(r.wholesaleRate) : (Number(r.rate) || 0);
+        return {
+          ...r,
+          rate: est,
+          estimateRate: est,
+          wholesaleRate: wh,
+        };
+      });
+    }
     if (year !== undefined) map.year = year;
 
     await map.save();
@@ -281,27 +296,21 @@ export const batchSavePriceMaps = async (req: Request, res: Response): Promise<v
       name: { $nin: submittedNames },
     });
 
-    // Fetch current retail products once if any newly added PriceMap has empty rates
-    let cachedRetailRates: any[] | null = null;
+    // Fetch current products once if any newly added PriceMap has empty rates
+    let cachedDefaultRates: any[] | null = null;
     const getDefaultRetailRates = async () => {
-      if (cachedRetailRates) return cachedRetailRates;
-      const currentRetail = await Product.find({
-        $or: [
-          { productType: 'Retail' },
-          { productType: 'Both' },
-          { productType: { $exists: false } },
-          { productType: null },
-          { productType: '' },
-        ],
-      }).sort({ slNo: 1 });
-      cachedRetailRates = currentRetail.map((p) => ({
+      if (cachedDefaultRates) return cachedDefaultRates;
+      const currentProds = await Product.find({}).sort({ slNo: 1 });
+      cachedDefaultRates = currentProds.map((p) => ({
         productId: String(p._id),
         code: p.slNo,
         productName: p.name.trim(),
         quantity: p.qty || 1,
         rate: p.rate || 0,
+        estimateRate: p.rate || 0,
+        wholesaleRate: p.rate || 0,
       }));
-      return cachedRetailRates;
+      return cachedDefaultRates;
     };
 
     for (const item of validItems) {
@@ -315,6 +324,17 @@ export const batchSavePriceMaps = async (req: Request, res: Response): Promise<v
         } else {
           ratesToSave = await getDefaultRetailRates();
         }
+      } else {
+        ratesToSave = ratesToSave.map((r: any) => {
+          const est = r.estimateRate !== undefined && r.estimateRate !== null ? Number(r.estimateRate) : (Number(r.rate) || 0);
+          const wh = r.wholesaleRate !== undefined && r.wholesaleRate !== null ? Number(r.wholesaleRate) : (Number(r.rate) || 0);
+          return {
+            ...r,
+            rate: est,
+            estimateRate: est,
+            wholesaleRate: wh,
+          };
+        });
       }
 
       if (existingDoc) {

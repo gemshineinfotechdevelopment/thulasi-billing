@@ -1350,18 +1350,17 @@ export const GstBillPage: FC = () => {
       setSelectedBillForPrint(billData);
       setPrintModalOpen(true);
 
-      const prevEditing = editingBillId;
       setEditingBillId(null);
       fetchGstHistory();
-      if (!prevEditing && sessions.length > 1) {
+      if (sessions.length > 1) {
         const remaining = sessions.filter((s) => s.id !== activeSessionId);
         const nextId = remaining[0].id;
         setSessions(remaining);
         setActiveSessionId(nextId);
         saveGstSessions(remaining, nextId);
         applySessionToForm(remaining[0]);
-      } else if (!prevEditing) {
-        handleResetForm();
+      } else {
+        await handleResetForm();
       }
     } catch (e: any) {
       console.error('Error saving GST bill', e);

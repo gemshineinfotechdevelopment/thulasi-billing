@@ -6,6 +6,8 @@ export interface IPriceMapRate {
   productName: string;
   quantity: number;
   rate: number;
+  estimateRate?: number;
+  wholesaleRate?: number;
 }
 
 export interface IPriceMap extends Document {
@@ -24,6 +26,8 @@ const PriceMapRateSchema = new Schema(
     productName: { type: String, required: true, trim: true },
     quantity: { type: Number, default: 1 },
     rate: { type: Number, default: 0 },
+    estimateRate: { type: Number, default: 0 },
+    wholesaleRate: { type: Number, default: 0 },
   },
   { _id: false }
 );

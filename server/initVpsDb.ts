@@ -19,6 +19,12 @@ import { PriceList } from './models/PriceList';
 import { Particular } from './models/Particular';
 import { AccountLedger } from './models/AccountLedger';
 import { Inventory } from './models/Inventory';
+import { PriceMap } from './models/PriceMap';
+import { Despatch } from './models/Despatch';
+import { Transaction } from './models/Transaction';
+import { WholesaleCustomer } from './models/WholesaleCustomer';
+import { CustomerTransaction } from './models/CustomerTransaction';
+import { CustomerPayment } from './models/CustomerPayment';
 
 const hashPassword = (password: string): string => {
   return crypto.createHash('sha256').update(password.trim()).digest('hex');
@@ -48,8 +54,14 @@ export const initVpsDatabase = async (): Promise<void> => {
       { name: 'products', model: Product },
       { name: 'categories', model: Category },
       { name: 'pricelists', model: PriceList },
+      { name: 'pricemaps', model: PriceMap },
       { name: 'particulars', model: Particular },
       { name: 'accountledgers', model: AccountLedger },
+      { name: 'despatches', model: Despatch },
+      { name: 'transactions', model: Transaction },
+      { name: 'wholesale_customers', model: WholesaleCustomer },
+      { name: 'customer_transactions', model: CustomerTransaction },
+      { name: 'customer_payments', model: CustomerPayment },
       { name: 'settings', model: Settings },
       { name: 'inventories', model: Inventory },
     ];
@@ -129,7 +141,6 @@ export const initVpsDatabase = async (): Promise<void> => {
         phone: '9876543210',
         email: 'info@thulasicrackers.com',
         gstin: '33AAAAA0000A1Z5',
-        theme: 'dark',
       });
       console.log(`⚙️ Default Application Settings Created`);
     }

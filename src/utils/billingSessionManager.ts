@@ -13,6 +13,10 @@ export interface ParticularDraftSession {
   rateType: string;
   customerGst: string;
   customerName: string;
+  wholesaleCustomerId?: string;
+  customerCompanyName?: string;
+  customerState?: string;
+  customerCity?: string;
   agent?: string;
   customerMobile: string;
   customerAddress: string;

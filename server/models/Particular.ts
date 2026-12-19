@@ -18,6 +18,10 @@ export interface IParticularProductItem {
 
 export interface IParticular extends Document {
   customerName: string;
+  wholesaleCustomerId?: mongoose.Types.ObjectId | string | null;
+  customerCompanyName?: string;
+  customerState?: string;
+  customerCity?: string;
   agent?: string;
   customerPhone?: string;
   customerAddress?: string;
@@ -92,6 +96,15 @@ const ParticularProductItemSchema: Schema = new Schema({
 const ParticularSchema: Schema = new Schema(
   {
     customerName: { type: String, required: true, trim: true },
+    wholesaleCustomerId: {
+      type: Schema.Types.ObjectId,
+      ref: 'WholesaleCustomer',
+      default: null,
+      index: true,
+    },
+    customerCompanyName: { type: String, default: '', trim: true },
+    customerState: { type: String, default: '', trim: true },
+    customerCity: { type: String, default: '', trim: true },
     agent: { type: String, default: '', trim: true },
     customerPhone: { type: String, default: '' },
     customerAddress: { type: String, default: '' },

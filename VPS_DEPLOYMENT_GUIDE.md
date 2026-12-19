@@ -1,406 +1,225 @@
-# SVM Crackers - Complete VPS Deployment Guide (Ubuntu / Hostinger / DigitalOcean)
+# Thulasi Billing - Complete VPS Deployment Guide (Ubuntu)
 
-This guide provides complete, step-by-step instructions to deploy the **SVM Crackers** application (React Vite Frontend + Express Node.js Backend on **Port 5017** + **Local MongoDB Server** + Nginx + PM2 + SSL) for your subdomain **`svm-crackers.gemshine.tech`**.
+Complete step-by-step guide to deploy **Thulasi Billing** (React Vite Frontend + Express Node.js Backend on **Port 5037** + **Local MongoDB Server** + Nginx + PM2 + SSL) on **`thulasibilling.gemshine.tech`**.
 
 ---
 
-## 🏗️ Architecture Overview
+## Architecture Overview
 
 ```
-                          Internet (User Request)
-                                    │
-                                    ▼
+                          Internet (HTTPS)
+                                 │
+                                 ▼
        [ Nginx Reverse Proxy (Port 80 / 443 HTTPS SSL) ]
-                   Host: svm-crackers.gemshine.tech
-                                    │
-                ┌───────────────────┴───────────────────┐
-                │                                       │
-     Frontend (/ & /assets/*)                 Backend API (/api/*)
-                │                                       │
-                ▼                                       ▼
-     Static React SPA Files             Express Node.js Server (Port 5017 via PM2)
-     (/var/www/svm-crackers/dist)                       │
-                                        ┌───────────────┴───────────────┐
-                                        ▼                               ▼
-                               Local MongoDB Server                 Cloudinary
-                          (127.0.0.1:27017/svm_crackers)          (Cloud Storage)
+                Host: thulasibilling.gemshine.tech
+                                 │
+                ┌────────────────┴────────────────┐
+                │                                 │
+     Frontend (/ & /assets/*)            Backend API (/api/*)
+                │                                 │
+                ▼                                 ▼
+  Static React SPA Files            Express API Server (Port 5037 via PM2)
+  (/var/www/thulasi-billing/dist)                 │
+                                                  ▼
+                                        Local MongoDB Server
+                                  (127.0.0.1:27017/thulasi_crackers)
 ```
 
 ---
 
-## 🌐 Step 0: Configure DNS Record in Your Domain Registrar
-Before generating the SSL certificate, ensure your DNS A-Record is pointed to your VPS:
-- **Type**: `A`
-- **Name / Host**: `svm-crackers` (or full `svm-crackers.gemshine.tech`)
-- **Points to (Value)**: `YOUR_VPS_IP_ADDRESS`
-- **TTL**: Auto / 300s
+## Step 1: Configure DNS Record
 
-*(DNS changes typically take 2-10 minutes to propagate. You can test propagation using: `nslookup svm-crackers.gemshine.tech` or `ping svm-crackers.gemshine.tech`).*
+In your domain DNS settings (for `gemshine.tech`), add an **A Record**:
+- **Type**: `A`
+- **Host / Name**: `thulasibilling`
+- **Value / IP**: `YOUR_VPS_IP_ADDRESS`
+- **TTL**: `Auto` or `300`
+
+Verify propagation:
+```bash
+nslookup thulasibilling.gemshine.tech
+```
 
 ---
 
-## 💻 Step 1: Connect to VPS & Initial Server Setup
+## Step 2: Connect to VPS & Install Node.js, Nginx, PM2
 
-Connect to your VPS via SSH:
 ```bash
 ssh root@YOUR_VPS_IP
-```
-
-Update system repositories:
-```bash
 sudo apt update && sudo apt upgrade -y
 sudo apt install -y git curl wget gnupg ufw nginx
-```
 
-### Install Node.js (v20 LTS):
-```bash
+# Install Node.js 20 LTS
 curl -fsSL https://deb.nodesource.com/setup_20.x | sudo -E bash -
 sudo apt install -y nodejs
-node -v # Verify: should output v20.x.x
-npm -v  # Verify: should output v10.x.x
-```
+node -v
+npm -v
 
-### Install PM2 (Process Manager):
-```bash
+# Install PM2 globally
 sudo npm install -g pm2
 ```
 
 ---
 
-## 🍃 Step 2: Install & Configure Local MongoDB on VPS
+## Step 3: Install & Start Local MongoDB Server
 
-### 1. Import MongoDB Public GPG Key:
+### 1. Import MongoDB 7.0 GPG Key:
 ```bash
 curl -fsSL https://www.mongodb.org/static/pgp/server-7.0.asc | \
   sudo gpg -o /usr/share/keyrings/mongodb-server-7.0.gpg \
   --dearmor --yes
 ```
 
-### 2. Add MongoDB Repository:
-Check your Ubuntu version (`lsb_release -a`) and run the matching command:
-
-- **For Ubuntu 24.04 (Noble)**:
+### 2. Add Repository (choose matching Ubuntu codename):
 ```bash
+# Ubuntu 24.04 (Noble):
 echo "deb [ arch=amd64,arm64 signed-by=/usr/share/keyrings/mongodb-server-7.0.gpg ] https://repo.mongodb.org/apt/ubuntu noble/mongodb-org/7.0 multiverse" | sudo tee /etc/apt/sources.list.d/mongodb-org-7.0.list
-```
-- **For Ubuntu 22.04 (Jammy)**:
-```bash
-echo "deb [ arch=amd64,arm64 signed-by=/usr/share/keyrings/mongodb-server-7.0.gpg ] https://repo.mongodb.org/apt/ubuntu jammy/mongodb-org/7.0 multiverse" | sudo tee /etc/apt/sources.list.d/mongodb-org-7.0.list
-```
-- **For Ubuntu 20.04 (Focal)**:
-```bash
-echo "deb [ arch=amd64,arm64 signed-by=/usr/share/keyrings/mongodb-server-7.0.gpg ] https://repo.mongodb.org/apt/ubuntu focal/mongodb-org/7.0 multiverse" | sudo tee /etc/apt/sources.list.d/mongodb-org-7.0.list
+
+# (For Ubuntu 22.04 Jammy, replace 'noble' with 'jammy')
 ```
 
-### 3. Install MongoDB:
+### 3. Install & Start `mongod`:
 ```bash
 sudo apt update
 sudo apt install -y mongodb-org
-```
-
-### 4. Start and Enable MongoDB on Boot:
-```bash
 sudo systemctl daemon-reload
 sudo systemctl start mongod
 sudo systemctl enable mongod
 sudo systemctl status mongod
 ```
-*(Verify active status shows `active (running)` - press `q` to exit status view).*
 
----
-
-## 🗄️ Step 3: Create & Verify MongoDB Database (`svm_crackers`)
-
-In MongoDB, databases are created automatically once the first collection or document is created.
-You can verify your MongoDB connection with `mongosh`:
-
+### 4. Create MongoDB Database (`thulasi_crackers`):
 ```bash
 mongosh
 ```
-
-Inside the MongoDB shell:
+Inside `mongosh`:
 ```javascript
-use svm_crackers
-db.createCollection("test")
+use thulasi_crackers
+db.createCollection("settings")
 show dbs
 exit
 ```
-*(You will see `svm_crackers` listed in the database list).*
+
+*(Optional) If you want a MongoDB replica set (recommended for multi-document ACID transactions in Customer Ledger), or if you run standalone MongoDB, the backend automatically supports both.*
 
 ---
 
-## 🛡️ Step 4: Configure VPS Firewall (UFW)
-Secure your VPS by only exposing web ports (80 & 443) and SSH (22). Local MongoDB (27017) and Backend (5017) remain safely internal on `127.0.0.1`.
+## Step 4: Configure Firewall (UFW)
 
 ```bash
 sudo ufw default deny incoming
 sudo ufw default allow outgoing
-sudo ufw allow 22/tcp        # SSH access
-sudo ufw allow 'Nginx Full'  # Port 80 (HTTP) & Port 443 (HTTPS)
+sudo ufw allow 22/tcp
+sudo ufw allow 'Nginx Full'
 sudo ufw enable
 sudo ufw status
 ```
+*(Port `5037` and MongoDB `27017` stay private on `127.0.0.1` behind Nginx).*
 
 ---
 
-## 📂 Step 5: Clone the Project to `/var/www/svm-crackers`
+## Step 5: Clone Project to `/var/www/thulasi-billing`
 
 ```bash
-sudo mkdir -p /var/www/svm-crackers
-sudo chown -R $USER:$USER /var/www/svm-crackers
-cd /var/www/svm-crackers
-
-# Clone your GitHub repository:
-git clone https://github.com/YOUR_GITHUB_USERNAME/svm-crackers.git .
+sudo mkdir -p /var/www/thulasi-billing
+sudo chown -R $USER:$USER /var/www/thulasi-billing
+cd /var/www/thulasi-billing
+git clone https://github.com/gemshineinfotechdevelopment/thulasi-billing.git .
 ```
-*(If already cloned or copied via SCP/SFTP, make sure all files are in `/var/www/svm-crackers`).*
 
 ---
 
-## ⚙️ Step 6: Create Environment Variables
+## Step 6: Configure `.env` Files
 
-### 1. Frontend Root `.env` (`/var/www/svm-crackers/.env`)
-Create or edit `.env` in the root folder:
+### 1. Frontend `.env` (`/var/www/thulasi-billing/.env`):
 ```bash
-nano /var/www/svm-crackers/.env
+nano /var/www/thulasi-billing/.env
 ```
-Paste:
 ```env
-# Frontend API base URL (Nginx proxies /api/ requests to localhost:5017)
 VITE_API_URL=/api
-VITE_BACKEND_TARGET=http://localhost:5017
+VITE_BACKEND_TARGET=http://127.0.0.1:5037
 ```
-*(Press `Ctrl + O`, `Enter` to save, `Ctrl + X` to exit).*
 
-### 2. Backend `server/.env` (Node.js API Server on Port 5017)
-Create or edit `server/.env`:
+### 2. Backend `server/.env` (`/var/www/thulasi-billing/server/.env`):
 ```bash
-nano /var/www/svm-crackers/server/.env
+nano /var/www/thulasi-billing/server/.env
 ```
-Paste:
 ```env
-# Backend Server Port
-PORT=5017
-
-# Environment Mode
+PORT=5037
 NODE_ENV=production
-
-# Local MongoDB on VPS
-MONGODB_URI=mongodb://127.0.0.1:27017/svm_crackers
-
-# Frontend Client URL for CORS
-CORS_ORIGIN=https://svm-crackers.gemshine.tech,http://svm-crackers.gemshine.tech,http://localhost:5173,http://localhost:3000,http://localhost:5017
-
-# JWT Secret Key for Admin Authentication
-JWT_SECRET=svm_crackers_jwt_secret_key_prod_2026_secure_hash
-
-# Default Admin Credentials (Auto-seeded on database initialization)
+MONGODB_URI=mongodb://127.0.0.1:27017/thulasi_crackers
+CORS_ORIGIN=https://thulasibilling.gemshine.tech,http://thulasibilling.gemshine.tech
+JWT_SECRET=CHANGE_THIS_TO_A_LONG_RANDOM_SECRET
 ADMIN_USERNAME=admin
 ADMIN_PASSWORD=password123
-
-# Cloudinary Storage Configuration for PDF / File Uploads
-CLOUDINARY_CLOUD_NAME=daxl7y5um
-CLOUDINARY_API_KEY=579937718567788
-CLOUDINARY_API_SECRET=e2euCuyOQycviFSHMYhBK-miEKQ
 ```
-*(Press `Ctrl + O`, `Enter` to save, `Ctrl + X` to exit).*
 
 ---
 
-## 📦 Step 7: Install Dependencies & Build Frontend + Backend
+## Step 7: Install Dependencies, Build & Initialize Database
 
-Run from the root project folder:
 ```bash
-cd /var/www/svm-crackers
-
-# Install root & frontend dependencies
+cd /var/www/thulasi-billing
 npm install
-
-# Install backend dependencies
 npm --prefix server install
-
-# Build both frontend SPA (/dist) and backend TypeScript (/server/dist)
 npm run build:all
-```
-
-Verify that both build directories exist:
-```bash
-ls -la dist/         # Contains index.html, assets/
-ls -la server/dist/  # Contains index.js, initVpsDb.js, etc.
-```
-
----
-
-## 🚀 Step 8: Initialize & Seed VPS MongoDB Database
-
-Run the database initialization script:
-```bash
-cd /var/www/svm-crackers
 npm --prefix server run init:db
 ```
 
-This automated script will:
-- Connect to local MongoDB (`svm_crackers`).
-- Ensure all collections exist: `admins`, `customers`, `companies`, `products`, `categories`, `pricelists`, `particulars`, `accountledgers`, `settings`, `inventories`.
-- Create database indexes for high performance.
-- Create default Admin user (`admin` / `password123`).
-- Create initial company ("SVM Crackers") and settings.
-
-You should see:
-```text
-=============================================
-✅ SVM Crackers VPS Database initialized successfully!
-   Database Name : svm_crackers
-   Admin Login   : admin / password123
-=============================================
-```
+This builds `dist/` (frontend) + `server/dist/` (backend) and creates all MongoDB collections & indexes (`admins`, `customers`, `wholesale_customers`, `customer_transactions`, `customer_payments`, `products`, `pricemaps`, `particulars`, `accountledgers`, `transactions`, `despatches`, `settings`, etc.) plus the default admin account.
 
 ---
 
-## ⚡ Step 9: Start Backend Service with PM2 (Port 5017)
+## Step 8: Start Backend with PM2 on Port 5037
 
 ```bash
-cd /var/www/svm-crackers
-
-# Start backend using the ecosystem config
-pm2 start ecosystem.config.cjs
-
-# Save PM2 process list so it automatically restarts on VPS reboot
+cd /var/www/thulasi-billing
+pm2 start ecosystem.config.cjs --env production
 pm2 save
 pm2 startup
-# (Run the sudo env PATH=... command that pm2 startup outputs if prompted)
-
-# Check running status:
-pm2 status
-pm2 logs svm-crackers-api --lines 25
 ```
+*(If `pm2 startup` prints a `sudo env PATH=...` command, copy & run it so PM2 auto-starts on server reboot).*
 
-You should see output like:
-```text
-=============================================
-[Database] MongoDB Connected Successfully!
-[Database Host] 127.0.0.1:27017
-[Database Name] svm_crackers
-=============================================
- 🚀 SVM Crackers Server running on port 5017
- 🔗 Health check: http://localhost:5017/api/health
- 🌐 Environment: production
-=============================================
+Verify PM2 & backend health:
+```bash
+pm2 status
+pm2 logs thulasi-billing-api --lines 25
+curl http://127.0.0.1:5037/api/health
 ```
 
 ---
 
-## 🌐 Step 10: Configure Nginx Reverse Proxy
+## Step 9: Configure Nginx Reverse Proxy
 
-### 1. Copy Nginx Configuration File:
 ```bash
-sudo cp /var/www/svm-crackers/nginx/svm-crackers.gemshine.tech.conf /etc/nginx/sites-available/svm-crackers.gemshine.tech
-```
-
-### 2. Enable Site by Creating Symlink:
-```bash
-sudo ln -sf /etc/nginx/sites-available/svm-crackers.gemshine.tech /etc/nginx/sites-enabled/
-```
-
-### 3. Test & Reload Nginx:
-```bash
+sudo cp /var/www/thulasi-billing/nginx/thulasibilling.gemshine.tech.conf /etc/nginx/sites-available/thulasibilling.gemshine.tech
+sudo ln -sf /etc/nginx/sites-available/thulasibilling.gemshine.tech /etc/nginx/sites-enabled/
 sudo nginx -t
-# Should output:
-# nginx: the configuration file /etc/nginx/nginx.conf syntax is ok
-# nginx: configuration file /etc/nginx/nginx.conf test is successful
-
 sudo systemctl reload nginx
 ```
 
 ---
 
-## 🔒 Step 11: Setup Free Let's Encrypt SSL (HTTPS) with Certbot
-
-Ensure your domain `svm-crackers.gemshine.tech` is pointing to your VPS IP, then run:
+## Step 10: Enable HTTPS SSL with Certbot
 
 ```bash
 sudo apt install -y certbot python3-certbot-nginx
-sudo certbot --nginx -d svm-crackers.gemshine.tech
+sudo certbot --nginx -d thulasibilling.gemshine.tech
 ```
 
-Follow the prompts:
-- Enter your email address for renewal notices.
-- Agree to terms (`Y`).
-- Certbot will automatically edit `/etc/nginx/sites-available/svm-crackers.gemshine.tech` to enable HTTPS and configure auto-renewals!
-
-Verify Certbot auto-renewal timer:
+Verify auto-renewal:
 ```bash
 sudo systemctl status certbot.timer
 ```
 
 ---
 
-## ✅ Step 12: Verify Your Deployment
+## Step 11: Verify Deployment & Future Updates
 
-Open in your browser:
-1. **Frontend**: `https://svm-crackers.gemshine.tech`
-2. **Backend Health Check**: `https://svm-crackers.gemshine.tech/api/health`
-
-You should receive JSON:
-```json
-{
-  "status": "OK",
-  "message": "SVM Crackers API Server is running smoothly",
-  "port": 5017,
-  "timestamp": "2026-10-13T..."
-}
-```
-
-3. **Login to Admin**:
-   - URL: `https://svm-crackers.gemshine.tech/login`
-   - Username: `admin`
-   - Password: `password123`
-
----
-
-## 🔄 Step 13: Future Updates & One-Click Deploy
-
-Whenever you push new code to GitHub, update your VPS with a single command:
-
+1. Open `https://thulasibilling.gemshine.tech`
+2. Verify API health: `https://thulasibilling.gemshine.tech/api/health`
+3. Future updates:
 ```bash
-cd /var/www/svm-crackers
+cd /var/www/thulasi-billing
 bash deploy.sh
-```
-
-`deploy.sh` automatically:
-1. Pulls latest Git changes (`git pull origin main`)
-2. Installs any new packages (`npm install` & `npm --prefix server install`)
-3. Builds frontend & backend (`npm run build:all`)
-4. Gracefully reloads PM2 backend process (`pm2 reload ecosystem.config.cjs`)
-
----
-
-## 🛠️ Helpful VPS Maintenance Commands
-
-### PM2 Commands:
-```bash
-pm2 status                    # View app status
-pm2 logs svm-crackers-api     # View live server logs
-pm2 restart svm-crackers-api  # Restart backend server
-pm2 stop svm-crackers-api     # Stop backend server
-```
-
-### Nginx Commands:
-```bash
-sudo nginx -t                 # Test Nginx syntax
-sudo systemctl reload nginx   # Reload Nginx without downtime
-sudo systemctl restart nginx  # Restart Nginx
-sudo tail -f /var/log/nginx/error.log  # View Nginx errors
-```
-
-### MongoDB Commands:
-```bash
-sudo systemctl status mongod  # Check MongoDB service status
-sudo systemctl restart mongod # Restart MongoDB
-
-# Backup MongoDB database:
-mongodump --db=svm_crackers --out=/var/backups/mongo-$(date +%F)
-
-# Restore MongoDB database:
-mongorestore --db=svm_crackers /var/backups/mongo-YYYY-MM-DD/svm_crackers
 ```

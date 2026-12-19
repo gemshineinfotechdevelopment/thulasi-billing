@@ -298,7 +298,7 @@ export const syncFromBills = async (req: Request, res: Response, next: NextFunct
           partyNo,
           agent: '',
           billNo: b.billNo || '',
-          billType: b.billType || (b.billNo && b.billNo.startsWith('GST') ? 'GST' : 'REGULAR'),
+          billType: (b.billType === 'GST' || (b.billNo && b.billNo.startsWith('GST')) ? 'GST' : 'REGULAR'),
           billId: b._id,
           year: bYear,
           status: 'DESPATCHED',

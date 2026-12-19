@@ -178,6 +178,8 @@ export interface PriceMapRateItem {
   productName: string;
   quantity: number;
   rate: number;
+  estimateRate?: number;
+  wholesaleRate?: number;
 }
 
 export interface PriceMapRecord {
@@ -444,6 +446,187 @@ export const TransactionsApi = {
     }),
   delete: (id: string) =>
     request<any>(`/transactions/${id}`, { method: 'DELETE' }),
+};
+
+// Wholesale Customer Management & Ledger API (Wholesale Billing ONLY)
+export type OpeningBalanceType = 'DEBIT' | 'CREDIT';
+export type WholesalePaymentMode = 'Cash' | 'Bank Transfer' | 'UPI' | 'Cheque' | 'Other';
+
+export interface WholesaleCustomerRecord {
+  _id: string;
+  idCode?: string;
+  customerName: string;
+  companyName?: string;
+  mobileNumber: string;
+  billingAddress: string;
+  gstNumber?: string;
+  state: string;
+  city: string;
+  openingBalance: number;
+  openingBalanceType: OpeningBalanceType;
+  openingBalanceDate: string;
+  year?: number;
+  totalBills?: number;
+  totalPayments?: number;
+  totalDebit?: number;
+  totalCredit?: number;
+  outstandingBalance?: number;
+  balanceStatus?: 'DEBIT' | 'SETTLED' | 'CREDIT';
+  billCount?: number;
+  paymentCount?: number;
+  lastTransactionDate?: string | null;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+export interface WholesaleCustomerTransactionRecord {
+  _id: string;
+  customerId: string;
+  transactionDate: string;
+  transactionType: 'OPENING' | 'DEBIT' | 'CREDIT';
+  referenceId?: string;
+  referenceNumber: string;
+  description: string;
+  debitAmount: number;
+  creditAmount: number;
+  balanceAfterTransaction: number;
+  year?: number;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+export interface WholesaleCustomerPaymentRecord {
+  _id: string;
+  paymentNumber: string;
+  customerId: any;
+  customerName: string;
+  paymentDate: string;
+  paymentAmount: number;
+  paymentMode: WholesalePaymentMode;
+  transactionReferenceNumber?: string;
+  notes?: string;
+  year?: number;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+export interface WholesaleCustomerLedgerResponse {
+  customer: WholesaleCustomerRecord;
+  summary: {
+    openingBalance: number;
+    openingBalanceType: OpeningBalanceType;
+    signedOpening: number;
+    totalWholesaleBills: number;
+    totalPaymentsReceived: number;
+    totalDebit: number;
+    totalCredit: number;
+    currentOutstandingBalance: number;
+    periodOpeningBalance: number;
+  };
+  dateRange: {
+    range: string;
+    startIso: string | null;
+    endIso: string | null;
+  };
+  transactions: WholesaleCustomerTransactionRecord[];
+}
+
+export interface WholesaleOutstandingSummaryResponse {
+  summary: {
+    totalCustomers: number;
+    totalOutstandingAmount: number;
+    totalCreditBalanceAmount: number;
+    totalPaymentsReceived: number;
+    totalWholesaleBills: number;
+    pendingPaymentsCount: number;
+    zeroBalanceCount: number;
+    creditBalanceCount: number;
+  };
+  customers: WholesaleCustomerRecord[];
+}
+
+export const WholesaleCustomersApi = {
+  getAll: (params?: { search?: string }) => {
+    const query = new URLSearchParams();
+    if (params?.search && params.search.trim()) query.append('search', params.search.trim());
+    const qs = query.toString();
+    return request<WholesaleCustomerRecord[]>(`/wholesale-customers${qs ? `?${qs}` : ''}`);
+  },
+  getById: (id: string) => request<WholesaleCustomerRecord>(`/wholesale-customers/${id}`),
+  create: (data: Partial<WholesaleCustomerRecord>) =>
+    request<WholesaleCustomerRecord>('/wholesale-customers', {
+      method: 'POST',
+      body: JSON.stringify(data),
+    }),
+  update: (id: string, data: Partial<WholesaleCustomerRecord>) =>
+    request<WholesaleCustomerRecord>(`/wholesale-customers/${id}`, {
+      method: 'PUT',
+      body: JSON.stringify(data),
+    }),
+  delete: (id: string, force = false) =>
+    request<any>(`/wholesale-customers/${id}${force ? '?force=true' : ''}`, {
+      method: 'DELETE',
+    }),
+  getOutstandingSummary: () =>
+    request<WholesaleOutstandingSummaryResponse>('/wholesale-customers/outstanding-summary'),
+};
+
+export const WholesaleLedgerApi = {
+  getLedger: (params: {
+    customerId: string;
+    range?: 'all' | 'today' | 'week' | 'month' | 'custom';
+    fromDate?: string;
+    toDate?: string;
+  }) => {
+    const query = new URLSearchParams({ customerId: params.customerId });
+    if (params.range) query.append('range', params.range);
+    if (params.fromDate) query.append('fromDate', params.fromDate);
+    if (params.toDate) query.append('toDate', params.toDate);
+    return request<WholesaleCustomerLedgerResponse>(`/wholesale-ledger/transactions?${query.toString()}`);
+  },
+  getPayments: (params?: { customerId?: string; search?: string; fromDate?: string; toDate?: string }) => {
+    const query = new URLSearchParams();
+    if (params?.customerId && params.customerId !== 'ALL') query.append('customerId', params.customerId);
+    if (params?.search) query.append('search', params.search);
+    if (params?.fromDate) query.append('fromDate', params.fromDate);
+    if (params?.toDate) query.append('toDate', params.toDate);
+    const qs = query.toString();
+    return request<WholesaleCustomerPaymentRecord[]>(`/wholesale-ledger/payments${qs ? `?${qs}` : ''}`);
+  },
+  getNextPaymentNumber: () =>
+    request<{ nextPaymentNumber: string }>('/wholesale-ledger/payments/next-no'),
+  createPayment: (data: {
+    customerId: string;
+    paymentDate: string;
+    paymentAmount: number;
+    paymentMode: WholesalePaymentMode;
+    transactionReferenceNumber?: string;
+    notes?: string;
+    paymentNumber?: string;
+  }) =>
+    request<any>('/wholesale-ledger/payments', {
+      method: 'POST',
+      body: JSON.stringify(data),
+    }),
+  updatePayment: (
+    id: string,
+    data: Partial<{
+      customerId: string;
+      paymentDate: string;
+      paymentAmount: number;
+      paymentMode: WholesalePaymentMode;
+      transactionReferenceNumber?: string;
+      notes?: string;
+    }>
+  ) =>
+    request<any>(`/wholesale-ledger/payments/${id}`, {
+      method: 'PUT',
+      body: JSON.stringify(data),
+    }),
+  deletePayment: (id: string) =>
+    request<any>(`/wholesale-ledger/payments/${id}`, {
+      method: 'DELETE',
+    }),
 };
 
 // Health Check API

@@ -30,7 +30,6 @@ import RefreshRoundedIcon from '@mui/icons-material/RefreshRounded';
 import CloudUploadRoundedIcon from '@mui/icons-material/CloudUploadRounded';
 import FileDownloadRoundedIcon from '@mui/icons-material/FileDownloadRounded';
 import ShoppingCartRoundedIcon from '@mui/icons-material/ShoppingCartRounded';
-import StorefrontRoundedIcon from '@mui/icons-material/StorefrontRounded';
 import CategoryRoundedIcon from '@mui/icons-material/CategoryRounded';
 import * as XLSX from 'xlsx';
 import { ProductsApi, CategoriesApi } from '../services/api';
@@ -93,8 +92,7 @@ export const ProductsPage: FC<ProductsPageProps> = ({
   const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedCategory, setSelectedCategory] = useState('ALL');
-  const activeTabType: 'Retail' | 'Wholesale' =
-    currentSubPage === 'product-whole sales' ? 'Wholesale' : 'Retail';
+  const activeTabType: 'Retail' = 'Retail';
 
   const handleSubPageChange = (newPage: ProductSubPage) => {
     setCurrentSubPage(newPage);
@@ -511,20 +509,18 @@ export const ProductsPage: FC<ProductsPageProps> = ({
       if (editingProduct) {
         const id = editingProduct._id || editingProduct.id || '';
         await ProductsApi.update(id, payload);
-        if (productType === 'Retail' || productType === 'Both') {
-          updateProductInAllPriceMaps(
-            {
-              id,
-              _id: id,
-              name: payload.name,
-              slNo: payload.slNo,
-              qty: payload.qty,
-              rate: payload.rate,
-            },
-            editingProduct.name,
-            selectedYear
-          );
-        }
+        updateProductInAllPriceMaps(
+          {
+            id,
+            _id: id,
+            name: payload.name,
+            slNo: payload.slNo,
+            qty: payload.qty,
+            rate: payload.rate,
+          },
+          editingProduct.name,
+          selectedYear
+        );
         setToast({
           open: true,
           message: `Product "${payload.name}" updated successfully for ${productType}!`,
@@ -532,20 +528,18 @@ export const ProductsPage: FC<ProductsPageProps> = ({
         });
       } else {
         const createdRes = await ProductsApi.create(payload);
-        if (productType === 'Retail' || productType === 'Both') {
-          const newId = (createdRes as any)?.data?._id || (createdRes as any)?._id;
-          addProductToAllPriceMaps(
-            {
-              id: newId,
-              _id: newId,
-              name: payload.name,
-              slNo: payload.slNo,
-              qty: payload.qty,
-              rate: payload.rate,
-            },
-            selectedYear
-          );
-        }
+        const newId = (createdRes as any)?.data?._id || (createdRes as any)?._id;
+        addProductToAllPriceMaps(
+          {
+            id: newId,
+            _id: newId,
+            name: payload.name,
+            slNo: payload.slNo,
+            qty: payload.qty,
+            rate: payload.rate,
+          },
+          selectedYear
+        );
         setToast({
           open: true,
           message: `New product "${payload.name}" (S.No: ${payload.slNo}) added to ${productType}!`,
@@ -929,17 +923,6 @@ export const ProductsPage: FC<ProductsPageProps> = ({
                 }}
               />
               <Chip
-                label={`🏢 Wholesale: ${wholesaleCount}`}
-                size="small"
-                sx={{
-                  bgcolor: currentSubPage === 'product-whole sales' ? '#7C3AED' : '#F3E8FF',
-                  color: currentSubPage === 'product-whole sales' ? '#FFFFFF' : '#6D28D9',
-                  fontWeight: 700,
-                  fontSize: '11px',
-                  height: '22px',
-                }}
-              />
-              <Chip
                 label={`Total: ${products.length}`}
                 size="small"
                 sx={{
@@ -961,20 +944,13 @@ export const ProductsPage: FC<ProductsPageProps> = ({
           {/* Active Sub-Page Notification Banner */}
           <Alert
             severity="info"
-            icon={
-              currentSubPage === 'product-Retail sales' ? (
-                <ShoppingCartRoundedIcon sx={{ fontSize: 18, color: '#16A34A' }} />
-              ) : (
-                <StorefrontRoundedIcon sx={{ fontSize: 18, color: '#7C3AED' }} />
-              )
-            }
+            icon={<ShoppingCartRoundedIcon sx={{ fontSize: 18, color: '#16A34A' }} />}
             sx={{
               mb: 1,
               py: 0.3,
               borderRadius: '3px',
-              border: '1px solid',
-              borderColor: currentSubPage === 'product-Retail sales' ? '#BBF7D0' : '#DDD6FE',
-              bgcolor: currentSubPage === 'product-Retail sales' ? '#F0FDF4' : '#F5F3FF',
+              border: '1px solid #BBF7D0',
+              bgcolor: '#F0FDF4',
               fontSize: '12px',
             }}
           >
@@ -983,12 +959,10 @@ export const ProductsPage: FC<ProductsPageProps> = ({
               sx={{
                 fontWeight: 800,
                 fontSize: '12px',
-                color: currentSubPage === 'product-Retail sales' ? '#15803D' : '#6D28D9',
+                color: '#15803D',
               }}
             >
-              {currentSubPage === 'product-Retail sales'
-                ? '🛒 Product - Retail Sales (product-Retail sales)'
-                : '🏢 Product - Whole Sales (product-whole sales)'}
+              🛒 Product - Retail Sales (product-Retail sales)
             </Typography>
             <Typography component="span" sx={{ fontSize: '11.5px', color: '#475569', ml: 1 }}>
               — Active separate page view. Ready for your custom content and configurations.

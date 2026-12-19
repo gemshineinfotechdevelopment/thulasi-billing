@@ -1,11 +1,18 @@
 import type { Request, Response, NextFunction } from 'express';
+import mongoose from 'mongoose';
 import { Particular } from '../models/Particular';
 import { AccountLedger } from '../models/AccountLedger';
 import { Customer } from '../models/Customer';
+import { WholesaleCustomer } from '../models/WholesaleCustomer';
 import PriceList from '../models/PriceList';
 import { Product } from '../models/Product';
 import { Inventory } from '../models/Inventory';
 import { escapeRegex, recalculateCustomerBalance } from '../utils/ledgerUtils';
+import {
+  removeWholesaleBillLedgerEntry,
+  runWithOptionalTransaction,
+  upsertWholesaleBillLedgerEntry,
+} from '../utils/wholesaleLedgerUtils';
 import { isCloudinaryConfigured, uploadToCloudinary, deleteFromCloudinary } from '../config/cloudinary';
 import { extractYearFromDate, getFinancialYear } from '../utils/yearUtils';
 
@@ -243,9 +250,30 @@ export const getNextBillNo = async (req: Request, res: Response, next: NextFunct
       return;
     }
 
+    if (type === 'WHOLESALE') {
+      const allWholesaleBills = await Particular.find(
+        { billType: 'WHOLESALE', billNo: { $regex: /^WH-/i } },
+        'billNo date year createdAt'
+      );
+      let maxNum = 0;
+      for (const p of allWholesaleBills) {
+        const billFY = p.year ? Number(p.year) : getFinancialYear(p.date || p.createdAt);
+        if (billFY === financialYear && p.billNo) {
+          const match = p.billNo.match(/\d+/);
+          if (match) {
+            const num = parseInt(match[0], 10);
+            if (num > maxNum) maxNum = num;
+          }
+        }
+      }
+      const nextBillNo = `WH-${(maxNum + 1).toString().padStart(3, '0')}`;
+      res.status(200).json({ success: true, data: { nextBillNo, financialYear } });
+      return;
+    }
+
     const allRegularBills = await Particular.find({
       $and: [
-        { billType: { $nin: ['GST', 'QUOTATION'] } },
+        { billType: { $nin: ['GST', 'QUOTATION', 'WHOLESALE'] } },
         { billNo: { $not: { $regex: /^GST/i } } }
       ]
     }, 'billNo date year createdAt');
@@ -342,10 +370,27 @@ export const createParticular = async (req: Request, res: Response, next: NextFu
           }
         }
         finalBillNo = (maxNum > 0 ? maxNum + 1 : 1001).toString();
+      } else if (billType === 'WHOLESALE') {
+        const wholesaleParticulars = await Particular.find(
+          { billType: 'WHOLESALE', billNo: { $regex: /^WH-/i } },
+          'billNo date year createdAt'
+        );
+        let maxNum = 0;
+        for (const p of wholesaleParticulars) {
+          const bFY = p.year ? Number(p.year) : getFinancialYear(p.date || p.createdAt);
+          if (bFY === targetYear && p.billNo) {
+            const match = p.billNo.match(/\d+/);
+            if (match) {
+              const num = parseInt(match[0], 10);
+              if (num > maxNum) maxNum = num;
+            }
+          }
+        }
+        finalBillNo = `WH-${(maxNum + 1).toString().padStart(3, '0')}`;
       } else {
         const regularParticulars = await Particular.find({
           $and: [
-            { billType: { $nin: ['GST', 'QUOTATION'] } },
+            { billType: { $nin: ['GST', 'QUOTATION', 'WHOLESALE'] } },
             { billNo: { $not: { $regex: /^GST/i } } }
           ]
         }, 'billNo date year createdAt');
@@ -364,10 +409,32 @@ export const createParticular = async (req: Request, res: Response, next: NextFu
       }
     }
 
-    const trimmedCustName = (customerName || 'General').trim();
+    const isWholesaleBill = billType === 'WHOLESALE';
+    let resolvedWholesaleCustomer: any = null;
+    if (isWholesaleBill && req.body.wholesaleCustomerId) {
+      const wcId = String(req.body.wholesaleCustomerId).trim();
+      if (!mongoose.Types.ObjectId.isValid(wcId)) {
+        res.status(400).json({ success: false, error: 'Invalid Wholesale Customer ID' });
+        return;
+      }
+      resolvedWholesaleCustomer = await WholesaleCustomer.findById(wcId);
+      if (!resolvedWholesaleCustomer) {
+        res.status(404).json({ success: false, error: 'Selected Wholesale Customer not found' });
+        return;
+      }
+    }
 
-    // Auto-create / update Customer in database if needed
-    if (trimmedCustName) {
+    const trimmedCustName = (
+      resolvedWholesaleCustomer?.customerName ||
+      resolvedWholesaleCustomer?.companyName ||
+      resolvedWholesaleCustomer?.mobileNumber ||
+      resolvedWholesaleCustomer?.idCode ||
+      customerName ||
+      'General'
+    ).trim();
+
+    // Auto-create / update Retail Customer ONLY for non-wholesale bills
+    if (!isWholesaleBill && trimmedCustName) {
       try {
         const existingCustomer = await Customer.findOne({
           name: { $regex: new RegExp(`^${escapeRegex(trimmedCustName)}$`, 'i') },
@@ -431,13 +498,17 @@ export const createParticular = async (req: Request, res: Response, next: NextFu
     }
 
     const billTotalNum = parseFloat(String(total || amount || '0').replace(/,/g, '')) || 0;
-    const paidNum = parseFloat(String(paidAmount || (paymentStatus === 'PAID' ? billTotalNum : '0')).replace(/,/g, '')) || 0;
+    const paidNum = isWholesaleBill
+      ? 0
+      : parseFloat(String(paidAmount || (paymentStatus === 'PAID' ? billTotalNum : '0')).replace(/,/g, '')) || 0;
 
     let computedStatus: 'PAID' | 'UNPAID' | 'PARTIAL' = 'UNPAID';
-    if (paymentStatus === 'PAID' || (paidNum >= billTotalNum && billTotalNum > 0)) {
-      computedStatus = 'PAID';
-    } else if (paidNum > 0 && paidNum < billTotalNum) {
-      computedStatus = 'PARTIAL';
+    if (!isWholesaleBill) {
+      if (paymentStatus === 'PAID' || (paidNum >= billTotalNum && billTotalNum > 0)) {
+        computedStatus = 'PAID';
+      } else if (paidNum > 0 && paidNum < billTotalNum) {
+        computedStatus = 'PARTIAL';
+      }
     }
 
     if (req.body.year && dateFY !== Number(req.body.year)) {
@@ -457,65 +528,84 @@ export const createParticular = async (req: Request, res: Response, next: NextFu
       return 'CASH';
     };
 
-    const finalPaymentMode = normalizeMode(paymentMode);
+    const finalPaymentMode = isWholesaleBill ? 'CREDIT' : normalizeMode(paymentMode);
 
-    const particular = await Particular.create({
-      customerName: trimmedCustName,
-      agent: agent ? String(agent).trim() : (req.body.agent ? String(req.body.agent).trim() : ''),
-      customerPhone: customerPhone || '',
-      customerAddress: customerAddress || '',
-      customerGst: customerGst || '',
-      customerAadhar: customerAadhar || '',
-      caseCount: caseCount || '0',
-      companyName: companyName || 'General',
-      discount: discount || '0',
-      transport: transport || '-',
-      packing: packing || '0',
-      billNo: finalBillNo,
-      tax: tax || '0',
-      amount: amount || total || '0.00',
-      total: total || amount || '0.00',
-      paymentStatus: computedStatus,
-      paymentMode: finalPaymentMode,
-      paidAmount: paidNum > 0 ? paidNum.toFixed(2) : '0.00',
-      notes: notes || '',
-      date: rawDate,
-      year: targetYear,
-      products: products || [],
-      billType:
-        billType === 'GST'
-          ? 'GST'
-          : billType === 'QUOTATION'
-          ? 'QUOTATION'
-          : billType === 'WHOLESALE'
-          ? 'WHOLESALE'
-          : 'REGULAR',
-      placeOfSupply: placeOfSupply || '',
-      reverseCharge: reverseCharge || 'No',
-      vehicleNo: vehicleNo || '',
-      ewayBillNo: ewayBillNo || '',
-      gstRate: gstRate || '18',
-      cgstTotal: cgstTotal || '0.00',
-      sgstTotal: sgstTotal || '0.00',
-      igstTotal: igstTotal || '0.00',
-      roundOff: roundOff || '0.00',
-      despatchTo: req.body.despatchTo || req.body.dispatchTo || '',
-      lorryTransport: req.body.lorryTransport || transport || '',
-      lrNo: req.body.lrNo || '',
-      lrDate: req.body.lrDate || '',
-      taxType: req.body.taxType || 'IGST',
-      taxPercent: req.body.taxPercent || gstRate || '18',
-      cgstPercent: req.body.cgstPercent || '0',
-      sgstPercent: req.body.sgstPercent || '0',
-      igstPercent: req.body.igstPercent || '18',
-      subTotal: req.body.subTotal || '0.00',
-      netAmount: req.body.netAmount || total || '0.00',
-      inWords: req.body.inWords || '',
-      billFlag: req.body.billFlag || '',
+    const particular = await runWithOptionalTransaction(async (session) => {
+      const [created] = await Particular.create(
+        [
+          {
+            customerName: trimmedCustName,
+            wholesaleCustomerId: resolvedWholesaleCustomer ? resolvedWholesaleCustomer._id : null,
+            customerCompanyName:
+              resolvedWholesaleCustomer?.companyName || req.body.customerCompanyName || '',
+            customerState: resolvedWholesaleCustomer?.state || req.body.customerState || '',
+            customerCity: resolvedWholesaleCustomer?.city || req.body.customerCity || '',
+            agent: agent ? String(agent).trim() : (req.body.agent ? String(req.body.agent).trim() : ''),
+            customerPhone: resolvedWholesaleCustomer?.mobileNumber || customerPhone || '',
+            customerAddress: resolvedWholesaleCustomer?.billingAddress || customerAddress || '',
+            customerGst: resolvedWholesaleCustomer?.gstNumber || customerGst || '',
+            customerAadhar: customerAadhar || '',
+            caseCount: caseCount || '0',
+            companyName: companyName || 'General',
+            discount: discount || '0',
+            transport: transport || '-',
+            packing: packing || '0',
+            billNo: finalBillNo,
+            tax: tax || '0',
+            amount: amount || total || '0.00',
+            total: total || amount || '0.00',
+            paymentStatus: computedStatus,
+            paymentMode: finalPaymentMode,
+            paidAmount: paidNum > 0 ? paidNum.toFixed(2) : '0.00',
+            notes: notes || '',
+            date: rawDate,
+            year: targetYear,
+            products: products || [],
+            billType:
+              billType === 'GST'
+                ? 'GST'
+                : billType === 'QUOTATION'
+                ? 'QUOTATION'
+                : billType === 'WHOLESALE'
+                ? 'WHOLESALE'
+                : 'REGULAR',
+            placeOfSupply: placeOfSupply || '',
+            reverseCharge: reverseCharge || 'No',
+            vehicleNo: vehicleNo || '',
+            ewayBillNo: ewayBillNo || '',
+            gstRate: gstRate || '18',
+            cgstTotal: cgstTotal || '0.00',
+            sgstTotal: sgstTotal || '0.00',
+            igstTotal: igstTotal || '0.00',
+            roundOff: roundOff || '0.00',
+            despatchTo: req.body.despatchTo || req.body.dispatchTo || '',
+            lorryTransport: req.body.lorryTransport || transport || '',
+            lrNo: req.body.lrNo || '',
+            lrDate: req.body.lrDate || '',
+            taxType: req.body.taxType || 'IGST',
+            taxPercent: req.body.taxPercent || gstRate || '18',
+            cgstPercent: req.body.cgstPercent || '0',
+            sgstPercent: req.body.sgstPercent || '0',
+            igstPercent: req.body.igstPercent || '18',
+            subTotal: req.body.subTotal || '0.00',
+            netAmount: req.body.netAmount || total || '0.00',
+            inWords: req.body.inWords || '',
+            billFlag: req.body.billFlag || '',
+          },
+        ],
+        session ? { session } : undefined
+      );
+
+      // Wholesale Customer Ledger DEBIT Entry (exclusively for Wholesale Bills)
+      if (created.billType === 'WHOLESALE' && created.wholesaleCustomerId) {
+        await upsertWholesaleBillLedgerEntry(created, null, session);
+      }
+
+      return created;
     });
 
-    // 1. Automatically log Bill DEBIT to Account Ledger (Regular / Estimate Bills ONLY, never for GST or QUOTATION)
-    if (particular.billType !== 'GST' && particular.billType !== 'QUOTATION') {
+    // 1. Automatically log Bill DEBIT to Retail Account Ledger (Regular / Estimate Bills ONLY, never for WHOLESALE, GST, or QUOTATION)
+    if (particular.billType !== 'GST' && particular.billType !== 'QUOTATION' && particular.billType !== 'WHOLESALE') {
       if (billTotalNum > 0) {
         await AccountLedger.create({
           particularId: String(particular._id),
@@ -584,6 +674,8 @@ export const updateParticular = async (req: Request, res: Response, next: NextFu
     }
 
     const oldCustomerName = existing.customerName;
+    const oldWholesaleCustomerId = existing.wholesaleCustomerId ? String(existing.wholesaleCustomerId) : null;
+    const wasWholesale = existing.billType === 'WHOLESALE';
 
     const {
       customerName,
@@ -608,76 +700,103 @@ export const updateParticular = async (req: Request, res: Response, next: NextFu
       products,
     } = req.body;
 
-    const updatedParticular = await Particular.findByIdAndUpdate(
-      id,
-      {
-        ...(customerName !== undefined && { customerName: String(customerName).trim() }),
-        ...(req.body.agent !== undefined && { agent: String(req.body.agent).trim() }),
-        ...(customerPhone !== undefined && { customerPhone }),
-        ...(customerAddress !== undefined && { customerAddress }),
-        ...(customerGst !== undefined && { customerGst }),
-        ...(req.body.customerAadhar !== undefined && { customerAadhar: req.body.customerAadhar }),
-        ...(caseCount !== undefined && { caseCount }),
-        ...(companyName !== undefined && { companyName }),
-        ...(discount !== undefined && { discount }),
-        ...(transport !== undefined && { transport }),
-        ...(packing !== undefined && { packing }),
-        ...(billNo !== undefined && { billNo: String(billNo).trim() }),
-        ...(tax !== undefined && { tax }),
-        ...(amount !== undefined && { amount }),
-        ...(total !== undefined && { total }),
-        ...(paymentStatus !== undefined && { paymentStatus: String(paymentStatus).toUpperCase() }),
-        ...(paymentMode !== undefined && {
-          paymentMode: (() => {
-            const s = String(paymentMode).trim().toUpperCase();
-            if (s.includes('UPI') || s.includes('GPAY')) return 'UPI';
-            if (s.includes('BANK') || s.includes('TRANSFER')) return 'BANK';
-            if (s.includes('CREDIT') || s.includes('DUE') || s.includes('UNPAID')) return 'CREDIT';
-            return 'CASH';
-          })(),
-        }),
-        ...(paidAmount !== undefined && { paidAmount }),
-        ...(notes !== undefined && { notes }),
-        ...(date !== undefined && { date }),
-        ...(date !== undefined
-          ? { year: req.body.year ? Number(req.body.year) : extractYearFromDate(date) }
-          : (req.body.year !== undefined ? { year: Number(req.body.year) } : {})),
-        ...(products !== undefined && { products }),
-        ...(req.body.billType !== undefined && { billType: req.body.billType }),
-        ...(req.body.placeOfSupply !== undefined && { placeOfSupply: req.body.placeOfSupply }),
-        ...(req.body.reverseCharge !== undefined && { reverseCharge: req.body.reverseCharge }),
-        ...(req.body.vehicleNo !== undefined && { vehicleNo: req.body.vehicleNo }),
-        ...(req.body.ewayBillNo !== undefined && { ewayBillNo: req.body.ewayBillNo }),
-        ...(req.body.gstRate !== undefined && { gstRate: req.body.gstRate }),
-        ...(req.body.cgstTotal !== undefined && { cgstTotal: req.body.cgstTotal }),
-        ...(req.body.sgstTotal !== undefined && { sgstTotal: req.body.sgstTotal }),
-        ...(req.body.igstTotal !== undefined && { igstTotal: req.body.igstTotal }),
-        ...(req.body.roundOff !== undefined && { roundOff: req.body.roundOff }),
-        ...(req.body.despatchTo !== undefined && { despatchTo: req.body.despatchTo }),
-        ...(req.body.lorryTransport !== undefined && { lorryTransport: req.body.lorryTransport }),
-        ...(req.body.lrNo !== undefined && { lrNo: req.body.lrNo }),
-        ...(req.body.lrDate !== undefined && { lrDate: req.body.lrDate }),
-        ...(req.body.taxType !== undefined && { taxType: req.body.taxType }),
-        ...(req.body.taxPercent !== undefined && { taxPercent: req.body.taxPercent }),
-        ...(req.body.cgstPercent !== undefined && { cgstPercent: req.body.cgstPercent }),
-        ...(req.body.sgstPercent !== undefined && { sgstPercent: req.body.sgstPercent }),
-        ...(req.body.igstPercent !== undefined && { igstPercent: req.body.igstPercent }),
-        ...(req.body.subTotal !== undefined && { subTotal: req.body.subTotal }),
-        ...(req.body.netAmount !== undefined && { netAmount: req.body.netAmount }),
-        ...(req.body.inWords !== undefined && { inWords: req.body.inWords }),
-        ...(req.body.billFlag !== undefined && { billFlag: req.body.billFlag }),
-      },
-      { new: true, runValidators: true }
-    );
+    const isNowWholesaleTarget =
+      (req.body.billType !== undefined ? req.body.billType : existing.billType) === 'WHOLESALE';
+
+    let nextWholesaleCustomerId: any = existing.wholesaleCustomerId || null;
+    if (isNowWholesaleTarget && req.body.wholesaleCustomerId !== undefined) {
+      if (req.body.wholesaleCustomerId && mongoose.Types.ObjectId.isValid(String(req.body.wholesaleCustomerId))) {
+        nextWholesaleCustomerId = new mongoose.Types.ObjectId(String(req.body.wholesaleCustomerId));
+      } else if (!req.body.wholesaleCustomerId) {
+        nextWholesaleCustomerId = null;
+      }
+    }
+
+    const updatedParticular = await runWithOptionalTransaction(async (session) => {
+      const updated = await Particular.findByIdAndUpdate(
+        id,
+        {
+          ...(customerName !== undefined && { customerName: String(customerName).trim() }),
+          ...(req.body.wholesaleCustomerId !== undefined && { wholesaleCustomerId: nextWholesaleCustomerId }),
+          ...(req.body.customerCompanyName !== undefined && { customerCompanyName: req.body.customerCompanyName }),
+          ...(req.body.customerState !== undefined && { customerState: req.body.customerState }),
+          ...(req.body.customerCity !== undefined && { customerCity: req.body.customerCity }),
+          ...(req.body.agent !== undefined && { agent: String(req.body.agent).trim() }),
+          ...(customerPhone !== undefined && { customerPhone }),
+          ...(customerAddress !== undefined && { customerAddress }),
+          ...(customerGst !== undefined && { customerGst }),
+          ...(req.body.customerAadhar !== undefined && { customerAadhar: req.body.customerAadhar }),
+          ...(caseCount !== undefined && { caseCount }),
+          ...(companyName !== undefined && { companyName }),
+          ...(discount !== undefined && { discount }),
+          ...(transport !== undefined && { transport }),
+          ...(packing !== undefined && { packing }),
+          ...(billNo !== undefined && { billNo: String(billNo).trim() }),
+          ...(tax !== undefined && { tax }),
+          ...(amount !== undefined && { amount }),
+          ...(total !== undefined && { total }),
+          ...(paymentStatus !== undefined && { paymentStatus: String(paymentStatus).toUpperCase() }),
+          ...(paymentMode !== undefined && {
+            paymentMode: (() => {
+              const s = String(paymentMode).trim().toUpperCase();
+              if (s.includes('UPI') || s.includes('GPAY')) return 'UPI';
+              if (s.includes('BANK') || s.includes('TRANSFER')) return 'BANK';
+              if (s.includes('CREDIT') || s.includes('DUE') || s.includes('UNPAID')) return 'CREDIT';
+              return 'CASH';
+            })(),
+          }),
+          ...(paidAmount !== undefined && { paidAmount }),
+          ...(notes !== undefined && { notes }),
+          ...(date !== undefined && { date }),
+          ...(date !== undefined
+            ? { year: req.body.year ? Number(req.body.year) : extractYearFromDate(date) }
+            : (req.body.year !== undefined ? { year: Number(req.body.year) } : {})),
+          ...(products !== undefined && { products }),
+          ...(req.body.billType !== undefined && { billType: req.body.billType }),
+          ...(req.body.placeOfSupply !== undefined && { placeOfSupply: req.body.placeOfSupply }),
+          ...(req.body.reverseCharge !== undefined && { reverseCharge: req.body.reverseCharge }),
+          ...(req.body.vehicleNo !== undefined && { vehicleNo: req.body.vehicleNo }),
+          ...(req.body.ewayBillNo !== undefined && { ewayBillNo: req.body.ewayBillNo }),
+          ...(req.body.gstRate !== undefined && { gstRate: req.body.gstRate }),
+          ...(req.body.cgstTotal !== undefined && { cgstTotal: req.body.cgstTotal }),
+          ...(req.body.sgstTotal !== undefined && { sgstTotal: req.body.sgstTotal }),
+          ...(req.body.igstTotal !== undefined && { igstTotal: req.body.igstTotal }),
+          ...(req.body.roundOff !== undefined && { roundOff: req.body.roundOff }),
+          ...(req.body.despatchTo !== undefined && { despatchTo: req.body.despatchTo }),
+          ...(req.body.lorryTransport !== undefined && { lorryTransport: req.body.lorryTransport }),
+          ...(req.body.lrNo !== undefined && { lrNo: req.body.lrNo }),
+          ...(req.body.lrDate !== undefined && { lrDate: req.body.lrDate }),
+          ...(req.body.taxType !== undefined && { taxType: req.body.taxType }),
+          ...(req.body.taxPercent !== undefined && { taxPercent: req.body.taxPercent }),
+          ...(req.body.cgstPercent !== undefined && { cgstPercent: req.body.cgstPercent }),
+          ...(req.body.sgstPercent !== undefined && { sgstPercent: req.body.sgstPercent }),
+          ...(req.body.igstPercent !== undefined && { igstPercent: req.body.igstPercent }),
+          ...(req.body.subTotal !== undefined && { subTotal: req.body.subTotal }),
+          ...(req.body.netAmount !== undefined && { netAmount: req.body.netAmount }),
+          ...(req.body.inWords !== undefined && { inWords: req.body.inWords }),
+          ...(req.body.billFlag !== undefined && { billFlag: req.body.billFlag }),
+        },
+        { new: true, runValidators: true, ...(session ? { session } : {}) }
+      );
+
+      if (updated) {
+        if (updated.billType === 'WHOLESALE') {
+          await upsertWholesaleBillLedgerEntry(updated, oldWholesaleCustomerId, session);
+        } else if (wasWholesale) {
+          await removeWholesaleBillLedgerEntry(String(updated._id), oldWholesaleCustomerId, session);
+        }
+      }
+      return updated;
+    });
 
     if (!updatedParticular) {
       res.status(404).json({ success: false, error: 'Failed to update particular bill' });
       return;
     }
 
-    // Auto-create / update Customer record if needed
+    // Auto-create / update Retail Customer record ONLY for non-wholesale bills
     const updatedCustName = (updatedParticular.customerName || '').trim();
-    if (updatedCustName) {
+    if (updatedParticular.billType !== 'WHOLESALE' && updatedCustName) {
       try {
         const existingCustomer = await Customer.findOne({
           name: { $regex: new RegExp(`^${escapeRegex(updatedCustName)}$`, 'i') },
@@ -722,13 +841,19 @@ export const updateParticular = async (req: Request, res: Response, next: NextFu
       }
     }
 
-    // Update or re-sync AccountLedger entries (BILL and PAYMENT) - ONLY FOR REGULAR / ESTIMATE BILLS (NEVER GST or QUOTATION)
-    if (updatedParticular.billType === 'GST' || updatedParticular.billType === 'QUOTATION') {
+    // Update or re-sync Retail AccountLedger entries - ONLY FOR REGULAR / ESTIMATE BILLS (NEVER WHOLESALE, GST, or QUOTATION)
+    if (
+      updatedParticular.billType === 'GST' ||
+      updatedParticular.billType === 'QUOTATION' ||
+      updatedParticular.billType === 'WHOLESALE'
+    ) {
       await AccountLedger.deleteMany({ particularId: String(id) });
-      if (oldCustomerName && oldCustomerName !== updatedParticular.customerName) {
+      if (!wasWholesale && oldCustomerName && oldCustomerName !== updatedParticular.customerName) {
         await recalculateCustomerBalance(oldCustomerName);
       }
-      await recalculateCustomerBalance(updatedParticular.customerName);
+      if (updatedParticular.billType !== 'WHOLESALE') {
+        await recalculateCustomerBalance(updatedParticular.customerName);
+      }
     } else {
       const billTotalNum = parseFloat(String(updatedParticular.total || updatedParticular.amount || '0').replace(/,/g, '')) || 0;
       const paidNum = parseFloat(String(updatedParticular.paidAmount || (updatedParticular.paymentStatus === 'PAID' ? billTotalNum : '0')).replace(/,/g, '')) || 0;
@@ -846,19 +971,33 @@ export const deleteParticular = async (req: Request, res: Response, next: NextFu
       await adjustStock(particular.products, 1);
     }
 
-    // 3. Delete Particular Document
-    await Particular.findByIdAndDelete(req.params.id);
+    // 3. Delete Particular Document & Cascade Delete Ledger Entries
+    await runWithOptionalTransaction(async (session) => {
+      await Particular.findByIdAndDelete(req.params.id, session ? { session } : undefined);
 
-    // 4. Cascade Delete: Delete matching AccountLedger entries (BILL and PAYMENT)
-    await AccountLedger.deleteMany({
-      $or: [
-        { particularId: String(req.params.id) },
-        { particularId: String(particular._id) },
-      ],
+      if (particular.billType === 'WHOLESALE' || particular.wholesaleCustomerId) {
+        await removeWholesaleBillLedgerEntry(
+          String(particular._id),
+          particular.wholesaleCustomerId,
+          session
+        );
+      }
+
+      await AccountLedger.deleteMany(
+        {
+          $or: [
+            { particularId: String(req.params.id) },
+            { particularId: String(particular._id) },
+          ],
+        },
+        session ? { session } : undefined
+      );
     });
 
-    // 5. Recalculate balance for this customer
-    await recalculateCustomerBalance(customerName);
+    // 5. Recalculate Retail balance only for non-wholesale bills
+    if (particular.billType !== 'WHOLESALE') {
+      await recalculateCustomerBalance(customerName);
+    }
 
     res.status(200).json({ success: true, data: {} });
   } catch (error) {

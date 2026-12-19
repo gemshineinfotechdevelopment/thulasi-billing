@@ -1,8 +1,7 @@
 export type ProductSubPage =
   | 'pricemap master'
   | 'product-Retail sales'
-  | 'product-price map'
-  | 'product-whole sales';
+  | 'product-price map';
 
 export interface ProductSubPageConfig {
   id: ProductSubPage;
@@ -41,14 +40,5 @@ export const PRODUCT_SUB_PAGES: ProductSubPageConfig[] = [
     color: '#EA580C',
     badgeBg: '#FFEDD5',
     badgeText: '#C2410C',
-  },
-  {
-    id: 'product-whole sales',
-    label: 'product-whole sales',
-    shortName: 'Wholesale Sales',
-    description: 'Wholesale bulk catalog, dealer slab rates & wholesale inventory',
-    color: '#7C3AED',
-    badgeBg: '#F3E8FF',
-    badgeText: '#6D28D9',
   },
 ];

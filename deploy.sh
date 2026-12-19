@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # ==============================================================================
-# Thulasi Crackers VPS Deployment / Update Script
-# Subdomain: thulasi-crackers.gemshine.tech
-# Backend Port: 5017
+# Thulasi Billing VPS Deployment / Update Script
+# Subdomain: thulasibilling.gemshine.tech
+# Backend Port: 5037
 # Usage on VPS: bash deploy.sh
 # ==============================================================================
 
@@ -20,11 +20,11 @@ npm --prefix server install
 echo "🔨 [4/5] Building frontend & backend (TypeScript)..."
 npm run build:all
 
-echo "🔄 [5/5] Reloading PM2 backend service (Port 5017: thulasi-crackers-api)..."
-pm2 reload ecosystem.config.cjs || pm2 start ecosystem.config.cjs
+echo "🔄 [5/5] Reloading PM2 backend service (Port 5037: thulasi-billing-api)..."
+pm2 reload ecosystem.config.cjs --update-env || pm2 start ecosystem.config.cjs
+pm2 save
 
 echo "=========================================================="
-echo "✅ Thulasi Crackers deployed successfully on Port 5017!"
-echo "🌐 URL: https://thulasi-crackers.gemshine.tech"
+echo "✅ Thulasi Billing deployed successfully on Port 5037!"
+echo "🌐 URL: https://thulasibilling.gemshine.tech"
 echo "=========================================================="
-

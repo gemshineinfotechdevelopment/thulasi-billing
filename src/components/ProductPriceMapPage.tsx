@@ -39,7 +39,6 @@ import {
   DEFAULT_PRICE_MAP_NAMES,
   PRICEMAP_CHANGE_EVENT,
 } from '../utils/priceMapStorage';
-import { getNormalizedRetailProducts } from '../utils/productUtils';
 
 interface ProductPriceMapPageProps {
   onSubPageChange: (newPage: ProductSubPage) => void;
@@ -53,7 +52,8 @@ interface DisplayRetailRow {
   code: number | string;
   productName: string;
   quantity: number;
-  rate: number;
+  estimateRate: number;
+  wholesaleRate: number;
 }
 
 export const ProductPriceMapPage: FC<ProductPriceMapPageProps> = ({
@@ -88,7 +88,8 @@ export const ProductPriceMapPage: FC<ProductPriceMapPageProps> = ({
   const [newProductCode, setNewProductCode] = useState<string>('');
   const [newProductName, setNewProductName] = useState<string>('');
   const [newProductQuantity, setNewProductQuantity] = useState<number>(1);
-  const [newProductRate, setNewProductRate] = useState<string>('');
+  const [newProductEstimateRate, setNewProductEstimateRate] = useState<string>('');
+  const [newProductWholesaleRate, setNewProductWholesaleRate] = useState<string>('');
 
   // 2. User requirement: Custom Delete Confirmation Dialog (replacing window.confirm)
   const [deleteConfirmDialog, setDeleteConfirmDialog] = useState<{
@@ -112,7 +113,8 @@ export const ProductPriceMapPage: FC<ProductPriceMapPageProps> = ({
   // Edit Product Modal State in Step 2
   const [editModalOpen, setEditModalOpen] = useState(false);
   const [editingRow, setEditingRow] = useState<DisplayRetailRow | null>(null);
-  const [editRateValue, setEditRateValue] = useState<string>('');
+  const [editEstimateRateValue, setEditEstimateRateValue] = useState<string>('');
+  const [editWholesaleRateValue, setEditWholesaleRateValue] = useState<string>('');
 
   // Toast feedback
   const [toast, setToast] = useState<{ open: boolean; message: string; severity: 'success' | 'error' | 'info' }>({
@@ -129,11 +131,21 @@ export const ProductPriceMapPage: FC<ProductPriceMapPageProps> = ({
       const mapsData = await fetchPriceMaps(year);
       setPriceMaps(mapsData);
 
-      // 2. Fetch Retail Products ONLY from Product Master
-      const websiteProds = await ProductsApi.getAll(undefined, year, 'Retail');
-      const retailOnly = getNormalizedRetailProducts(websiteProds);
-      
-      setRetailProducts(retailOnly);
+      // 2. Fetch all products from Product Master
+      const websiteProds = await ProductsApi.getAll(undefined, year);
+      const normalizedProds = (Array.isArray(websiteProds) ? websiteProds : [])
+        .map((p: any, idx: number) => ({
+          _id: String(p._id || p.id || `prod-${idx + 1}`),
+          id: String(p._id || p.id || `prod-${idx + 1}`),
+          slNo: Number(p.slNo) || idx + 1,
+          name: String(p.name || '').trim(),
+          qty: typeof p.qty === 'number' && p.qty >= 0 ? p.qty : 1,
+          rate: typeof p.rate === 'number' ? p.rate : parseFloat(p.rate) || 0,
+        }))
+        .filter((p) => p.name)
+        .sort((a, b) => Number(a.slNo) - Number(b.slNo));
+
+      setRetailProducts(normalizedProds);
 
       const rawStored = localStorage.getItem('thulasi_selected_pricemap_name');
       const storedShop = rawStored && rawStored.trim().toLowerCase() === 'svm' ? 'Thulasi' : rawStored;
@@ -144,7 +156,7 @@ export const ProductPriceMapPage: FC<ProductPriceMapPageProps> = ({
       if (activeShop !== selectedPriceMap) {
         setSelectedPriceMap(activeShop);
       }
-      buildRowsForPriceMap(activeShop, mapsData, retailOnly);
+      buildRowsForPriceMap(activeShop, mapsData, normalizedProds);
     } catch (err) {
       console.error('Error loading data for ProductPriceMapPage:', err);
     } finally {
@@ -176,11 +188,10 @@ export const ProductPriceMapPage: FC<ProductPriceMapPageProps> = ({
       });
     }
 
-    // Convert website retail products to display rows matching Product Master Retail Sales
-    const retailList = getNormalizedRetailProducts(prods);
-    const combinedRows: DisplayRetailRow[] = retailList.map((prod) => {
+    // Convert website products to display rows
+    const combinedRows: DisplayRetailRow[] = prods.map((prod) => {
       const pId = prod._id || prod.id;
-      const pName = prod.name;
+      const pName = String(prod.name || '').trim();
       const pKey = pName.toLowerCase();
       const pCode = String(prod.slNo);
 
@@ -189,17 +200,27 @@ export const ProductPriceMapPage: FC<ProductPriceMapPageProps> = ({
         existingRatesMap.get(pKey) ||
         existingRatesByCode.get(pCode);
 
-      let rateVal = prod.rate;
-      if (savedRateItem && savedRateItem.rate !== undefined && savedRateItem.rate !== null && Number(savedRateItem.rate) > 0) {
-        rateVal = Number(savedRateItem.rate);
-      }
+      const baseRate = Number(prod.rate) || 0;
+      const estVal =
+        savedRateItem?.estimateRate !== undefined && savedRateItem?.estimateRate !== null
+          ? Number(savedRateItem.estimateRate)
+          : savedRateItem?.rate !== undefined && savedRateItem?.rate !== null && Number(savedRateItem.rate) > 0
+          ? Number(savedRateItem.rate)
+          : baseRate;
+      const whVal =
+        savedRateItem?.wholesaleRate !== undefined && savedRateItem?.wholesaleRate !== null
+          ? Number(savedRateItem.wholesaleRate)
+          : savedRateItem?.rate !== undefined && savedRateItem?.rate !== null && Number(savedRateItem.rate) > 0
+          ? Number(savedRateItem.rate)
+          : baseRate;
 
       return {
         productId: pId,
         code: prod.slNo,
         productName: pName,
         quantity: prod.qty || 1,
-        rate: rateVal,
+        estimateRate: estVal,
+        wholesaleRate: whVal,
       };
     });
 
@@ -257,14 +278,19 @@ export const ProductPriceMapPage: FC<ProductPriceMapPageProps> = ({
   };
 
   // Inline rate editing in Step 2 keyed by product code and name (not brittle array index)
-  const handleRateChange = (rowCode: number | string, rowName: string, newVal: string) => {
+  const handleRateChange = (
+    rowCode: number | string,
+    rowName: string,
+    field: 'estimateRate' | 'wholesaleRate',
+    newVal: string
+  ) => {
     const num = parseFloat(newVal);
     setTableRows((prev) =>
       prev.map((r) => {
         if (r.code === rowCode && r.productName === rowName) {
           return {
             ...r,
-            rate: isNaN(num) ? 0 : num,
+            [field]: isNaN(num) ? 0 : num,
           };
         }
         return r;
@@ -275,7 +301,8 @@ export const ProductPriceMapPage: FC<ProductPriceMapPageProps> = ({
   // Open Edit Modal for a row
   const handleOpenEditDialog = (row: DisplayRetailRow) => {
     setEditingRow(row);
-    setEditRateValue(String(row.rate));
+    setEditEstimateRateValue(String(row.estimateRate));
+    setEditWholesaleRateValue(String(row.wholesaleRate));
     setEditModalOpen(true);
   };
 
@@ -283,16 +310,17 @@ export const ProductPriceMapPage: FC<ProductPriceMapPageProps> = ({
   const handleConfirmEditRate = () => {
     if (!editingRow) return;
 
-    const newRate = parseFloat(editRateValue);
-    if (isNaN(newRate) || newRate < 0) {
-      setToast({ open: true, message: 'Please enter a valid rate (₹)', severity: 'error' });
+    const newEstRate = parseFloat(editEstimateRateValue);
+    const newWhRate = parseFloat(editWholesaleRateValue);
+    if (isNaN(newEstRate) || newEstRate < 0 || isNaN(newWhRate) || newWhRate < 0) {
+      setToast({ open: true, message: 'Please enter valid Estimate and Wholesale rates (₹)', severity: 'error' });
       return;
     }
 
     setTableRows((prev) =>
       prev.map((r) => {
         if (r.code === editingRow.code && r.productName === editingRow.productName) {
-          return { ...r, rate: newRate };
+          return { ...r, estimateRate: newEstRate, wholesaleRate: newWhRate };
         }
         return r;
       })
@@ -301,7 +329,7 @@ export const ProductPriceMapPage: FC<ProductPriceMapPageProps> = ({
 
     setToast({
       open: true,
-      message: `Rate for "${editingRow.productName}" updated to ₹${newRate} for ${selectedPriceMap}. Click "Save Rates" to persist!`,
+      message: `Rates for "${editingRow.productName}" updated (Est: ₹${newEstRate}, Wholesale: ₹${newWhRate}) for ${selectedPriceMap}. Click "Save Rates" to persist!`,
       severity: 'success',
     });
   };
@@ -312,7 +340,8 @@ export const ProductPriceMapPage: FC<ProductPriceMapPageProps> = ({
     setNewProductCode(String(nextCode));
     setNewProductName('');
     setNewProductQuantity(1);
-    setNewProductRate('');
+    setNewProductEstimateRate('');
+    setNewProductWholesaleRate('');
     setOpenAddProductDialog(true);
   };
 
@@ -325,18 +354,19 @@ export const ProductPriceMapPage: FC<ProductPriceMapPageProps> = ({
     }
 
     const codeNum = Number(newProductCode) || (tableRows.length + 1);
-    const rateNum = parseFloat(newProductRate) || 0;
+    const estRateNum = parseFloat(newProductEstimateRate) || 0;
+    const whRateNum = parseFloat(newProductWholesaleRate) || 0;
     const qtyNum = Number(newProductQuantity) || 1;
 
     let newProdId = '';
-    // 1. Persist to Retail Sales catalog in database
+    // 1. Persist to catalog in database as 'Both' so it appears in both Estimate and Wholesale billing
     try {
       const createdRes = await ProductsApi.create({
         slNo: codeNum,
         name: trimmedName,
-        rate: rateNum,
-        mrp: Math.round(rateNum * 1.25),
-        productType: 'Retail',
+        rate: estRateNum,
+        mrp: Math.round(estRateNum * 1.25),
+        productType: 'Both',
         category: 'General',
         unit: 'Box',
         year: selectedYear,
@@ -351,21 +381,27 @@ export const ProductPriceMapPage: FC<ProductPriceMapPageProps> = ({
       code: codeNum,
       productName: trimmedName,
       quantity: qtyNum,
-      rate: rateNum,
+      estimateRate: estRateNum,
+      wholesaleRate: whRateNum,
     };
 
     const updatedRows = [...tableRows, newRow].sort((a, b) => Number(a.code) - Number(b.code));
     setTableRows(updatedRows);
-    setRetailProducts((prev) => [...prev, { ...newRow, _id: newProdId, slNo: codeNum, name: trimmedName }]);
+    setRetailProducts((prev) => [
+      ...prev,
+      { ...newRow, _id: newProdId, slNo: codeNum, name: trimmedName, rate: estRateNum },
+    ]);
     setOpenAddProductDialog(false);
 
-    // 2. Add to ALL price maps with initial rate
+    // 2. Add to ALL price maps with initial Estimate & Wholesale rates
     const newRateItem: PriceMapRateItem = {
       productId: newProdId,
       code: codeNum,
       productName: trimmedName,
       quantity: qtyNum,
-      rate: rateNum,
+      rate: estRateNum,
+      estimateRate: estRateNum,
+      wholesaleRate: whRateNum,
     };
 
     const updatedMaps = priceMaps.map((m) => {
@@ -463,7 +499,9 @@ export const ProductPriceMapPage: FC<ProductPriceMapPageProps> = ({
         code: r.code,
         productName: r.productName,
         quantity: r.quantity,
-        rate: r.rate,
+        rate: r.estimateRate,
+        estimateRate: r.estimateRate,
+        wholesaleRate: r.wholesaleRate,
       }));
 
       // Update specifically this shop's rates without altering other shops
@@ -527,6 +565,8 @@ export const ProductPriceMapPage: FC<ProductPriceMapPageProps> = ({
         productName: p.name,
         quantity: p.qty || 1,
         rate: p.rate || 0,
+        estimateRate: p.rate || 0,
+        wholesaleRate: p.rate || 0,
       })),
     };
 
@@ -1103,8 +1143,11 @@ export const ProductPriceMapPage: FC<ProductPriceMapPageProps> = ({
                           <TableCell align="center" sx={{ width: '110px', fontWeight: 700, bgcolor: '#DCE7F5', color: '#0F172A', fontSize: '12px' }}>
                             Quantity
                           </TableCell>
-                          <TableCell align="right" sx={{ width: '130px', fontWeight: 700, bgcolor: '#DCE7F5', color: '#0F172A', fontSize: '12px' }}>
-                            Rate (₹)
+                          <TableCell align="right" sx={{ width: '140px', fontWeight: 700, bgcolor: '#DCE7F5', color: '#15803D', fontSize: '12px' }}>
+                            Estimate Rate (₹)
+                          </TableCell>
+                          <TableCell align="right" sx={{ width: '145px', fontWeight: 700, bgcolor: '#DCE7F5', color: '#7C3AED', fontSize: '12px' }}>
+                            Wholesale Rate (₹)
                           </TableCell>
                           <TableCell align="center" sx={{ width: '130px', fontWeight: 700, bgcolor: '#DCE7F5', color: '#0F172A', fontSize: '12px' }}>
                             Actions
@@ -1114,7 +1157,7 @@ export const ProductPriceMapPage: FC<ProductPriceMapPageProps> = ({
                       <TableBody>
                         {filteredRows.length === 0 ? (
                           <TableRow>
-                            <TableCell colSpan={5} align="center" sx={{ py: 5, color: '#64748B', fontSize: '12px' }}>
+                            <TableCell colSpan={6} align="center" sx={{ py: 5, color: '#64748B', fontSize: '12px' }}>
                               {searchTerm ? 'No products match your search criteria.' : `No products found in ${selectedPriceMap}.`}
                             </TableCell>
                           </TableRow>
@@ -1148,25 +1191,49 @@ export const ProductPriceMapPage: FC<ProductPriceMapPageProps> = ({
                                   {row.quantity && row.quantity > 0 ? row.quantity : 1}
                                 </TableCell>
 
-                                {/* Rate */}
+                                {/* Estimate Rate */}
                                 <TableCell align="right">
                                   <input
                                     type="number"
-                                    value={row.rate === 0 ? '' : row.rate}
+                                    value={row.estimateRate === 0 ? '' : row.estimateRate}
                                     placeholder="0"
-                                    onChange={(e) => handleRateChange(row.code, row.productName, e.target.value)}
+                                    onChange={(e) => handleRateChange(row.code, row.productName, 'estimateRate', e.target.value)}
                                     onClick={(e) => e.stopPropagation()}
                                     style={{
-                                      width: '75px',
+                                      width: '85px',
                                       height: '24px',
                                       textAlign: 'right',
                                       fontSize: '12px',
                                       fontWeight: 700,
                                       padding: '1px 6px',
-                                      border: isSelected ? '1px solid #1E40AF' : '1px solid #CBD5E1',
+                                      border: isSelected ? '1px solid #16A34A' : '1px solid #CBD5E1',
                                       borderRadius: '2px',
                                       backgroundColor: '#FFFFFF',
-                                      color: '#0F172A',
+                                      color: '#15803D',
+                                      outline: 'none',
+                                    }}
+                                  />
+                                </TableCell>
+
+                                {/* Wholesale Rate */}
+                                <TableCell align="right">
+                                  <input
+                                    type="number"
+                                    value={row.wholesaleRate === 0 ? '' : row.wholesaleRate}
+                                    placeholder="0"
+                                    onChange={(e) => handleRateChange(row.code, row.productName, 'wholesaleRate', e.target.value)}
+                                    onClick={(e) => e.stopPropagation()}
+                                    style={{
+                                      width: '85px',
+                                      height: '24px',
+                                      textAlign: 'right',
+                                      fontSize: '12px',
+                                      fontWeight: 700,
+                                      padding: '1px 6px',
+                                      border: isSelected ? '1px solid #7C3AED' : '1px solid #CBD5E1',
+                                      borderRadius: '2px',
+                                      backgroundColor: '#FFFFFF',
+                                      color: '#6D28D9',
                                       outline: 'none',
                                     }}
                                   />
@@ -1334,7 +1401,7 @@ export const ProductPriceMapPage: FC<ProductPriceMapPageProps> = ({
               />
             </Box>
 
-            <Box sx={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 1 }}>
+            <Box sx={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 1 }}>
               <Box>
                 <Typography sx={{ fontSize: '11.5px', fontWeight: 700, color: '#334155', mb: 0.3 }}>
                   Quantity:
@@ -1350,20 +1417,38 @@ export const ProductPriceMapPage: FC<ProductPriceMapPageProps> = ({
               </Box>
 
               <Box>
-                <Typography sx={{ fontSize: '11.5px', fontWeight: 700, color: '#334155', mb: 0.3 }}>
-                  Rate (₹): *
+                <Typography sx={{ fontSize: '11.5px', fontWeight: 700, color: '#15803D', mb: 0.3 }}>
+                  Estimate Rate (₹): *
                 </Typography>
                 <TextField
                   type="number"
                   size="small"
                   fullWidth
                   placeholder="0"
-                  value={newProductRate}
-                  onChange={(e) => setNewProductRate(e.target.value)}
+                  value={newProductEstimateRate}
+                  onChange={(e) => setNewProductEstimateRate(e.target.value)}
                   onKeyDown={(e) => {
                     if (e.key === 'Enter') handleConfirmAddProduct();
                   }}
                   sx={{ '& input': { fontSize: '12.5px', py: 0.6, fontWeight: 700, color: '#16A34A' } }}
+                />
+              </Box>
+
+              <Box>
+                <Typography sx={{ fontSize: '11.5px', fontWeight: 700, color: '#6D28D9', mb: 0.3 }}>
+                  Wholesale Rate (₹): *
+                </Typography>
+                <TextField
+                  type="number"
+                  size="small"
+                  fullWidth
+                  placeholder="0"
+                  value={newProductWholesaleRate}
+                  onChange={(e) => setNewProductWholesaleRate(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') handleConfirmAddProduct();
+                  }}
+                  sx={{ '& input': { fontSize: '12.5px', py: 0.6, fontWeight: 700, color: '#6D28D9' } }}
                 />
               </Box>
             </Box>
@@ -1430,55 +1515,57 @@ export const ProductPriceMapPage: FC<ProductPriceMapPageProps> = ({
                 </Typography>
               </Box>
 
-              <Box>
-                <Typography sx={{ fontSize: '12px', fontWeight: 700, color: '#1E293B', mb: 0.5 }}>
-                  Rate (₹) for {selectedPriceMap}:
-                </Typography>
-                <TextField
-                  autoFocus
-                  fullWidth
-                  type="number"
-                  size="small"
-                  value={editRateValue}
-                  onChange={(e) => setEditRateValue(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter') handleConfirmEditRate();
-                  }}
-                  slotProps={{
-                    input: {
-                      sx: {
-                        fontSize: '14px',
-                        fontWeight: 800,
-                        color: '#0F172A',
-                      },
-                    },
-                  }}
-                />
-              </Box>
-
-              <Box sx={{ display: 'flex', gap: 0.8, flexWrap: 'wrap' }}>
-                <Typography sx={{ fontSize: '10.5px', color: '#64748B', width: '100%' }}>
-                  Quick adjustments:
-                </Typography>
-                {[+5, +10, -5, -10].map((delta) => (
-                  <Chip
-                    key={delta}
+              <Box sx={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 1.5 }}>
+                <Box>
+                  <Typography sx={{ fontSize: '12px', fontWeight: 700, color: '#15803D', mb: 0.5 }}>
+                    Estimate Rate (₹):
+                  </Typography>
+                  <TextField
+                    autoFocus
+                    fullWidth
+                    type="number"
                     size="small"
-                    label={`${delta > 0 ? `+${delta}` : delta} ₹`}
-                    clickable
-                    onClick={() => {
-                      const cur = parseFloat(editRateValue) || 0;
-                      setEditRateValue(String(Math.max(0, cur + delta)));
+                    value={editEstimateRateValue}
+                    onChange={(e) => setEditEstimateRateValue(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') handleConfirmEditRate();
                     }}
-                    sx={{
-                      height: '22px',
-                      fontSize: '10.5px',
-                      fontWeight: 700,
-                      bgcolor: delta > 0 ? '#DCFCE7' : '#FEE2E2',
-                      color: delta > 0 ? '#15803D' : '#B91C1C',
+                    slotProps={{
+                      input: {
+                        sx: {
+                          fontSize: '14px',
+                          fontWeight: 800,
+                          color: '#15803D',
+                        },
+                      },
                     }}
                   />
-                ))}
+                </Box>
+
+                <Box>
+                  <Typography sx={{ fontSize: '12px', fontWeight: 700, color: '#6D28D9', mb: 0.5 }}>
+                    Wholesale Rate (₹):
+                  </Typography>
+                  <TextField
+                    fullWidth
+                    type="number"
+                    size="small"
+                    value={editWholesaleRateValue}
+                    onChange={(e) => setEditWholesaleRateValue(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') handleConfirmEditRate();
+                    }}
+                    slotProps={{
+                      input: {
+                        sx: {
+                          fontSize: '14px',
+                          fontWeight: 800,
+                          color: '#6D28D9',
+                        },
+                      },
+                    }}
+                  />
+                </Box>
               </Box>
             </Box>
           )}

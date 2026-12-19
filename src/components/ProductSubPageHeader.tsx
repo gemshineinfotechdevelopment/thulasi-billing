@@ -12,7 +12,6 @@ import Inventory2RoundedIcon from '@mui/icons-material/Inventory2Rounded';
 import PriceChangeRoundedIcon from '@mui/icons-material/PriceChangeRounded';
 import ShoppingCartRoundedIcon from '@mui/icons-material/ShoppingCartRounded';
 import AltRouteRoundedIcon from '@mui/icons-material/AltRouteRounded';
-import StorefrontRoundedIcon from '@mui/icons-material/StorefrontRounded';
 import ArrowDropDownRoundedIcon from '@mui/icons-material/ArrowDropDownRounded';
 import {
   PRODUCT_SUB_PAGES,
@@ -40,8 +39,6 @@ export const ProductSubPageHeader: FC<ProductSubPageHeaderProps> = ({
         return <ShoppingCartRoundedIcon sx={{ fontSize: 16, color: '#16A34A' }} />;
       case 'product-price map':
         return <AltRouteRoundedIcon sx={{ fontSize: 16, color: '#EA580C' }} />;
-      case 'product-whole sales':
-        return <StorefrontRoundedIcon sx={{ fontSize: 16, color: '#7C3AED' }} />;
     }
   };
 

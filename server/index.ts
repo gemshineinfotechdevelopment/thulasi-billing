@@ -24,6 +24,8 @@ import despatchRoutes from './routes/despatchRoutes';
 import chitRoutes from './routes/chitRoutes';
 import inventoryRoutes from './routes/inventoryRoutes';
 import transactionRoutes from './routes/transactionRoutes';
+import wholesaleCustomerRoutes from './routes/wholesaleCustomerRoutes';
+import wholesaleLedgerRoutes from './routes/wholesaleLedgerRoutes';
 import { seedDefaultAdmin } from './controllers/authController';
 import { backfillMissingYears } from './utils/yearUtils';
 
@@ -52,10 +54,14 @@ const allowedOrigins = [
   'http://127.0.0.1:5174',
   'http://localhost:5017',
   'http://127.0.0.1:5017',
+  'http://localhost:5037',
+  'http://127.0.0.1:5037',
   'http://localhost:3000',
   'http://127.0.0.1:3000',
   'https://thulasi-crackers.gemshine.tech',
   'http://thulasi-crackers.gemshine.tech',
+  'https://thulasibilling.gemshine.tech',
+  'http://thulasibilling.gemshine.tech',
 ];
 
 const corsOptions: cors.CorsOptions = {
@@ -128,6 +134,8 @@ app.use('/api/despatches', despatchRoutes);
 app.use('/api/chits', chitRoutes);
 app.use('/api/inventory', inventoryRoutes);
 app.use('/api/transactions', transactionRoutes);
+app.use('/api/wholesale-customers', wholesaleCustomerRoutes);
+app.use('/api/wholesale-ledger', wholesaleLedgerRoutes);
 
 // 404 Handler for Unmatched API routes
 app.use('/api', (req: Request, res: Response) => {
