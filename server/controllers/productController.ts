@@ -149,7 +149,7 @@ export const createProduct = async (req: Request, res: Response, next: NextFunct
               productId: prodIdStr,
               code: product.slNo,
               productName: cleanName,
-              quantity: product.qty || 1,
+              quantity: typeof product.qty === 'number' ? Math.max(0, product.qty) : 0,
               rate: product.rate || 0,
             });
             rates.sort((a, b) => Number(a.code) - Number(b.code));
@@ -246,7 +246,7 @@ export const updateProduct = async (req: Request, res: Response, next: NextFunct
               r.productId = prodIdStr;
               r.productName = cleanName;
               r.code = product.slNo;
-              r.quantity = product.qty || 1;
+              r.quantity = typeof product.qty === 'number' ? Math.max(0, product.qty) : 0;
               // Preserve custom rate for this price map, fallback if missing
               if (r.rate === undefined || r.rate === null || r.rate === 0) {
                 r.rate = product.rate || 0;

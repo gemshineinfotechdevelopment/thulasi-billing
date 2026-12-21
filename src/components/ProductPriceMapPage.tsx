@@ -36,7 +36,6 @@ import { ProductsApi, type PriceMapRecord, type PriceMapRateItem } from '../serv
 import {
   fetchPriceMaps,
   syncPriceMaps,
-  DEFAULT_PRICE_MAP_NAMES,
   PRICEMAP_CHANGE_EVENT,
 } from '../utils/priceMapStorage';
 
@@ -70,10 +69,10 @@ export const ProductPriceMapPage: FC<ProductPriceMapPageProps> = ({
   const [selectedPriceMap, setSelectedPriceMap] = useState<string>(() => {
     const stored = localStorage.getItem('thulasi_selected_pricemap_name');
     if (stored && stored.trim().toLowerCase() === 'svm') {
-      localStorage.setItem('thulasi_selected_pricemap_name', 'Thulasi');
-      return 'Thulasi';
+      localStorage.removeItem('thulasi_selected_pricemap_name');
+      return initialPriceMapName || '';
     }
-    return stored || initialPriceMapName || 'Thulasi';
+    return stored || initialPriceMapName || '';
   });
 
   // Shop list selection index for Step 1
@@ -113,6 +112,8 @@ export const ProductPriceMapPage: FC<ProductPriceMapPageProps> = ({
   // Edit Product Modal State in Step 2
   const [editModalOpen, setEditModalOpen] = useState(false);
   const [editingRow, setEditingRow] = useState<DisplayRetailRow | null>(null);
+  const [editNameValue, setEditNameValue] = useState<string>('');
+  const [editQtyValue, setEditQtyValue] = useState<string>('');
   const [editEstimateRateValue, setEditEstimateRateValue] = useState<string>('');
   const [editWholesaleRateValue, setEditWholesaleRateValue] = useState<string>('');
 
@@ -148,11 +149,14 @@ export const ProductPriceMapPage: FC<ProductPriceMapPageProps> = ({
       setRetailProducts(normalizedProds);
 
       const rawStored = localStorage.getItem('thulasi_selected_pricemap_name');
-      const storedShop = rawStored && rawStored.trim().toLowerCase() === 'svm' ? 'Thulasi' : rawStored;
+      const storedShop = rawStored && rawStored.trim().toLowerCase() === 'svm' ? '' : rawStored;
       if (rawStored && rawStored.trim().toLowerCase() === 'svm') {
-        localStorage.setItem('thulasi_selected_pricemap_name', 'Thulasi');
+        localStorage.removeItem('thulasi_selected_pricemap_name');
       }
-      const activeShop = storedShop || selectedPriceMap || mapsData[0]?.name || 'Thulasi';
+      const activeShop =
+        (storedShop && mapsData.some((m) => m.name.toLowerCase() === storedShop.toLowerCase()) ? storedShop : '') ||
+        mapsData[0]?.name ||
+        '';
       if (activeShop !== selectedPriceMap) {
         setSelectedPriceMap(activeShop);
       }
@@ -218,7 +222,7 @@ export const ProductPriceMapPage: FC<ProductPriceMapPageProps> = ({
         productId: pId,
         code: prod.slNo,
         productName: pName,
-        quantity: prod.qty || 1,
+        quantity: typeof prod.qty === 'number' ? Math.max(0, prod.qty) : 0,
         estimateRate: estVal,
         wholesaleRate: whVal,
       };
@@ -247,20 +251,29 @@ export const ProductPriceMapPage: FC<ProductPriceMapPageProps> = ({
       }
     };
 
+    const handleBillSaved = () => {
+      loadAllData(selectedYear);
+    };
+
     window.addEventListener(YEAR_CHANGE_EVENT, handleYearChange);
     window.addEventListener(PRICEMAP_CHANGE_EVENT, handlePriceMapUpdate);
+    window.addEventListener('thulasi_bill_saved', handleBillSaved);
+    window.addEventListener('thulasi_products_updated', handleBillSaved);
 
     return () => {
       window.removeEventListener(YEAR_CHANGE_EVENT, handleYearChange);
       window.removeEventListener(PRICEMAP_CHANGE_EVENT, handlePriceMapUpdate);
+      window.removeEventListener('thulasi_bill_saved', handleBillSaved);
+      window.removeEventListener('thulasi_products_updated', handleBillSaved);
     };
   }, [selectedYear]);
 
-  // All available shop names
+  // All available shop names strictly from configured Price Maps
   const allShopNames = useMemo(() => {
     const names = new Set<string>();
-    priceMaps.forEach((pm) => names.add(pm.name));
-    DEFAULT_PRICE_MAP_NAMES.forEach((d) => names.add(d));
+    priceMaps.forEach((pm) => {
+      if (pm.name && pm.name.trim()) names.add(pm.name.trim());
+    });
     return Array.from(names);
   }, [priceMaps]);
 
@@ -274,6 +287,71 @@ export const ProductPriceMapPage: FC<ProductPriceMapPageProps> = ({
       open: true,
       message: `Selected Shop: ${shopName}. Showing retail products.`,
       severity: 'info',
+    });
+  };
+
+  // Inline Qty change handler + persistence to Product Master & all Price Maps
+  const handleInlineQtyCommit = async (row: DisplayRetailRow, rawVal: string) => {
+    const newQty = Math.max(0, parseInt(rawVal, 10) || 0);
+    const matchedProd = retailProducts.find(
+      (p) =>
+        (row.productId && String(p._id || p.id) === String(row.productId)) ||
+        String(p.name || '').trim().toLowerCase() === row.productName.trim().toLowerCase() ||
+        Number(p.slNo) === Number(row.code)
+    );
+    const prodId = row.productId || matchedProd?._id || matchedProd?.id || '';
+    const prevQty = Number(matchedProd?.qty ?? row.quantity ?? 0);
+    if (newQty === prevQty) return;
+
+    if (prodId && !String(prodId).startsWith('prod-')) {
+      try {
+        await ProductsApi.update(String(prodId), {
+          qty: newQty,
+          isOutOfStock: newQty <= 0,
+        });
+      } catch (err: any) {
+        setToast({
+          open: true,
+          message: err?.message || 'Failed to update product Qty in Retail Sales',
+          severity: 'error',
+        });
+        return;
+      }
+    }
+
+    const cleanName = row.productName.trim().toLowerCase();
+    setTableRows((prev) =>
+      prev.map((r) =>
+        r.code === row.code && r.productName === row.productName ? { ...r, quantity: newQty } : r
+      )
+    );
+    setRetailProducts((prev) =>
+      prev.map((p) => {
+        const isMatch =
+          (prodId && String(p._id || p.id) === String(prodId)) ||
+          String(p.name || '').trim().toLowerCase() === cleanName ||
+          Number(p.slNo) === Number(row.code);
+        return isMatch ? { ...p, qty: newQty } : p;
+      })
+    );
+
+    const updatedMaps = priceMaps.map((m) => ({
+      ...m,
+      rates: (m.rates || []).map((r) => {
+        const isMatch =
+          (prodId && r.productId && String(r.productId) === String(prodId)) ||
+          (r.productName && r.productName.trim().toLowerCase() === cleanName) ||
+          Number(r.code) === Number(row.code);
+        return isMatch ? { ...r, quantity: newQty } : r;
+      }),
+    }));
+    setPriceMaps(updatedMaps);
+    await syncPriceMaps(updatedMaps, selectedYear);
+    window.dispatchEvent(new Event('thulasi_products_updated'));
+    setToast({
+      open: true,
+      message: `Updated "${row.productName}" Qty to ${newQty} in both Price Map & Retail Sales`,
+      severity: 'success',
     });
   };
 
@@ -301,35 +379,123 @@ export const ProductPriceMapPage: FC<ProductPriceMapPageProps> = ({
   // Open Edit Modal for a row
   const handleOpenEditDialog = (row: DisplayRetailRow) => {
     setEditingRow(row);
+    setEditNameValue(String(row.productName || ''));
+    setEditQtyValue(String(row.quantity ?? 0));
     setEditEstimateRateValue(String(row.estimateRate));
     setEditWholesaleRateValue(String(row.wholesaleRate));
     setEditModalOpen(true);
   };
 
-  // Confirm Edit Rate Modal
-  const handleConfirmEditRate = () => {
+  // Confirm Edit Product Modal (Name, Qty, Estimate Rate, Wholesale Rate)
+  const handleConfirmEditRate = async () => {
     if (!editingRow) return;
 
+    const trimmedName = editNameValue.trim();
+    const newQty = parseFloat(editQtyValue);
     const newEstRate = parseFloat(editEstimateRateValue);
     const newWhRate = parseFloat(editWholesaleRateValue);
+
+    if (!trimmedName) {
+      setToast({ open: true, message: 'Please enter a valid Product Name', severity: 'error' });
+      return;
+    }
+    if (isNaN(newQty) || newQty < 0) {
+      setToast({ open: true, message: 'Please enter a valid Qty (0 or greater)', severity: 'error' });
+      return;
+    }
     if (isNaN(newEstRate) || newEstRate < 0 || isNaN(newWhRate) || newWhRate < 0) {
       setToast({ open: true, message: 'Please enter valid Estimate and Wholesale rates (₹)', severity: 'error' });
       return;
     }
 
-    setTableRows((prev) =>
-      prev.map((r) => {
-        if (r.code === editingRow.code && r.productName === editingRow.productName) {
-          return { ...r, estimateRate: newEstRate, wholesaleRate: newWhRate };
-        }
-        return r;
+    const oldNameClean = editingRow.productName.trim().toLowerCase();
+    const matchedProd = retailProducts.find(
+      (p) =>
+        (editingRow.productId && String(p._id || p.id) === String(editingRow.productId)) ||
+        String(p.name || '').trim().toLowerCase() === oldNameClean ||
+        Number(p.slNo) === Number(editingRow.code)
+    );
+    const prodId = editingRow.productId || matchedProd?._id || matchedProd?.id || '';
+
+    const nameChanged = trimmedName !== editingRow.productName.trim();
+    const qtyChanged = newQty !== Number(editingRow.quantity);
+
+    if ((nameChanged || qtyChanged) && prodId && !String(prodId).startsWith('prod-')) {
+      try {
+        await ProductsApi.update(String(prodId), {
+          name: trimmedName,
+          qty: newQty,
+          isOutOfStock: newQty <= 0,
+        });
+      } catch (err: any) {
+        console.warn('Could not update product details in backend:', err);
+        setToast({
+          open: true,
+          message: err?.message || 'Failed to update Product Name / Qty in database',
+          severity: 'error',
+        });
+        return;
+      }
+    }
+
+    const updatedTableRows = tableRows.map((r) => {
+      if (r.code === editingRow.code && r.productName === editingRow.productName) {
+        return {
+          ...r,
+          productId: prodId || r.productId,
+          productName: trimmedName,
+          quantity: newQty,
+          estimateRate: newEstRate,
+          wholesaleRate: newWhRate,
+        };
+      }
+      return r;
+    });
+    setTableRows(updatedTableRows);
+
+    setRetailProducts((prev) =>
+      prev.map((p) => {
+        const isMatch =
+          (prodId && String(p._id || p.id) === String(prodId)) ||
+          String(p.name || '').trim().toLowerCase() === oldNameClean ||
+          Number(p.slNo) === Number(editingRow.code);
+        return isMatch ? { ...p, name: trimmedName, qty: newQty } : p;
       })
     );
-    setEditModalOpen(false);
 
+    const updatedMaps = priceMaps.map((m) => {
+      const isSelectedShop = selectedPriceMap && m.name.toLowerCase() === selectedPriceMap.toLowerCase();
+      return {
+        ...m,
+        rates: (m.rates || []).map((r) => {
+          const isMatch =
+            (prodId && r.productId && String(r.productId) === String(prodId)) ||
+            (r.productName && r.productName.trim().toLowerCase() === oldNameClean) ||
+            Number(r.code) === Number(editingRow.code);
+          if (!isMatch) return r;
+          return {
+            ...r,
+            productId: prodId || r.productId,
+            productName: trimmedName,
+            quantity: newQty,
+            ...(isSelectedShop
+              ? { rate: newEstRate, estimateRate: newEstRate, wholesaleRate: newWhRate }
+              : {}),
+          };
+        }),
+      };
+    });
+
+    setPriceMaps(updatedMaps);
+    if (selectedPriceMap) {
+      await syncPriceMaps(updatedMaps, selectedYear);
+    }
+    window.dispatchEvent(new Event('thulasi_products_updated'));
+
+    setEditModalOpen(false);
     setToast({
       open: true,
-      message: `Rates for "${editingRow.productName}" updated (Est: ₹${newEstRate}, Wholesale: ₹${newWhRate}) for ${selectedPriceMap}. Click "Save Rates" to persist!`,
+      message: `"${trimmedName}" updated (Qty: ${newQty}, Est: ₹${newEstRate}, Wholesale: ₹${newWhRate})`,
       severity: 'success',
     });
   };
@@ -356,14 +522,16 @@ export const ProductPriceMapPage: FC<ProductPriceMapPageProps> = ({
     const codeNum = Number(newProductCode) || (tableRows.length + 1);
     const estRateNum = parseFloat(newProductEstimateRate) || 0;
     const whRateNum = parseFloat(newProductWholesaleRate) || 0;
-    const qtyNum = Number(newProductQuantity) || 1;
+    const qtyNum = Math.max(0, Number(newProductQuantity) || 0);
 
     let newProdId = '';
-    // 1. Persist to catalog in database as 'Both' so it appears in both Estimate and Wholesale billing
+    // 1. Persist to catalog in database as 'Both' so it appears in both Estimate and Wholesale billing with exact Qty
     try {
       const createdRes = await ProductsApi.create({
         slNo: codeNum,
         name: trimmedName,
+        qty: qtyNum,
+        isOutOfStock: qtyNum <= 0,
         rate: estRateNum,
         mrp: Math.round(estRateNum * 1.25),
         productType: 'Both',
@@ -389,7 +557,7 @@ export const ProductPriceMapPage: FC<ProductPriceMapPageProps> = ({
     setTableRows(updatedRows);
     setRetailProducts((prev) => [
       ...prev,
-      { ...newRow, _id: newProdId, slNo: codeNum, name: trimmedName, rate: estRateNum },
+      { ...newRow, _id: newProdId, slNo: codeNum, name: trimmedName, qty: qtyNum, rate: estRateNum },
     ]);
     setOpenAddProductDialog(false);
 
@@ -416,10 +584,11 @@ export const ProductPriceMapPage: FC<ProductPriceMapPageProps> = ({
 
     setPriceMaps(updatedMaps);
     await syncPriceMaps(updatedMaps, selectedYear);
+    window.dispatchEvent(new Event('thulasi_products_updated'));
 
     setToast({
       open: true,
-      message: `Product "${trimmedName}" added to Retail Sales and all Price Maps!`,
+      message: `Product "${trimmedName}" (Qty: ${qtyNum}) added to Retail Sales and all Price Maps!`,
       severity: 'success',
     });
   };
@@ -525,6 +694,7 @@ export const ProductPriceMapPage: FC<ProductPriceMapPageProps> = ({
 
       setPriceMaps(updatedMaps);
       await syncPriceMaps(updatedMaps, selectedYear);
+      window.dispatchEvent(new Event('thulasi_products_updated'));
 
       setToast({
         open: true,
@@ -1186,9 +1356,35 @@ export const ProductPriceMapPage: FC<ProductPriceMapPageProps> = ({
                                   {row.productName}
                                 </TableCell>
 
-                                {/* Quantity */}
-                                <TableCell align="center" sx={{ fontSize: '12px', fontWeight: 600, color: '#334155' }}>
-                                  {row.quantity && row.quantity > 0 ? row.quantity : 1}
+                                {/* Quantity (Editable directly & synced with Retail Sales) */}
+                                <TableCell align="center">
+                                  <input
+                                    type="number"
+                                    min="0"
+                                    defaultValue={Math.max(0, Number(row.quantity) || 0)}
+                                    key={`pm-qty-${row.code}-${row.productName}-${row.quantity}`}
+                                    onClick={(e) => e.stopPropagation()}
+                                    onBlur={(e) => handleInlineQtyCommit(row, e.target.value)}
+                                    onKeyDown={(e) => {
+                                      if (e.key === 'Enter') {
+                                        (e.target as HTMLElement).blur();
+                                      }
+                                    }}
+                                    style={{
+                                      width: '62px',
+                                      height: '24px',
+                                      textAlign: 'center',
+                                      fontSize: '12px',
+                                      fontWeight: 800,
+                                      padding: '1px 4px',
+                                      border: Number(row.quantity) <= 0 ? '1px solid #FECACA' : '1px solid #BBF7D0',
+                                      borderRadius: '3px',
+                                      backgroundColor: Number(row.quantity) <= 0 ? '#FEE2E2' : '#F0FDF4',
+                                      color: Number(row.quantity) <= 0 ? '#DC2626' : '#16A34A',
+                                      outline: 'none',
+                                    }}
+                                    title="Edit Qty (syncs with Product Retail Sales)"
+                                  />
                                 </TableCell>
 
                                 {/* Estimate Rate */}
@@ -1411,7 +1607,7 @@ export const ProductPriceMapPage: FC<ProductPriceMapPageProps> = ({
                   size="small"
                   fullWidth
                   value={newProductQuantity}
-                  onChange={(e) => setNewProductQuantity(Number(e.target.value) || 1)}
+                  onChange={(e) => setNewProductQuantity(Math.max(0, Number(e.target.value) || 0))}
                   sx={{ '& input': { fontSize: '12px', py: 0.6, textAlign: 'center' } }}
                 />
               </Box>
@@ -1492,27 +1688,73 @@ export const ProductPriceMapPage: FC<ProductPriceMapPageProps> = ({
             justifyContent: 'space-between',
           }}
         >
-          <span>Edit Product Rate</span>
-          <Chip
-            size="small"
-            label={`Shop: ${selectedPriceMap}`}
-            sx={{ height: '20px', fontSize: '10px', fontWeight: 800, bgcolor: '#FFFFFF', color: '#0855DA' }}
-          />
+          <span>Edit Product</span>
+          {selectedPriceMap && (
+            <Chip
+              size="small"
+              label={`Shop: ${selectedPriceMap}`}
+              sx={{ height: '20px', fontSize: '10px', fontWeight: 800, bgcolor: '#FFFFFF', color: '#0855DA' }}
+            />
+          )}
         </DialogTitle>
 
         <DialogContent sx={{ pt: 2, pb: 1, px: 2 }}>
           {editingRow && (
-            <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.5 }}>
-              <Box sx={{ bgcolor: '#F8FAFC', p: 1, border: '1px solid #E2E8F0', borderRadius: '3px' }}>
-                <Typography sx={{ fontSize: '11px', color: '#64748B', fontWeight: 600 }}>
-                  Product Code #{editingRow.code}
-                </Typography>
-                <Typography sx={{ fontSize: '13px', fontWeight: 800, color: '#0F172A' }}>
-                  {editingRow.productName}
-                </Typography>
-                <Typography sx={{ fontSize: '11px', color: '#16A34A', fontWeight: 700, mt: 0.3 }}>
-                  Quantity: {editingRow.quantity}
-                </Typography>
+            <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.5, mt: 0.5 }}>
+              <Typography sx={{ fontSize: '11px', color: '#64748B', fontWeight: 700 }}>
+                Product Code #{editingRow.code}
+              </Typography>
+
+              <Box sx={{ display: 'grid', gridTemplateColumns: '1fr 100px', gap: 1.2 }}>
+                <Box>
+                  <Typography sx={{ fontSize: '12px', fontWeight: 700, color: '#0F172A', mb: 0.5 }}>
+                    Product Name:
+                  </Typography>
+                  <TextField
+                    autoFocus
+                    fullWidth
+                    size="small"
+                    value={editNameValue}
+                    onChange={(e) => setEditNameValue(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') handleConfirmEditRate();
+                    }}
+                    slotProps={{
+                      input: {
+                        sx: {
+                          fontSize: '13px',
+                          fontWeight: 700,
+                          color: '#0F172A',
+                        },
+                      },
+                    }}
+                  />
+                </Box>
+
+                <Box>
+                  <Typography sx={{ fontSize: '12px', fontWeight: 700, color: '#0F172A', mb: 0.5 }}>
+                    Qty:
+                  </Typography>
+                  <TextField
+                    fullWidth
+                    type="number"
+                    size="small"
+                    value={editQtyValue}
+                    onChange={(e) => setEditQtyValue(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') handleConfirmEditRate();
+                    }}
+                    slotProps={{
+                      input: {
+                        sx: {
+                          fontSize: '13px',
+                          fontWeight: 700,
+                          color: '#16A34A',
+                        },
+                      },
+                    }}
+                  />
+                </Box>
               </Box>
 
               <Box sx={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 1.5 }}>
@@ -1521,7 +1763,6 @@ export const ProductPriceMapPage: FC<ProductPriceMapPageProps> = ({
                     Estimate Rate (₹):
                   </Typography>
                   <TextField
-                    autoFocus
                     fullWidth
                     type="number"
                     size="small"
@@ -1590,7 +1831,7 @@ export const ProductPriceMapPage: FC<ProductPriceMapPageProps> = ({
               '&:hover': { bgcolor: '#0045BF' },
             }}
           >
-            Apply Rate
+            Save Changes
           </Button>
         </DialogActions>
       </Dialog>

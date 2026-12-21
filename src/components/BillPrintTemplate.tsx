@@ -38,6 +38,16 @@ export interface BillPrintData {
   packingCharges?: string | number;
   packingPercent?: string | number;
   tax?: string | number;
+  taxType?: string;
+  taxPercent?: string | number;
+  gstRate?: string | number;
+  cgstPercent?: string | number;
+  cgstTotal?: string | number;
+  sgstPercent?: string | number;
+  sgstTotal?: string | number;
+  igstPercent?: string | number;
+  igstTotal?: string | number;
+  roundOff?: string | number;
   amount?: string | number;
   total?: string | number;
   transport?: string;
@@ -98,72 +108,7 @@ export const numberToWordsClean = (amount: number | string): string => {
     .trim();
 };
 
-export const DEFAULT_CRACKER_CODES: Record<string, string> = {
-  'ground chakkar big': '7',
-  'ground chakkar special': '8',
-  'flower pot big': '15',
-  'flower pot special': '16',
-  "4' twinkling star": '22',
-  "4' twingling star": '22',
-  "1.5' twinkling star": '20',
-  "1.5' twingling star": '20',
-  'red bijili': '27',
-  'stripped bijili': '28',
-  'kuruvi cracker': '5',
-  'kuruvi crackers': '5',
-  '3.5" laxmi': '6',
-  'bullet bomb': '23',
-  'marathon bomb': '25',
-  'mini siren': '94',
-  'golden rain': '40',
-  'golden rain ( 5 pcs )': '40',
-  'top spin': '92',
-  'top spin (pamparam)': '92',
-  'butterfly': '93',
-  'serpent egg sony': '122',
-  'annam 5 in 1': '101',
-  'photo flash': '158',
-  'kit kat': '91',
-  'cocktail tri color': '11',
-  'cocktail tri color ( ayyan )': '11',
-  'color stone': '90',
-  'tin fountain': '38',
-  '100 lar': '147',
-  'selfie stick': '30',
-  'ultra pencil': '31',
-  '7 shot': '137',
-  'chotta': '61',
-  'pogo': '62',
-  'pogo ( ayyan )': '62',
-  '2" pipe': '65',
-  '1 k': '148',
-  '12 cm crackling': '106',
-  '12 cm electrick': '105',
-  '12 cm green': '107',
-  '12 cm red': '108',
-  '24 deluxe': '144',
-  '30 shots': '79',
-  '2" pipe ( 3 pcs )': '66',
-  '12 shot raider': '75',
-  'money bank 3 pcs': '177',
-  '4" cracker': '4',
-  '4" gold laxmi': '1',
-  '4" gold ganesh': '1',
-  '2" sower': '44',
-  '2" sower ( 5 verity )': '44',
-  'helicopter': '96',
-  'helicopter ( ayyan )': '96',
-  '15 cm crackling': '110',
-  'rocket bomp': '120',
-  'traffic signal': '140',
-  '3.5" pipe': '71',
-  '3.5" pipe (ajanta )': '71',
-  '30 cm green': '115',
-  'wire chakkar': '14',
-  'color smoke': '37',
-  'special edition': '50',
-  'special edition ( 2 pcs )': '50',
-};
+export const DEFAULT_CRACKER_CODES: Record<string, string> = {};
 
 export const getProductCode = (item: BillPrintProduct): string => {
   if (item.code !== undefined && item.code !== null && String(item.code).trim() !== '') {

@@ -1,9 +1,10 @@
 import { Request, Response } from 'express';
+import mongoose from 'mongoose';
 import PriceMap from '../models/PriceMap';
 import { Product } from '../models/Product';
 
-// Default price map names
-export const DEFAULT_PRICE_MAP_NAMES = ['Thulasi', 'MSK', 'Manjula', 'Gift', 'MPS'];
+// Default price map names (empty so only user-configured Price Maps exist)
+export const DEFAULT_PRICE_MAP_NAMES: string[] = [];
 
 export const getPriceMaps = async (req: Request, res: Response): Promise<void> => {
   try {
@@ -27,26 +28,8 @@ export const getPriceMaps = async (req: Request, res: Response): Promise<void> =
       prodMapByName.set(p.name.trim().toLowerCase(), p);
     });
 
-    // Auto-seed default price maps if none exist (rates strictly from database products, or empty)
-    if (priceMaps.length === 0) {
-      console.log(`[PriceMap] No price maps found for year ${year}. Creating default Price Maps...`);
-      const defaultDocs = DEFAULT_PRICE_MAP_NAMES.map((name) => ({
-        name,
-        year: Number(year) || new Date().getFullYear(),
-        rates: allProducts.map((p: any) => ({
-          productId: String(p._id),
-          code: p.slNo,
-          productName: (p.name || '').trim(),
-          quantity: p.qty || 1,
-          rate: p.rate || 0,
-          estimateRate: p.rate || 0,
-          wholesaleRate: p.rate || 0,
-        })),
-      }));
-
-      await PriceMap.insertMany(defaultDocs);
-      priceMaps = await PriceMap.find(query).sort({ createdAt: 1 });
-    } else {
+    // Do not auto-seed dummy price maps if none exist; strictly return user-managed maps
+    if (priceMaps.length > 0) {
       // Synchronize existing price maps with active products:
       let anyMapChanged = false;
       const hasThulasiMap = priceMaps.some((m) => (m.name || '').trim().toLowerCase() === 'thulasi');
@@ -90,6 +73,11 @@ export const getPriceMaps = async (req: Request, res: Response): Promise<void> =
               r.code = matchedProd.slNo;
               pmChanged = true;
             }
+            const syncedQty = typeof matchedProd.qty === 'number' ? Math.max(0, matchedProd.qty) : 0;
+            if (Number(r.quantity) !== syncedQty) {
+              r.quantity = syncedQty;
+              pmChanged = true;
+            }
             if (r.estimateRate === undefined || r.estimateRate === null) {
               r.estimateRate = Number(r.rate) || Number(matchedProd.rate) || 0;
               pmChanged = true;
@@ -112,7 +100,7 @@ export const getPriceMaps = async (req: Request, res: Response): Promise<void> =
               productId: pId,
               code: p.slNo,
               productName: p.name.trim(),
-              quantity: p.qty || 1,
+              quantity: typeof p.qty === 'number' ? Math.max(0, p.qty) : 0,
               rate: p.rate || 0,
               estimateRate: p.rate || 0,
               wholesaleRate: p.rate || 0,
@@ -255,9 +243,16 @@ export const updatePriceMap = async (req: Request, res: Response): Promise<void>
 export const deletePriceMap = async (req: Request, res: Response): Promise<void> => {
   try {
     const { id } = req.params;
-    let deleted = await PriceMap.findByIdAndDelete(id);
+    const yearParam = req.query.year ? Number(req.query.year) : undefined;
+    let deleted = mongoose.Types.ObjectId.isValid(String(id))
+      ? await PriceMap.findByIdAndDelete(id)
+      : null;
     if (!deleted) {
-      deleted = await PriceMap.findOneAndDelete({ name: id });
+      const nameFilter: any = { name: id };
+      if (yearParam && !Number.isNaN(yearParam)) {
+        nameFilter.year = { $in: [yearParam, String(yearParam)] };
+      }
+      deleted = await PriceMap.findOneAndDelete(nameFilter);
     }
 
     if (!deleted) {

@@ -396,6 +396,11 @@ export const InventoryApi = {
       method: 'POST',
       body: JSON.stringify(data),
     }),
+  updatePurchase: (id: string, data: Partial<PurchaseEntryRecord>) =>
+    request<PurchaseEntryRecord>(`/inventory/purchases/${id}`, {
+      method: 'PUT',
+      body: JSON.stringify(data),
+    }),
   deletePurchase: (id: string) =>
     request<any>(`/inventory/purchases/${id}`, { method: 'DELETE' }),
 };

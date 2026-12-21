@@ -50,10 +50,10 @@ import {
 import {
   fetchPriceMaps,
   getLocalPriceMaps,
-  DEFAULT_PRICE_MAP_NAMES,
   PRICEMAP_CHANGE_EVENT,
 } from '../utils/priceMapStorage';
 import { getNormalizedRetailProducts, getNormalizedWholesaleProducts } from '../utils/productUtils';
+import { sanitizeMobileInput, validateMobileNumber } from '../utils/inputValidation';
 import { getStoredSettings } from './SettingsPage';
 import { BillPrintModal } from './BillPrintModal';
 import { type BillPrintData, DEFAULT_CRACKER_CODES } from './BillPrintTemplate';
@@ -336,9 +336,9 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
   const [productOptions, setProductOptions] = useState<ProductCatalogOption[]>([]);
   const [rawProducts, setRawProducts] = useState<any[]>([]);
   const [priceMaps, setPriceMaps] = useState<PriceMapRecord[]>([]);
-  const [priceMapOptions, setPriceMapOptions] = useState<string[]>(DEFAULT_PRICE_MAP_NAMES);
+  const [priceMapOptions, setPriceMapOptions] = useState<string[]>([]);
   const [selectedPriceMap, setSelectedPriceMap] = useState<string>(() => {
-    return initialDraft?.priceMap || localStorage.getItem('thulasi_selected_pricemap_name') || 'Thulasi';
+    return initialDraft?.priceMap || localStorage.getItem('thulasi_selected_pricemap_name') || '';
   });
 
   // Dynamic Price Map Sync Refs to prevent stale closures across rapid product additions
@@ -423,6 +423,8 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
   const [discountRs, setDiscountRs] = useState<string>(() => initialDraft?.discountRs || '0');
   const [packingRs, setPackingRs] = useState<string>(() => initialDraft?.packingRs || '');
   const [packingPercent, setPackingPercent] = useState<string>(() => initialDraft?.packingPercent || '');
+  const [taxType, setTaxType] = useState<'CGST_SGST' | 'IGST'>(() => (initialDraft?.taxType as any) || 'IGST');
+  const [taxPercent, setTaxPercent] = useState<string>(() => initialDraft?.taxPercent ?? '18');
   const [remarks, setRemarks] = useState<string>(() => initialDraft?.remarks || '');
   const [paymentMode, setPaymentMode] = useState<string>(() => initialDraft?.paymentMode || 'Cash');
 
@@ -461,6 +463,8 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
     setDiscountRs(sess.discountRs || '0');
     setPackingRs(sess.packingRs || '');
     setPackingPercent(sess.packingPercent || '');
+    setTaxType((sess.taxType as any) || 'IGST');
+    setTaxPercent(sess.taxPercent ?? '18');
     setRemarks(sess.remarks || '');
     setPaymentMode(sess.paymentMode || 'Cash');
 
@@ -503,6 +507,8 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
             discountRs,
             packingRs,
             packingPercent,
+            taxType,
+            taxPercent,
             remarks,
             paymentMode,
             lastUpdated: Date.now(),
@@ -540,6 +546,8 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
     discountRs,
     packingRs,
     packingPercent,
+    taxType,
+    taxPercent,
     remarks,
     paymentMode,
   ]);
@@ -580,6 +588,8 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
       discountRs: '0',
       packingRs: '',
       packingPercent: '',
+      taxType: 'IGST',
+      taxPercent: '18',
       remarks: '',
       paymentMode: 'Cash',
       selectedYear,
@@ -629,6 +639,8 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
           discountRs,
           packingRs,
           packingPercent,
+          taxType,
+          taxPercent,
           remarks,
           paymentMode,
           lastUpdated: Date.now(),
@@ -774,6 +786,8 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
           discountRs: String(foundBill.discount ?? '0'),
           packingRs: String(foundBill.packing ?? ''),
           packingPercent: String(foundBill.packingPercent ?? ''),
+          taxType: (foundBill.taxType as any) || (parseFloat(String(foundBill.cgstTotal || 0)) > 0 ? 'CGST_SGST' : 'IGST'),
+          taxPercent: String(foundBill.taxPercent ?? foundBill.gstRate ?? '18'),
           remarks: foundBill.notes || '',
           paymentMode: foundBill.paymentMode || 'Cash',
           priceMap: foundBill.priceMap || 'Thulasi',
@@ -1095,9 +1109,9 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
       }
 
       if (Array.isArray(custRes) && custRes.length > 0) {
-        const mapped: CustomerOptionItem[] = custRes.map((c: any, idx: number) => ({
+        const mapped: CustomerOptionItem[] = custRes.map((c: any) => ({
           id: c._id || c.id,
-          idCode: c.idCode || `C${450 + idx}`,
+          idCode: c.idCode || '',
           name: c.name,
           agent: c.agent || '',
           mobile: c.mobile && c.mobile !== 'N/A' && c.mobile !== '-' ? c.mobile : '',
@@ -1119,7 +1133,7 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
             setCustomerMobile(match.mobile || '');
             setCustomerAddress(match.address || '');
             setCustomerGst(match.gst || '');
-            setCustomerNo(match.idCode || 'C452');
+            setCustomerNo(match.idCode || '');
             checkPreviousHistory(match.name, targetYear);
           }
         }
@@ -1141,20 +1155,29 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
       setPriceMaps(mapsArray);
       priceMapsRef.current = mapsArray;
 
-      // Build dynamic price map options from Price Map Master records + presets
+      // Build dynamic price map options strictly from Price Map Master records
       const dynamicMaps = new Set<string>();
       mapsArray.forEach((pm: PriceMapRecord) => {
         if (pm.name && pm.name.trim()) dynamicMaps.add(pm.name.trim());
       });
-      DEFAULT_PRICE_MAP_NAMES.forEach((name) => dynamicMaps.add(name));
       if (Array.isArray(compRes)) {
         compRes.forEach((c: any) => {
           if (c.name && c.name.trim()) dynamicMaps.add(c.name.trim());
         });
       }
-      setPriceMapOptions(Array.from(dynamicMaps));
+      const dynamicList = Array.from(dynamicMaps);
+      setPriceMapOptions(dynamicList);
 
-      const unified = buildProductOptions(productsArray, mapsArray, activeMap);
+      const resolvedMap =
+        activeMap && dynamicList.some((m) => m.toLowerCase() === activeMap.toLowerCase())
+          ? activeMap
+          : dynamicList[0] || '';
+      if (resolvedMap !== activeMap) {
+        setSelectedPriceMap(resolvedMap);
+        selectedPriceMapRef.current = resolvedMap;
+      }
+
+      const unified = buildProductOptions(productsArray, mapsArray, resolvedMap);
       setProductOptions(unified);
       productOptionsRef.current = unified;
     } catch (err) {
@@ -1249,6 +1272,8 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
       setDiscountRs(String(editBillData.discount ?? '0'));
       setDiscountPercent(String(editBillData.discountPercent ?? '0'));
       setPackingRs(String(editBillData.packing ?? ''));
+      setTaxType((editBillData.taxType as any) || (parseFloat(String(editBillData.cgstTotal || 0)) > 0 ? 'CGST_SGST' : 'IGST'));
+      setTaxPercent(String(editBillData.taxPercent ?? editBillData.gstRate ?? '18'));
       setCompanyName(editBillData.companyName || storeSettings.companyName || 'THULASI CRACKERS');
       setPaymentMode(editBillData.paymentMode || 'Cash');
       if (editBillData.notes) setRemarks(editBillData.notes);
@@ -1355,9 +1380,51 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
     return 0;
   }, [packingRs, packingPercent, subtotal]);
 
-  const netPayment = useMemo(() => {
+  const taxableBase = useMemo(() => {
     return Math.max(0, subtotal - discountAmount + packingAmount);
   }, [subtotal, discountAmount, packingAmount]);
+
+  const wholesaleGst = useMemo(() => {
+    const taxNum = parseFloat(taxPercent) || 0;
+    let cgstPct = '0';
+    let cgstRs = 0;
+    let sgstPct = '0';
+    let sgstRs = 0;
+    let igstPct = '0';
+    let igstRs = 0;
+
+    if (taxType === 'CGST_SGST') {
+      const halfTax = taxNum / 2;
+      cgstPct = halfTax.toString();
+      sgstPct = halfTax.toString();
+      cgstRs = (taxableBase * halfTax) / 100;
+      sgstRs = (taxableBase * halfTax) / 100;
+    } else {
+      igstPct = taxNum.toString();
+      igstRs = (taxableBase * taxNum) / 100;
+    }
+
+    const totalTax = cgstRs + sgstRs + igstRs;
+    const exactTotal = taxableBase + totalTax;
+    const roundedTotal = Math.round(exactTotal);
+    const roundOff = (roundedTotal - exactTotal).toFixed(2);
+
+    return {
+      cgstPct,
+      cgstRs: cgstRs.toFixed(2),
+      sgstPct,
+      sgstRs: sgstRs.toFixed(2),
+      igstPct,
+      igstRs: igstRs.toFixed(2),
+      totalTax,
+      roundOff,
+      netAmountRounded: roundedTotal,
+    };
+  }, [taxableBase, taxType, taxPercent]);
+
+  const netPayment = useMemo(() => {
+    return isWholesale ? wholesaleGst.netAmountRounded : taxableBase;
+  }, [isWholesale, wholesaleGst.netAmountRounded, taxableBase]);
 
   // Duplicate for Multiple Customers State & Memo
   const [duplicateModalOpen, setDuplicateModalOpen] = useState(false);
@@ -1460,15 +1527,49 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
         }
 
         const rawQty = field === 'quantity' ? val : updated.quantity;
-        const q = parseFloat(rawQty) || 0;
+        let q = parseFloat(rawQty) || 0;
         const r = parseFloat(field === 'rate' ? val : updated.rate) || 0;
         updated.quantity = rawQty;
+
+        // Enforce stock cap on inline quantity change (Estimate & Wholesale)
+        if (field === 'quantity' && mode !== 'QUOTATION') {
+          const currentOptions = productOptionsRef.current.length > 0 ? productOptionsRef.current : productOptions;
+          const match =
+            currentOptions.find((p) => p.name.trim().toLowerCase() === updated.particular.trim().toLowerCase()) ||
+            findProductByCode(updated.code, currentOptions);
+          if (match) {
+            const origQty =
+              activeEditingBillId && editBillData && Array.isArray(editBillData.products)
+                ? editBillData.products.reduce((s: number, ep: any) => {
+                    const epName = String(ep.particular || ep.name || '').trim().toLowerCase();
+                    const epCode = String(ep.code || '').trim().toLowerCase();
+                    const mName = match.name.trim().toLowerCase();
+                    const mCode = String(match.slNo || match.sku || '').trim().toLowerCase();
+                    return epName === mName || (mCode && epCode === mCode) ? s + (parseFloat(ep.quantity) || 0) : s;
+                  }, 0)
+                : 0;
+            const maxAllowed = (typeof match.qty === 'number' ? match.qty : 0) + origQty;
+            if (q > maxAllowed) {
+              setSnackbarMessage(
+                maxAllowed <= 0
+                  ? `"${match.name}" is Out of Stock (0 qty available).`
+                  : `Only ${maxAllowed} qty available for "${match.name}"!`
+              );
+              setSnackbarOpen(true);
+              q = maxAllowed;
+              updated.quantity = String(maxAllowed);
+            }
+          }
+        }
+
         updated.amount = String(Math.round(q * r));
 
         // When quantity changes, auto update pieces if product has pcs defined
         if (field === 'quantity') {
           const currentOptions = productOptionsRef.current.length > 0 ? productOptionsRef.current : productOptions;
-          const match = currentOptions.find((p) => p.name.trim().toLowerCase() === updated.particular.trim().toLowerCase());
+          const match =
+            currentOptions.find((p) => p.name.trim().toLowerCase() === updated.particular.trim().toLowerCase()) ||
+            findProductByCode(updated.code, currentOptions);
           if (match && match.pcs !== undefined && match.pcs !== null && match.pcs > 0) {
             updated.pcs = String(Number(match.pcs) * (q || 1));
           }
@@ -1483,29 +1584,87 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
     setProductRows((prev) => prev.filter((r) => r.id !== id));
   };
 
+  // Helper to get max allowed stock for a product (adding back qty already on saved bill when editing)
+  const getMaxAllowedStock = (matchedProd: ProductCatalogOption | undefined | null): number => {
+    if (!matchedProd) return Infinity;
+    const dbQty = typeof matchedProd.qty === 'number' ? matchedProd.qty : 0;
+    if (!activeEditingBillId || !editBillData || !Array.isArray(editBillData.products) || mode === 'QUOTATION') {
+      return dbQty;
+    }
+    const mName = matchedProd.name.trim().toLowerCase();
+    const mCode = String(matchedProd.slNo || matchedProd.sku || '').trim().toLowerCase();
+    const origQty = editBillData.products.reduce((s: number, ep: any) => {
+      const epName = String(ep.particular || ep.name || '').trim().toLowerCase();
+      const epCode = String(ep.code || '').trim().toLowerCase();
+      return epName === mName || (mCode && epCode === mCode) ? s + (parseFloat(ep.quantity) || 0) : s;
+    }, 0);
+    return dbQty + origQty;
+  };
+
+  // Remaining stock after subtracting quantities already added in current bill's productRows
+  const getRemainingStock = (opt: ProductCatalogOption | null | undefined): number => {
+    if (!opt) return 0;
+    const maxAllowed = getMaxAllowedStock(opt);
+    if (mode === 'QUOTATION') return maxAllowed;
+    const optName = opt.name.trim().toLowerCase();
+    const optCode = String(opt.slNo || opt.sku || '').trim().toLowerCase();
+    const alreadyAdded = productRows.reduce((sum, r) => {
+      const rName = (r.particular || '').trim().toLowerCase();
+      if (!rName) return sum;
+      const rCode = (r.code || '').trim().toLowerCase();
+      if (rName === optName || (optCode !== '' && rCode !== '' && rCode === optCode)) {
+        return sum + (parseFloat(r.quantity) || 0);
+      }
+      return sum;
+    }, 0);
+    return Math.max(0, maxAllowed - alreadyAdded);
+  };
+
+  const isOptionOutOfStock = (opt: ProductCatalogOption | null | undefined): boolean => {
+    if (!opt || mode === 'QUOTATION') return false;
+    const maxAllowed = getMaxAllowedStock(opt);
+    if (opt.isOutOfStock && maxAllowed <= 0) return true;
+    return getRemainingStock(opt) <= 0;
+  };
+
   // Helper to validate product quantities and out-of-stock status for billing
   const validateEstimateQuantities = (rows: ProductRowItem[]): QtyWarningItem[] => {
     const problematic: QtyWarningItem[] = [];
     const validRows = rows.filter((r) => r.particular && r.particular.trim() !== '');
+    const currentOptions = productOptionsRef.current.length > 0 ? productOptionsRef.current : productOptions;
 
     validRows.forEach((r, idx) => {
       const q = parseFloat(r.quantity);
 
-      // Check if product is Out of Stock
+      // Check if product is Out of Stock or Insufficient Stock
       const matchedProd =
-        productOptions.find((p) => p.name.trim().toLowerCase() === r.particular.trim().toLowerCase()) ||
-        findProductByCode(r.code, productOptions);
+        currentOptions.find((p) => p.name.trim().toLowerCase() === r.particular.trim().toLowerCase()) ||
+        findProductByCode(r.code, currentOptions);
 
-      if (matchedProd && (matchedProd.isOutOfStock || (typeof matchedProd.qty === 'number' && matchedProd.qty <= 0))) {
-        problematic.push({
-          slNo: idx + 1,
-          name: r.particular,
-          requestedQty: r.quantity || '0',
-          availableStock: 0,
-          unit: r.pktUnit,
-          issue: 'OUT_OF_STOCK',
-        });
-        return;
+      if (matchedProd && mode !== 'QUOTATION') {
+        const maxAllowed = getMaxAllowedStock(matchedProd);
+        if (matchedProd.isOutOfStock || maxAllowed <= 0) {
+          problematic.push({
+            slNo: idx + 1,
+            name: r.particular,
+            requestedQty: r.quantity || '0',
+            availableStock: 0,
+            unit: r.pktUnit,
+            issue: 'OUT_OF_STOCK',
+          });
+          return;
+        }
+        if (!isNaN(q) && q > maxAllowed) {
+          problematic.push({
+            slNo: idx + 1,
+            name: r.particular,
+            requestedQty: q,
+            availableStock: maxAllowed,
+            unit: r.pktUnit,
+            issue: 'INSUFFICIENT_STOCK',
+          });
+          return;
+        }
       }
 
       if ((mode === 'ESTIMATE' || isWholesale) && (!r.quantity || isNaN(q) || q <= 0)) {
@@ -1524,14 +1683,21 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
 
   const showQuantityWarningDialog = (items: QtyWarningItem[]) => {
     const hasOutOfStock = items.some((i) => i.issue === 'OUT_OF_STOCK');
+    const hasInsufficient = items.some((i) => i.issue === 'INSUFFICIENT_STOCK');
     setQtyWarningDialog({
       open: true,
-      title: hasOutOfStock
+      title: hasInsufficient
+        ? '⚠️ Insufficient Stock'
+        : hasOutOfStock
         ? '⚠️ Cannot Bill - Product Out of Stock'
         : isWholesale
         ? '⚠️ Product Case Missing'
         : '⚠️ Product Quantity Missing',
-      message: hasOutOfStock
+      message: hasInsufficient
+        ? items.length === 1
+          ? `Only ${items[0].availableStock ?? 0} qty available for "${items[0].name}" (Requested: ${items[0].requestedQty}). Please reduce the quantity.`
+          : 'Some products exceed available stock in Product Master. Please reduce the quantities:'
+        : hasOutOfStock
         ? 'The following product(s) are OUT OF STOCK and cannot be billed. Please update stock in Product Master or remove them from the bill:'
         : isWholesale
         ? 'In Wholesale billing, each product must have a valid Case count (minimum 1). Please enter Case for the following product(s):'
@@ -1556,16 +1722,17 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
         (p.slNo && prod.slNo && String(p.slNo) === String(prod.slNo))
     ) || prod;
 
-    // Block adding Out of Stock product
-    const isOut = Boolean(freshProd.isOutOfStock || (typeof freshProd.qty === 'number' && freshProd.qty <= 0));
-    if (isOut) {
+    // Block adding Out of Stock / exhausted product
+    if (isOptionOutOfStock(freshProd)) {
+      const rem = getRemainingStock(freshProd);
+      const maxAllowed = getMaxAllowedStock(freshProd);
       showQuantityWarningDialog([
         {
           name: freshProd.name,
           requestedQty: qtyVal || '1',
-          availableStock: 0,
+          availableStock: maxAllowed > 0 ? rem : 0,
           unit: freshProd.unit || quickUnit || '1 Box',
-          issue: 'OUT_OF_STOCK',
+          issue: maxAllowed <= 0 ? 'OUT_OF_STOCK' : 'INSUFFICIENT_STOCK',
         },
       ]);
       return;
@@ -1594,6 +1761,34 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
     const codeVal = freshProd.slNo !== undefined && freshProd.slNo !== null && String(freshProd.slNo) !== ''
       ? String(freshProd.slNo)
       : String(freshProd.sku || (freshProd as any).code || '');
+    const codeClean = codeVal.trim().toLowerCase();
+    const nameClean = freshProd.name.trim().toLowerCase();
+
+    // Check stock availability including any existing quantity already in productRows
+    if (mode !== 'QUOTATION') {
+      const existingRow = productRows.find((r) => {
+        const rName = (r.particular || '').trim().toLowerCase();
+        if (!rName) return false;
+        const rCode = (r.code || '').trim().toLowerCase();
+        return rName === nameClean || (codeClean !== '' && rCode !== '' && rCode === codeClean);
+      });
+      const alreadyOnBill = existingRow ? parseFloat(existingRow.quantity) || 0 : 0;
+      const maxAllowed = getMaxAllowedStock(freshProd);
+      if (alreadyOnBill + validQ > maxAllowed) {
+        showQuantityWarningDialog([
+          {
+            slNo: freshProd.slNo,
+            name: freshProd.name,
+            requestedQty: alreadyOnBill + validQ,
+            availableStock: maxAllowed,
+            unit: freshProd.unit || quickUnit || unitDefault,
+            issue: 'INSUFFICIENT_STOCK',
+          },
+        ]);
+        return;
+      }
+    }
+
     const newRow: ProductRowItem = {
       id: String(Date.now()),
       code: codeVal,
@@ -1604,7 +1799,34 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
       quantity: String(validQ),
       amount: String(Math.round(validQ * rateVal)),
     };
+
     setProductRows((prev) => {
+      const existingIdx = prev.findIndex((r) => {
+        const rName = (r.particular || '').trim().toLowerCase();
+        if (!rName) return false;
+        const rCode = (r.code || '').trim().toLowerCase();
+        return rName === nameClean || (codeClean !== '' && rCode !== '' && rCode === codeClean);
+      });
+
+      if (existingIdx !== -1) {
+        return prev.map((r, idx) => {
+          if (idx !== existingIdx) return r;
+          const prevQ = parseFloat(r.quantity) || 0;
+          const newQ = prevQ + validQ;
+          const prevPcs = parseFloat(r.pcs || '0') || 0;
+          const addPcs = parseFloat(computedPcs) || 0;
+          const prevRate = parseFloat(r.rate);
+          const effectiveRate = !isNaN(prevRate) && prevRate > 0 ? prevRate : rateVal;
+          return {
+            ...r,
+            quantity: String(newQ),
+            pcs: String(prevPcs + addPcs),
+            rate: String(effectiveRate),
+            amount: String(Math.round(newQ * effectiveRate)),
+          };
+        });
+      }
+
       if (prev.length === 1 && !prev[0].particular.trim() && (prev[0].amount === '0' || !prev[0].amount)) {
         return [newRow];
       }
@@ -1671,13 +1893,14 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
       return;
     }
 
+    const mobileErr = validateMobileNumber(customerMobile);
+    if (mobileErr) {
+      setSnackbarMessage(mobileErr);
+      setSnackbarOpen(true);
+      return;
+    }
+
     if (isWholesale) {
-      const cleanMobile = customerMobile.replace(/\D/g, '');
-      if (cleanMobile && cleanMobile.length !== 10) {
-        setSnackbarMessage('Mobile Number must be exactly 10 digits.');
-        setSnackbarOpen(true);
-        return;
-      }
       const cleanGst = customerGst.trim().toUpperCase();
       if (cleanGst && !/^[A-Z0-9]{15}$/.test(cleanGst)) {
         setSnackbarMessage('GST Number must be exactly 15 alphanumeric characters.');
@@ -1735,9 +1958,25 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
         discount: String(discountAmount),
         packing: String(packingAmount),
         transport: '0',
-        tax: '0',
+        tax: isWholesale ? wholesaleGst.totalTax.toFixed(2) : '0',
+        ...(isWholesale
+          ? {
+              taxType,
+              taxPercent,
+              gstRate: taxPercent,
+              cgstPercent: wholesaleGst.cgstPct,
+              cgstTotal: wholesaleGst.cgstRs,
+              sgstPercent: wholesaleGst.sgstPct,
+              sgstTotal: wholesaleGst.sgstRs,
+              igstPercent: wholesaleGst.igstPct,
+              igstTotal: wholesaleGst.igstRs,
+              roundOff: wholesaleGst.roundOff,
+              subTotal: taxableBase.toFixed(2),
+            }
+          : {}),
         amount: subtotal.toFixed(2),
         total: netPayment.toFixed(2),
+        netAmount: netPayment.toFixed(2),
         paymentMode: isWholesale ? 'CREDIT' : (paymentMode || 'Cash'),
         paymentStatus: isWholesale
           ? 'UNPAID'
@@ -1781,12 +2020,15 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
         );
       }
 
+      // Refresh product options so reduced stock quantities update immediately
+      await loadOptions(selectedYear, selectedPriceMapRef.current);
+
       // Construct bill data and open PDF Preview & Print Modal immediately
       const savedBillData: BillPrintData = {
         billNo: billNo || (isWholesale ? 'WH-001' : '1001'),
         date: billDate,
         rateType: rateType,
-        customerName: customerName.trim() || 'Valued Customer',
+        customerName: customerName.trim() || '',
         agent: agent.trim(),
         customerPhone: customerMobile.trim(),
         customerAddress: customerAddress.trim(),
@@ -1806,6 +2048,20 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
         packing: packingAmount,
         packingCharges: packingAmount,
         packingPercent: packingPercent,
+        ...(isWholesale
+          ? {
+              taxType,
+              taxPercent,
+              gstRate: taxPercent,
+              cgstPercent: wholesaleGst.cgstPct,
+              cgstTotal: wholesaleGst.cgstRs,
+              sgstPercent: wholesaleGst.sgstPct,
+              sgstTotal: wholesaleGst.sgstRs,
+              igstPercent: wholesaleGst.igstPct,
+              igstTotal: wholesaleGst.igstRs,
+              roundOff: wholesaleGst.roundOff,
+            }
+          : {}),
         total: netPayment,
         isWholesale,
         invoiceTitle: isQuotation ? 'QUOTATION' : isWholesale ? 'WHOLESALE ESTIMATE' : 'ESTIMATE',
@@ -1959,7 +2215,7 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
       billNo: billNo || '1001',
       date: billDate,
       rateType: rateType,
-      customerName: customerName || 'Valued Customer',
+      customerName: customerName || '',
       agent: agent.trim(),
       customerPhone: customerMobile,
       customerAddress: customerAddress,
@@ -1978,6 +2234,20 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
       packing: packingAmount,
       packingCharges: packingAmount,
       packingPercent: packingPercent,
+      ...(isWholesale
+        ? {
+            taxType,
+            taxPercent,
+            gstRate: taxPercent,
+            cgstPercent: wholesaleGst.cgstPct,
+            cgstTotal: wholesaleGst.cgstRs,
+            sgstPercent: wholesaleGst.sgstPct,
+            sgstTotal: wholesaleGst.sgstRs,
+            igstPercent: wholesaleGst.igstPct,
+            igstTotal: wholesaleGst.igstRs,
+            roundOff: wholesaleGst.roundOff,
+          }
+        : {}),
       total: netPayment,
       isWholesale,
       invoiceTitle: isQuotation ? 'QUOTATION' : isWholesale ? 'WHOLESALE ESTIMATE' : 'ESTIMATE',
@@ -2024,6 +2294,8 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
     setDiscountPercent('0');
     setPackingRs('');
     setPackingPercent('');
+    setTaxType('IGST');
+    setTaxPercent('18');
     setRemarks('');
     setPaymentMode('Cash');
     setBillDate(getInitialDateStr());
@@ -2055,6 +2327,8 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
               discountRs: '0',
               packingRs: '',
               packingPercent: '',
+              taxType: 'IGST' as const,
+              taxPercent: '18',
               remarks: '',
               paymentMode: 'Cash',
               lastUpdated: Date.now(),
@@ -2861,9 +3135,12 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
                     Mobile No
                   </Typography>
                   <input
-                    type="text"
+                    type="tel"
+                    inputMode="numeric"
+                    maxLength={10}
+                    placeholder="10 digits..."
                     value={customerMobile}
-                    onChange={(e) => setCustomerMobile(e.target.value)}
+                    onChange={(e) => setCustomerMobile(sanitizeMobileInput(e.target.value))}
                     className="erp-input"
                     style={{ flex: 1 }}
                   />
@@ -2992,13 +3269,13 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
               size="small"
               sx={{ flex: 1, minWidth: '220px' }}
               options={productOptions}
-              getOptionDisabled={(opt) => Boolean(opt.isOutOfStock || (typeof opt.qty === 'number' && opt.qty <= 0))}
+              getOptionDisabled={(opt) => isOptionOutOfStock(opt)}
               getOptionLabel={(opt) => {
-                const isOut = Boolean(opt.isOutOfStock || (typeof opt.qty === 'number' && opt.qty <= 0));
+                const isOut = isOptionOutOfStock(opt);
                 return `${opt.name} - ₹${getRateForType(opt, rateType, Boolean(selectedPriceMap))}${isOut ? ' [OUT OF STOCK - CANNOT BILL]' : ''}`;
               }}
               renderOption={(props, opt) => {
-                const isOut = Boolean(opt.isOutOfStock || (typeof opt.qty === 'number' && opt.qty <= 0));
+                const isOut = isOptionOutOfStock(opt);
                 return (
                   <li
                     {...props}
@@ -3110,11 +3387,11 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
               disabled={
                 (!selectedCatalogProduct && !findProductByCode(quickCode, productOptionsRef.current.length > 0 ? productOptionsRef.current : productOptions)) ||
                 Boolean(
-                  (selectedCatalogProduct && (selectedCatalogProduct.isOutOfStock || (typeof selectedCatalogProduct.qty === 'number' && selectedCatalogProduct.qty <= 0))) ||
+                  (selectedCatalogProduct && isOptionOutOfStock(selectedCatalogProduct)) ||
                   (() => {
                     const currentOptions = productOptionsRef.current.length > 0 ? productOptionsRef.current : productOptions;
                     const m = findProductByCode(quickCode, currentOptions);
-                    return m && (m.isOutOfStock || (typeof m.qty === 'number' && m.qty <= 0));
+                    return m && isOptionOutOfStock(m);
                   })()
                 )
               }
@@ -3129,17 +3406,17 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
                 textTransform: 'none',
                 '&:hover': { bgcolor: '#1E3A8A' },
                 '&:disabled': {
-                  bgcolor: (selectedCatalogProduct?.isOutOfStock || findProductByCode(quickCode, productOptions)?.isOutOfStock) ? '#FEE2E2' : '#E2E8F0',
-                  color: (selectedCatalogProduct?.isOutOfStock || findProductByCode(quickCode, productOptions)?.isOutOfStock) ? '#DC2626' : '#94A3B8',
-                  border: (selectedCatalogProduct?.isOutOfStock || findProductByCode(quickCode, productOptions)?.isOutOfStock) ? '1px solid #FCA5A5' : undefined,
+                  bgcolor: (isOptionOutOfStock(selectedCatalogProduct) || isOptionOutOfStock(findProductByCode(quickCode, productOptions))) ? '#FEE2E2' : '#E2E8F0',
+                  color: (isOptionOutOfStock(selectedCatalogProduct) || isOptionOutOfStock(findProductByCode(quickCode, productOptions))) ? '#DC2626' : '#94A3B8',
+                  border: (isOptionOutOfStock(selectedCatalogProduct) || isOptionOutOfStock(findProductByCode(quickCode, productOptions))) ? '1px solid #FCA5A5' : undefined,
                 },
               }}
             >
               {Boolean(
-                (selectedCatalogProduct && (selectedCatalogProduct.isOutOfStock || (typeof selectedCatalogProduct.qty === 'number' && selectedCatalogProduct.qty <= 0))) ||
+                (selectedCatalogProduct && isOptionOutOfStock(selectedCatalogProduct)) ||
                 (() => {
                   const m = findProductByCode(quickCode, productOptions);
-                  return m && (m.isOutOfStock || (typeof m.qty === 'number' && m.qty <= 0));
+                  return m && isOptionOutOfStock(m);
                 })()
               ) ? 'Out of Stock' : 'Add Product ↵'}
             </Button>
@@ -3472,6 +3749,153 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
                   style={{ width: '150px', textAlign: 'right' }}
                 />
               </Box>
+
+              {/* Wholesale GST Controls (Matching Sales Invoice) */}
+              {isWholesale && (
+                <>
+                  {/* Tax Type: CGST/SGST vs IGST Radio buttons */}
+                  <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', my: 0.3 }}>
+                    <Typography sx={{ fontSize: '12px', fontWeight: 600, color: '#0F172A' }}>
+                      Tax Type
+                    </Typography>
+                    <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, width: '150px' }}>
+                      <label style={{ display: 'flex', alignItems: 'center', gap: '4px', fontSize: '11px', fontWeight: 600, cursor: 'pointer' }}>
+                        <input
+                          type="radio"
+                          name="wholesaleTaxType"
+                          checked={taxType === 'CGST_SGST'}
+                          onChange={() => setTaxType('CGST_SGST')}
+                          style={{ cursor: 'pointer' }}
+                        />
+                        CGST/SGST
+                      </label>
+                      <label style={{ display: 'flex', alignItems: 'center', gap: '4px', fontSize: '11px', fontWeight: 600, cursor: 'pointer' }}>
+                        <input
+                          type="radio"
+                          name="wholesaleTaxType"
+                          checked={taxType === 'IGST'}
+                          onChange={() => setTaxType('IGST')}
+                          style={{ cursor: 'pointer' }}
+                        />
+                        IGST
+                      </label>
+                    </Box>
+                  </Box>
+
+                  {/* Tax (%) */}
+                  <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                    <Typography sx={{ fontSize: '12px', fontWeight: 600, color: '#0F172A' }}>
+                      Tax (%)
+                    </Typography>
+                    <input
+                      type="number"
+                      value={taxPercent}
+                      onChange={(e) => setTaxPercent(e.target.value)}
+                      onWheel={(e) => (e.target as HTMLElement).blur()}
+                      className="erp-input"
+                      style={{ width: '150px', textAlign: 'right' }}
+                    />
+                  </Box>
+
+                  {/* CGST (%) */}
+                  <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                    <Typography sx={{ fontSize: '12px', fontWeight: 600, color: '#0F172A' }}>
+                      CGST (%)
+                    </Typography>
+                    <input
+                      type="text"
+                      readOnly
+                      value={wholesaleGst.cgstPct}
+                      className="erp-input"
+                      style={{ width: '150px', textAlign: 'right', backgroundColor: '#F8FAFC' }}
+                    />
+                  </Box>
+
+                  {/* CGST (Rs.) */}
+                  <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                    <Typography sx={{ fontSize: '12px', fontWeight: 600, color: '#0F172A' }}>
+                      CGST (Rs.)
+                    </Typography>
+                    <input
+                      type="text"
+                      readOnly
+                      value={wholesaleGst.cgstRs}
+                      className="erp-input"
+                      style={{ width: '150px', textAlign: 'right', backgroundColor: '#F8FAFC' }}
+                    />
+                  </Box>
+
+                  {/* SGST (%) */}
+                  <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                    <Typography sx={{ fontSize: '12px', fontWeight: 600, color: '#0F172A' }}>
+                      SGST (%)
+                    </Typography>
+                    <input
+                      type="text"
+                      readOnly
+                      value={wholesaleGst.sgstPct}
+                      className="erp-input"
+                      style={{ width: '150px', textAlign: 'right', backgroundColor: '#F8FAFC' }}
+                    />
+                  </Box>
+
+                  {/* SGST (Rs.) */}
+                  <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                    <Typography sx={{ fontSize: '12px', fontWeight: 600, color: '#0F172A' }}>
+                      SGST (Rs.)
+                    </Typography>
+                    <input
+                      type="text"
+                      readOnly
+                      value={wholesaleGst.sgstRs}
+                      className="erp-input"
+                      style={{ width: '150px', textAlign: 'right', backgroundColor: '#F8FAFC' }}
+                    />
+                  </Box>
+
+                  {/* IGST (%) */}
+                  <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                    <Typography sx={{ fontSize: '12px', fontWeight: 600, color: '#0F172A' }}>
+                      IGST (%)
+                    </Typography>
+                    <input
+                      type="text"
+                      readOnly
+                      value={wholesaleGst.igstPct}
+                      className="erp-input"
+                      style={{ width: '150px', textAlign: 'right', backgroundColor: '#F8FAFC' }}
+                    />
+                  </Box>
+
+                  {/* IGST (Rs.) */}
+                  <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                    <Typography sx={{ fontSize: '12px', fontWeight: 600, color: '#0F172A' }}>
+                      IGST (Rs.)
+                    </Typography>
+                    <input
+                      type="text"
+                      readOnly
+                      value={wholesaleGst.igstRs}
+                      className="erp-input"
+                      style={{ width: '150px', textAlign: 'right', backgroundColor: '#F8FAFC' }}
+                    />
+                  </Box>
+
+                  {/* Round off */}
+                  <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                    <Typography sx={{ fontSize: '12px', fontWeight: 600, color: '#0F172A' }}>
+                      Round off
+                    </Typography>
+                    <input
+                      type="text"
+                      readOnly
+                      value={wholesaleGst.roundOff}
+                      className="erp-input"
+                      style={{ width: '150px', textAlign: 'right', backgroundColor: '#F8FAFC' }}
+                    />
+                  </Box>
+                </>
+              )}
 
               {/* Net Payment ( Rs. ) */}
               <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', mt: 0.5 }}>
@@ -3980,7 +4404,9 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
                           border: '1px solid #FECACA',
                         }}
                       >
-                        {item.issue === 'OUT_OF_STOCK'
+                        {item.issue === 'INSUFFICIENT_STOCK'
+                          ? `Only ${item.availableStock ?? 0} Qty Available`
+                          : item.issue === 'OUT_OF_STOCK'
                           ? 'Out of Stock (Cannot Bill)'
                           : isWholesale
                           ? 'Case Missing / 0'

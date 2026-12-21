@@ -36,14 +36,6 @@ export const getSettings = async (_req: Request, res: Response, next: NextFuncti
       settings = await Settings.create({
         companyName: 'Thulasi Crackers',
         tagline: 'Standard Fire Works & Fancy Crackers',
-        phone: '9843067073',
-        whatsapp: '8778429299',
-        address: 'No. 2/A13 & 2/A14, Sivakasi - Virudhunagar Road, Keela Thiruthangal - 626 130. Tamil Nadu',
-        city: 'Sivakasi',
-        state: 'Tamil Nadu',
-        pincode: '626130',
-        gstin: '33ADBFS7999E1ZO',
-        licNo: 'E/SS/TN/24/83 (E86652)',
         billingYear: billingInfo.billingYear,
         billingStartDate: billingInfo.billingStartDate,
         billingEndDate: billingInfo.billingEndDate,
@@ -55,32 +47,8 @@ export const getSettings = async (_req: Request, res: Response, next: NextFuncti
         settings.companyName = 'Thulasi Crackers';
         needsSave = true;
       }
-      if (!settings.phone) {
-        settings.phone = '9843067073';
-        needsSave = true;
-      }
-      if (!settings.whatsapp) {
-        settings.whatsapp = '8778429299';
-        needsSave = true;
-      }
-      if (!settings.address || typeof settings.address !== 'string' || settings.address === 'false' || settings.address === 'true' || !settings.address.trim() || settings.address.toLowerCase().includes('tirupur') || settings.address.toLowerCase().includes('varun') || settings.address.toLowerCase().includes('rajivgandhi') || settings.address.toLowerCase().includes('67 - h/e')) {
-        settings.address = 'No. 2/A13 & 2/A14, Sivakasi - Virudhunagar Road, Keela Thiruthangal - 626 130. Tamil Nadu';
-        needsSave = true;
-      }
-      if (!settings.city) {
-        settings.city = 'Sivakasi';
-        needsSave = true;
-      }
-      if (!settings.state) {
-        settings.state = 'Tamil Nadu';
-        needsSave = true;
-      }
-      if (!settings.gstin) {
-        settings.gstin = '33ADBFS7999E1ZO';
-        needsSave = true;
-      }
-      if (!settings.licNo) {
-        settings.licNo = 'E/SS/TN/24/83 (E86652)';
+      if (settings.address && typeof settings.address === 'string' && (settings.address === 'false' || settings.address === 'true' || settings.address.toLowerCase().includes('tirupur') || settings.address.toLowerCase().includes('varun') || settings.address.toLowerCase().includes('rajivgandhi') || settings.address.toLowerCase().includes('67 - h/e'))) {
+        settings.address = '';
         needsSave = true;
       }
 

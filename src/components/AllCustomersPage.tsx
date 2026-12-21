@@ -35,6 +35,12 @@ import {
 } from '../utils/yearContext';
 import { getSelectedBillYear } from '../utils/billYearUtils';
 import { triggerYearRestrictionDialog } from './YearRestrictionDialog';
+import {
+  sanitizeMobileInput,
+  sanitizeAadharInput,
+  validateMobileNumber,
+  validateAadharNumber,
+} from '../utils/inputValidation';
 
 export interface CustomerItem {
   _id?: string;
@@ -48,6 +54,7 @@ export interface CustomerItem {
   mobile: string;
   agent?: string;
   gst: string;
+  aadhar?: string;
 }
 
 interface AllCustomersPageProps {
@@ -81,6 +88,7 @@ export const AllCustomersPage: FC<AllCustomersPageProps> = ({
     mobile: '',
     agent: '',
     gst: '',
+    aadhar: '',
     address: '',
   });
   const [editLoading, setEditLoading] = useState(false);
@@ -211,9 +219,10 @@ export const AllCustomersPage: FC<AllCustomersPageProps> = ({
     setEditingCustomer(customer);
     setEditFormData({
       name: customer.name || '',
-      mobile: customer.mobile || '',
+      mobile: customer.mobile && customer.mobile !== 'N/A' && customer.mobile !== '-' ? sanitizeMobileInput(customer.mobile) : '',
       agent: customer.agent || '',
-      gst: customer.gst || '',
+      gst: customer.gst && customer.gst !== 'N/A' ? customer.gst : '',
+      aadhar: customer.aadhar && customer.aadhar !== 'N/A' && customer.aadhar !== '-' ? sanitizeAadharInput(customer.aadhar) : '',
       address: customer.address || '',
     });
     setOpenEditModal(true);
@@ -242,6 +251,18 @@ export const AllCustomersPage: FC<AllCustomersPageProps> = ({
       return;
     }
 
+    const mobileErr = validateMobileNumber(editFormData.mobile);
+    if (mobileErr) {
+      alert(mobileErr);
+      return;
+    }
+
+    const aadharErr = validateAadharNumber(editFormData.aadhar);
+    if (aadharErr) {
+      alert(aadharErr);
+      return;
+    }
+
     try {
       setEditLoading(true);
       await CustomersApi.update(id, {
@@ -249,6 +270,7 @@ export const AllCustomersPage: FC<AllCustomersPageProps> = ({
         mobile: editFormData.mobile.trim() || 'N/A',
         agent: editFormData.agent.trim(),
         gst: editFormData.gst.trim() || 'N/A',
+        aadhar: editFormData.aadhar.trim(),
         address: editFormData.address.trim(),
         avatarLetter: editFormData.name.trim().charAt(0).toUpperCase(),
       });
@@ -778,6 +800,9 @@ export const AllCustomersPage: FC<AllCustomersPageProps> = ({
                         <TableCell sx={{ width: '140px', fontWeight: 700, bgcolor: '#DCE7F5', color: '#0F172A', fontSize: '12px' }}>
                           GSTIN
                         </TableCell>
+                        <TableCell sx={{ width: '130px', fontWeight: 700, bgcolor: '#DCE7F5', color: '#0F172A', fontSize: '12px' }}>
+                          Aadhar No
+                        </TableCell>
                         <TableCell align="center" sx={{ width: '190px', fontWeight: 700, bgcolor: '#DCE7F5', color: '#0F172A', fontSize: '12px' }}>
                           Actions
                         </TableCell>
@@ -786,20 +811,20 @@ export const AllCustomersPage: FC<AllCustomersPageProps> = ({
                     <TableBody>
                       {loading ? (
                         <TableRow>
-                          <TableCell colSpan={7} align="center" sx={{ py: 6 }}>
+                          <TableCell colSpan={8} align="center" sx={{ py: 6 }}>
                             <CircularProgress size={24} sx={{ color: '#1E40AF' }} />
                           </TableCell>
                         </TableRow>
                       ) : filteredCustomers.length === 0 ? (
                         <TableRow>
-                          <TableCell colSpan={7} align="center" sx={{ py: 5, color: '#64748B', fontSize: '12px' }}>
+                          <TableCell colSpan={8} align="center" sx={{ py: 5, color: '#64748B', fontSize: '12px' }}>
                             {searchTerm ? 'No customers match your search criteria.' : 'No customers found.'}
                           </TableCell>
                         </TableRow>
                       ) : (
                         filteredCustomers.map((customer, index) => {
                           const recordId = customer._id || customer.id || '';
-                          const idDisplay = customer.idCode || `C${450 + index}`;
+                          const idDisplay = customer.idCode || `#${String(index + 1).padStart(4, '0')}`;
 
                           return (
                             <TableRow
@@ -845,6 +870,11 @@ export const AllCustomersPage: FC<AllCustomersPageProps> = ({
                               {/* GSTIN */}
                               <TableCell sx={{ fontSize: '11.5px', color: '#64748B', fontWeight: 600 }}>
                                 {customer.gst && customer.gst !== 'N/A' ? customer.gst : '-'}
+                              </TableCell>
+
+                              {/* Aadhar No */}
+                              <TableCell sx={{ fontSize: '11.5px', color: '#475569', fontWeight: 600 }}>
+                                {customer.aadhar && customer.aadhar !== 'N/A' ? customer.aadhar : '-'}
                               </TableCell>
 
                               {/* Actions */}
@@ -1357,9 +1387,12 @@ export const AllCustomersPage: FC<AllCustomersPageProps> = ({
               Mobile / Contact Number
             </Typography>
             <input
-              type="text"
+              type="tel"
+              inputMode="numeric"
+              maxLength={10}
+              placeholder="10-digit mobile number"
               value={editFormData.mobile}
-              onChange={(e) => setEditFormData({ ...editFormData, mobile: e.target.value })}
+              onChange={(e) => setEditFormData({ ...editFormData, mobile: sanitizeMobileInput(e.target.value) })}
               className="erp-input"
               style={{ width: '100%' }}
             />
@@ -1399,6 +1432,21 @@ export const AllCustomersPage: FC<AllCustomersPageProps> = ({
               onChange={(e) => setEditFormData({ ...editFormData, gst: e.target.value })}
               className="erp-input"
               style={{ width: '100%', textTransform: 'uppercase' }}
+            />
+          </Box>
+          <Box>
+            <Typography sx={{ fontSize: '11.5px', fontWeight: 700, color: '#0F172A', mb: 0.4 }}>
+              Aadhar No
+            </Typography>
+            <input
+              type="tel"
+              inputMode="numeric"
+              maxLength={12}
+              value={editFormData.aadhar}
+              onChange={(e) => setEditFormData({ ...editFormData, aadhar: sanitizeAadharInput(e.target.value) })}
+              placeholder="12-digit Aadhar number"
+              className="erp-input"
+              style={{ width: '100%' }}
             />
           </Box>
         </DialogContent>

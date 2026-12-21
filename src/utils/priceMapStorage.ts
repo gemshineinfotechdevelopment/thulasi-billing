@@ -1,6 +1,6 @@
 import { PriceMapsApi, type PriceMapRecord, type PriceMapRateItem } from '../services/api';
 
-export const DEFAULT_PRICE_MAP_NAMES = ['Thulasi', 'MSK', 'Manjula', 'Gift', 'MPS'];
+export const DEFAULT_PRICE_MAP_NAMES: string[] = [];
 
 export const REFERENCE_RETAIL_PRODUCTS: PriceMapRateItem[] = [];
 
@@ -18,23 +18,21 @@ const normalizeLegacyMapNames = (maps: PriceMapRecord[]): PriceMapRecord[] => {
 
 export const getLocalPriceMaps = (year?: number | string): PriceMapRecord[] => {
   try {
-    const raw =
-      localStorage.getItem(getStorageKey(year)) ||
-      localStorage.getItem(`svm_pricemaps_${year || 'all'}`);
-    if (raw) {
-      const parsed = JSON.parse(raw);
+    const primaryRaw = localStorage.getItem(getStorageKey(year));
+    if (primaryRaw !== null) {
+      const parsed = JSON.parse(primaryRaw);
+      return Array.isArray(parsed) && parsed.length > 0 ? normalizeLegacyMapNames(parsed) : [];
+    }
+    const legacyRaw = localStorage.getItem(`svm_pricemaps_${year || 'all'}`);
+    if (legacyRaw) {
+      const parsed = JSON.parse(legacyRaw);
       if (Array.isArray(parsed) && parsed.length > 0) return normalizeLegacyMapNames(parsed);
     }
   } catch (e) {
     console.warn('Failed to parse price maps from localStorage', e);
   }
 
-  // Fallback defaults with strictly empty rates (rates must come strictly from database)
-  return DEFAULT_PRICE_MAP_NAMES.map((name) => ({
-    name,
-    year: year || new Date().getFullYear(),
-    rates: [],
-  }));
+  return [];
 };
 
 export const saveLocalPriceMaps = (maps: PriceMapRecord[], year?: number | string, silent: boolean = false) => {
@@ -52,11 +50,9 @@ export const fetchPriceMaps = async (year?: number | string): Promise<PriceMapRe
   try {
     const res = await PriceMapsApi.getAll(year);
     const data = Array.isArray(res) ? res : (res as any)?.data || [];
-    if (data.length > 0) {
-      const normalized = normalizeLegacyMapNames(data);
-      saveLocalPriceMaps(normalized, year, true);
-      return normalized;
-    }
+    const normalized = data.length > 0 ? normalizeLegacyMapNames(data) : [];
+    saveLocalPriceMaps(normalized, year, true);
+    return normalized;
   } catch (err) {
     console.warn('API call failed for PriceMaps, falling back to local storage:', err);
   }
@@ -153,7 +149,7 @@ export const updateProductInAllPriceMaps = (
           productId: idStr || r.productId,
           productName: cleanName,
           code: product.slNo,
-          quantity: product.qty || 1,
+          quantity: typeof product.qty === 'number' ? Math.max(0, product.qty) : 0,
           rate: estRate,
           estimateRate: estRate,
           wholesaleRate: whRate,
@@ -169,7 +165,7 @@ export const updateProductInAllPriceMaps = (
         productId: idStr,
         code: product.slNo,
         productName: cleanName,
-        quantity: product.qty || 1,
+        quantity: typeof product.qty === 'number' ? Math.max(0, product.qty) : 0,
         rate: est,
         estimateRate: est,
         wholesaleRate: wh,
@@ -224,7 +220,7 @@ export const addProductToAllPriceMaps = (
         productId: idStr,
         code: product.slNo,
         productName: cleanName,
-        quantity: product.qty || 1,
+        quantity: typeof product.qty === 'number' ? Math.max(0, product.qty) : 0,
         rate: est,
         estimateRate: est,
         wholesaleRate: wh,

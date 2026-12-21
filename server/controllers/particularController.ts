@@ -16,6 +16,71 @@ import {
 import { isCloudinaryConfigured, uploadToCloudinary, deleteFromCloudinary } from '../config/cloudinary';
 import { extractYearFromDate, getFinancialYear } from '../utils/yearUtils';
 
+// Stock lookup helper by name (case-insensitive) or slNo fallback
+const findProductForStock = async (item: any) => {
+  const rawName = String(item.particular || item.name || '').trim();
+  if (rawName) {
+    const escaped = escapeRegex(rawName);
+    const byName = await Product.findOne({
+      name: { $regex: new RegExp(`^${escaped}$`, 'i') },
+    });
+    if (byName) return byName;
+  }
+  const slNum = Number(item.code || item.slNo);
+  if (Number.isFinite(slNum) && slNum > 0) {
+    return Product.findOne({ slNo: slNum });
+  }
+  return null;
+};
+
+// Validate requested quantities do not exceed available product stock
+const validateStockAvailability = async (
+  newProducts: any[],
+  existingProducts: any[] = []
+): Promise<{ ok: boolean; error?: string }> => {
+  if (!Array.isArray(newProducts) || newProducts.length === 0) return { ok: true };
+
+  const prevQtyByProductId = new Map<string, number>();
+  for (const prevItem of existingProducts || []) {
+    const prevQty = parseFloat(String(prevItem?.quantity || 0)) || 0;
+    if (prevQty <= 0) continue;
+    const prod = await findProductForStock(prevItem);
+    if (prod) {
+      const pid = String(prod._id);
+      prevQtyByProductId.set(pid, (prevQtyByProductId.get(pid) || 0) + prevQty);
+    }
+  }
+
+  const reqByProductId = new Map<string, { prod: any; totalRequested: number }>();
+  for (const item of newProducts) {
+    const reqQty = parseFloat(String(item?.quantity || 0)) || 0;
+    if (reqQty <= 0) continue;
+    const prod = await findProductForStock(item);
+    if (!prod) continue;
+    const pid = String(prod._id);
+    const entry = reqByProductId.get(pid) || { prod, totalRequested: 0 };
+    entry.totalRequested += reqQty;
+    reqByProductId.set(pid, entry);
+  }
+
+  for (const [pid, { prod, totalRequested }] of reqByProductId.entries()) {
+    const currentDbQty = typeof prod.qty === 'number' ? prod.qty : 0;
+    const restoredFromExisting = prevQtyByProductId.get(pid) || 0;
+    const maxAllowed = currentDbQty + restoredFromExisting;
+    if (totalRequested > maxAllowed) {
+      return {
+        ok: false,
+        error:
+          maxAllowed <= 0
+            ? `"${prod.name}" is Out of Stock (0 qty available).`
+            : `Only ${maxAllowed} qty available for "${prod.name}" (Requested: ${totalRequested}).`,
+      };
+    }
+  }
+
+  return { ok: true };
+};
+
 // Stock adjustment helper: Deduct (-1) or Restore (+1)
 // User requirement: Stock should never be negative (epavume stock negative la iruka kudathu)
 const adjustStock = async (products: any[], multiplier: number): Promise<void> => {
@@ -29,15 +94,13 @@ const adjustStock = async (products: any[], multiplier: number): Promise<void> =
     if (soldQty <= 0 && soldPcs <= 0) continue;
 
     try {
-      // Find matching product in Product collection (case-insensitive name match)
-      const escaped = escapeRegex(rawName);
-      const product = await Product.findOne({
-        name: { $regex: new RegExp(`^${escaped}$`, 'i') },
-      });
+      const product = await findProductForStock(item);
+      const lookupName = product?.name || rawName;
+      const escaped = escapeRegex(lookupName);
 
       if (product) {
         if (soldQty > 0) {
-          const currentQty = typeof product.qty === 'number' ? product.qty : 1;
+          const currentQty = typeof product.qty === 'number' ? product.qty : 0;
           const newQty = multiplier < 0 ? Math.max(0, currentQty - soldQty) : currentQty + soldQty;
           product.qty = newQty;
           product.isOutOfStock = newQty <= 0;
@@ -433,6 +496,25 @@ export const createParticular = async (req: Request, res: Response, next: NextFu
       'General'
     ).trim();
 
+    const rawBillPhone = String(resolvedWholesaleCustomer?.mobileNumber || customerPhone || '').trim();
+    if (rawBillPhone && rawBillPhone !== 'N/A' && rawBillPhone !== '-' && !/^\d{10}$/.test(rawBillPhone)) {
+      res.status(400).json({
+        success: false,
+        message: 'Mobile Number must be exactly 10 digits (numbers only).',
+        error: 'Mobile Number must be exactly 10 digits (numbers only).',
+      });
+      return;
+    }
+    const rawBillAadhar = String(customerAadhar || '').trim();
+    if (rawBillAadhar && rawBillAadhar !== 'N/A' && rawBillAadhar !== '-' && !/^\d{12}$/.test(rawBillAadhar)) {
+      res.status(400).json({
+        success: false,
+        message: 'Aadhar Number must be exactly 12 digits (numbers only).',
+        error: 'Aadhar Number must be exactly 12 digits (numbers only).',
+      });
+      return;
+    }
+
     // Auto-create / update Retail Customer ONLY for non-wholesale bills
     if (!isWholesaleBill && trimmedCustName) {
       try {
@@ -529,6 +611,20 @@ export const createParticular = async (req: Request, res: Response, next: NextFu
     };
 
     const finalPaymentMode = isWholesaleBill ? 'CREDIT' : normalizeMode(paymentMode);
+    const isCreatingQuotation =
+      billType === 'QUOTATION' || String(finalBillNo || '').toUpperCase().startsWith('QUO');
+
+    if (!isCreatingQuotation && Array.isArray(products) && products.length > 0) {
+      const stockCheck = await validateStockAvailability(products);
+      if (!stockCheck.ok) {
+        res.status(400).json({
+          success: false,
+          message: stockCheck.error,
+          error: stockCheck.error,
+        });
+        return;
+      }
+    }
 
     const particular = await runWithOptionalTransaction(async (session) => {
       const [created] = await Particular.create(
@@ -709,6 +805,51 @@ export const updateParticular = async (req: Request, res: Response, next: NextFu
         nextWholesaleCustomerId = new mongoose.Types.ObjectId(String(req.body.wholesaleCustomerId));
       } else if (!req.body.wholesaleCustomerId) {
         nextWholesaleCustomerId = null;
+      }
+    }
+
+    const wasQuotationCheck =
+      existing.billType === 'QUOTATION' || String(existing.billNo || '').toUpperCase().startsWith('QUO');
+    const nextBillTypeCheck = req.body.billType !== undefined ? req.body.billType : existing.billType;
+    const nextBillNoCheck = billNo !== undefined ? String(billNo).trim() : existing.billNo;
+    const isNowQuotationCheck =
+      nextBillTypeCheck === 'QUOTATION' || String(nextBillNoCheck || '').toUpperCase().startsWith('QUO');
+
+    if (!isNowQuotationCheck && Array.isArray(products)) {
+      const stockCheck = await validateStockAvailability(
+        products,
+        wasQuotationCheck ? [] : (existing.products || [])
+      );
+      if (!stockCheck.ok) {
+        res.status(400).json({
+          success: false,
+          message: stockCheck.error,
+          error: stockCheck.error,
+        });
+        return;
+      }
+    }
+
+    if (customerPhone !== undefined) {
+      const rawUpdPhone = String(customerPhone || '').trim();
+      if (rawUpdPhone && rawUpdPhone !== 'N/A' && rawUpdPhone !== '-' && !/^\d{10}$/.test(rawUpdPhone)) {
+        res.status(400).json({
+          success: false,
+          message: 'Mobile Number must be exactly 10 digits (numbers only).',
+          error: 'Mobile Number must be exactly 10 digits (numbers only).',
+        });
+        return;
+      }
+    }
+    if (req.body.customerAadhar !== undefined) {
+      const rawUpdAadhar = String(req.body.customerAadhar || '').trim();
+      if (rawUpdAadhar && rawUpdAadhar !== 'N/A' && rawUpdAadhar !== '-' && !/^\d{12}$/.test(rawUpdAadhar)) {
+        res.status(400).json({
+          success: false,
+          message: 'Aadhar Number must be exactly 12 digits (numbers only).',
+          error: 'Aadhar Number must be exactly 12 digits (numbers only).',
+        });
+        return;
       }
     }
 

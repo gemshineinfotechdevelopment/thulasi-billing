@@ -158,6 +158,7 @@ export const CashEntryPage: FC = () => {
 
       await resetForm();
       await loadData(selectedYear);
+      window.dispatchEvent(new Event('thulasi_bill_saved'));
     } catch (err: any) {
       setToast({ open: true, message: err?.message || 'Failed to save Cash Entry.', severity: 'error' });
     } finally {
@@ -186,6 +187,7 @@ export const CashEntryPage: FC = () => {
       }
       setToast({ open: true, message: 'Cash Entry deleted.', severity: 'success' });
       await loadData(selectedYear);
+      window.dispatchEvent(new Event('thulasi_bill_saved'));
     } catch (err: any) {
       setToast({ open: true, message: err?.message || 'Failed to delete Cash Entry.', severity: 'error' });
     }
@@ -326,8 +328,8 @@ export const CashEntryPage: FC = () => {
                     backgroundColor: cashType === 'RECEIPT' ? '#F0FDF4' : '#FEF2F2',
                   }}
                 >
-                  <option value="RECEIPT">Receipt (Cash In)</option>
-                  <option value="PAYMENT">Payment (Cash Out)</option>
+                  <option value="RECEIPT">Receipt (Credit / Cash In)</option>
+                  <option value="PAYMENT">Payment (Debit / Cash Out)</option>
                 </select>
               </Box>
 
@@ -451,8 +453,8 @@ export const CashEntryPage: FC = () => {
                   style={{ fontWeight: 600 }}
                 >
                   <option value="ALL">All Types</option>
-                  <option value="RECEIPT">Receipt (Cash In)</option>
-                  <option value="PAYMENT">Payment (Cash Out)</option>
+                  <option value="RECEIPT">Receipt (Credit / Cash In)</option>
+                  <option value="PAYMENT">Payment (Debit / Cash Out)</option>
                 </select>
               </Box>
 

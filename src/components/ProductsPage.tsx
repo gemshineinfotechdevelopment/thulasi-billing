@@ -29,7 +29,6 @@ import PrintOutlinedIcon from '@mui/icons-material/PrintOutlined';
 import RefreshRoundedIcon from '@mui/icons-material/RefreshRounded';
 import CloudUploadRoundedIcon from '@mui/icons-material/CloudUploadRounded';
 import FileDownloadRoundedIcon from '@mui/icons-material/FileDownloadRounded';
-import ShoppingCartRoundedIcon from '@mui/icons-material/ShoppingCartRounded';
 import CategoryRoundedIcon from '@mui/icons-material/CategoryRounded';
 import * as XLSX from 'xlsx';
 import { ProductsApi, CategoriesApi } from '../services/api';
@@ -173,8 +172,9 @@ export const ProductsPage: FC<ProductsPageProps> = ({
           rate: Number(p.rate) || 0,
           mrp: Number(p.mrp) || 0,
           unit: p.unit || 'Box',
-          qty: p.qty !== undefined && p.qty !== null ? Number(p.qty) : 1,
+          qty: p.qty !== undefined && p.qty !== null ? Math.max(0, Number(p.qty)) : 1,
           pcs: p.pcs !== undefined && p.pcs !== null ? Number(p.pcs) : 0,
+          isOutOfStock: Boolean(p.isOutOfStock || (p.qty !== undefined && p.qty !== null && Number(p.qty) <= 0)),
           productType: (p.productType as ProductType) || 'Retail',
           year: p.year ? Number(p.year) : Number(effectiveYear),
         }));
@@ -212,24 +212,6 @@ export const ProductsPage: FC<ProductsPageProps> = ({
         });
       }
 
-      // 3. Defaults if empty
-      if (catMap.size === 0) {
-        const DEFAULT_CATS = [
-          'One Sound Crackers',
-          'Ground Chakkars',
-          'Flower Pots',
-          'Rockets',
-          'Sparklers',
-          'Fountains',
-          'Novelty Items',
-          'Gift Boxes',
-          'General',
-        ];
-        DEFAULT_CATS.forEach((catName) => {
-          catMap.set(catName.toLowerCase(), { name: catName, color: '#2563EB' });
-        });
-      }
-
       const allUniqueCats = Array.from(catMap.values()).sort((a, b) => a.name.localeCompare(b.name));
       setCategories(allUniqueCats);
     } catch (err) {
@@ -241,6 +223,16 @@ export const ProductsPage: FC<ProductsPageProps> = ({
 
   useEffect(() => {
     fetchProductsAndCategories(selectedYear);
+
+    const handleBillSaved = () => {
+      fetchProductsAndCategories(selectedYear);
+    };
+    window.addEventListener('thulasi_bill_saved', handleBillSaved);
+    window.addEventListener('thulasi_products_updated', handleBillSaved);
+    return () => {
+      window.removeEventListener('thulasi_bill_saved', handleBillSaved);
+      window.removeEventListener('thulasi_products_updated', handleBillSaved);
+    };
   }, [selectedYear]);
 
   // Listen to Global Year change
@@ -547,6 +539,7 @@ export const ProductsPage: FC<ProductsPageProps> = ({
         });
       }
       setOpenModal(false);
+      window.dispatchEvent(new Event('thulasi_products_updated'));
       fetchProductsAndCategories(selectedYear);
     } catch (err: any) {
       console.error('Failed to save product:', err);
@@ -941,33 +934,6 @@ export const ProductsPage: FC<ProductsPageProps> = ({
 
         {/* Inner Content Area */}
         <Box sx={{ p: { xs: 1, sm: 1.5 }, bgcolor: '#F0F5FA' }}>
-          {/* Active Sub-Page Notification Banner */}
-          <Alert
-            severity="info"
-            icon={<ShoppingCartRoundedIcon sx={{ fontSize: 18, color: '#16A34A' }} />}
-            sx={{
-              mb: 1,
-              py: 0.3,
-              borderRadius: '3px',
-              border: '1px solid #BBF7D0',
-              bgcolor: '#F0FDF4',
-              fontSize: '12px',
-            }}
-          >
-            <Typography
-              component="span"
-              sx={{
-                fontWeight: 800,
-                fontSize: '12px',
-                color: '#15803D',
-              }}
-            >
-              🛒 Product - Retail Sales (product-Retail sales)
-            </Typography>
-            <Typography component="span" sx={{ fontSize: '11.5px', color: '#475569', ml: 1 }}>
-              — Active separate page view. Ready for your custom content and configurations.
-            </Typography>
-          </Alert>
           {/* Top Control Bar */}
           <Box
             sx={{
@@ -1221,12 +1187,6 @@ export const ProductsPage: FC<ProductsPageProps> = ({
                     <TableCell sx={{ width: '75px', textAlign: 'center', fontWeight: 700, bgcolor: '#DCE7F5', color: '#0F172A', fontSize: '12px' }}>
                       Qty
                     </TableCell>
-                    <TableCell sx={{ width: '75px', textAlign: 'center', fontWeight: 700, bgcolor: '#DCE7F5', color: '#0F172A', fontSize: '12px' }}>
-                      Pcs
-                    </TableCell>
-                    <TableCell sx={{ width: '95px', textAlign: 'center', fontWeight: 700, bgcolor: '#DCE7F5', color: '#0F172A', fontSize: '12px' }}>
-                      Total Pcs (Qty×Pcs)
-                    </TableCell>
                     <TableCell sx={{ width: '105px', textAlign: 'center', fontWeight: 700, bgcolor: '#DCE7F5', color: '#0F172A', fontSize: '12px' }}>
                       Status
                     </TableCell>
@@ -1238,13 +1198,13 @@ export const ProductsPage: FC<ProductsPageProps> = ({
                 <TableBody>
                   {loading ? (
                     <TableRow>
-                      <TableCell colSpan={10} align="center" sx={{ py: 6 }}>
+                      <TableCell colSpan={8} align="center" sx={{ py: 6 }}>
                         <CircularProgress size={24} sx={{ color: '#1E40AF' }} />
                       </TableCell>
                     </TableRow>
                   ) : filteredProducts.length === 0 ? (
                     <TableRow>
-                      <TableCell colSpan={10} align="center" sx={{ py: 5, color: '#64748B', fontSize: '12px' }}>
+                      <TableCell colSpan={8} align="center" sx={{ py: 5, color: '#64748B', fontSize: '12px' }}>
                         {searchTerm ? 'No products match your search.' : `No ${activeTabType} products found. Click "+ Add Product" or "Bulk Upload" to add.`}
                       </TableCell>
                     </TableRow>
@@ -1254,8 +1214,6 @@ export const ProductsPage: FC<ProductsPageProps> = ({
                       const isChecked = selectedIds.includes(pId);
                       const isOut = Boolean(p.isOutOfStock || (typeof p.qty === 'number' && p.qty <= 0));
                       const curQty = typeof p.qty === 'number' ? p.qty : (isOut ? 0 : 1);
-                      const curPcs = typeof p.pcs === 'number' ? p.pcs : 0;
-                      const totalPcs = isOut ? 0 : curQty * curPcs;
 
                       return (
                         <TableRow
@@ -1308,6 +1266,12 @@ export const ProductsPage: FC<ProductsPageProps> = ({
                                     setProducts((prev) =>
                                       prev.map((item) => ((item._id || item.id) === pId ? { ...item, qty: val, isOutOfStock: outStatus } : item))
                                     );
+                                    updateProductInAllPriceMaps(
+                                      { id: pId, _id: pId, name: p.name, slNo: p.slNo, qty: val, rate: p.rate },
+                                      p.name,
+                                      selectedYear
+                                    );
+                                    window.dispatchEvent(new Event('thulasi_products_updated'));
                                     setToast({
                                       open: true,
                                       message: `Updated "${p.name}" to ${val} Qty${outStatus ? ' (OUT OF STOCK)' : ''}`,
@@ -1339,59 +1303,6 @@ export const ProductsPage: FC<ProductsPageProps> = ({
                             />
                           </TableCell>
 
-                          {/* Pcs Column (Editable directly inline) */}
-                          <TableCell sx={{ textAlign: 'center', p: 0.5 }}>
-                            <input
-                              type="number"
-                              min="0"
-                              defaultValue={p.pcs ?? 0}
-                              key={`pcs-${pId}-${p.pcs}`}
-                              onBlur={async (e) => {
-                                const val = Math.max(0, parseInt(e.target.value, 10) || 0);
-                                if (val !== (p.pcs ?? 0)) {
-                                  try {
-                                    await ProductsApi.update(pId, { pcs: val });
-                                    setProducts((prev) =>
-                                      prev.map((item) => ((item._id || item.id) === pId ? { ...item, pcs: val } : item))
-                                    );
-                                    setToast({
-                                      open: true,
-                                      message: `Updated "${p.name}" to ${val} Pcs`,
-                                      severity: 'success',
-                                    });
-                                  } catch (err) {
-                                    console.error('Failed to update pcs:', err);
-                                  }
-                                }
-                              }}
-                              onKeyDown={(e) => {
-                                if (e.key === 'Enter') {
-                                  (e.target as HTMLElement).blur();
-                                }
-                              }}
-                              style={{
-                                width: '55px',
-                                textAlign: 'center',
-                                fontWeight: 800,
-                                fontSize: '12.5px',
-                                color: '#1D4ED8',
-                                backgroundColor: '#EFF6FF',
-                                border: '1px solid #BFDBFE',
-                                borderRadius: '4px',
-                                padding: '2px 4px',
-                                outline: 'none',
-                              }}
-                              title="Pieces per unit"
-                            />
-                          </TableCell>
-
-                          {/* Total Pcs Column (Qty × Pcs) */}
-                          <TableCell sx={{ textAlign: 'center' }}>
-                            <Typography sx={{ fontSize: '12.5px', fontWeight: 800, color: isOut ? '#94A3B8' : '#4338CA' }}>
-                              {totalPcs.toLocaleString('en-IN')} Pcs
-                            </Typography>
-                          </TableCell>
-
                           {/* Stock Status Badge (Click to toggle In Stock / Out of Stock) */}
                           <TableCell sx={{ textAlign: 'center' }}>
                             <Chip
@@ -1407,6 +1318,12 @@ export const ProductsPage: FC<ProductsPageProps> = ({
                                       ((item._id || item.id) === pId ? { ...item, isOutOfStock: nextOut, qty: nextQty } : item)
                                     )
                                   );
+                                  updateProductInAllPriceMaps(
+                                    { id: pId, _id: pId, name: p.name, slNo: p.slNo, qty: nextQty, rate: p.rate },
+                                    p.name,
+                                    selectedYear
+                                  );
+                                  window.dispatchEvent(new Event('thulasi_products_updated'));
                                   setToast({
                                     open: true,
                                     message: `Marked "${p.name}" as ${nextOut ? 'OUT OF STOCK' : 'IN STOCK'}`,
@@ -1608,42 +1525,26 @@ export const ProductsPage: FC<ProductsPageProps> = ({
               </select>
             </Box>
 
-            {/* Quantity and Pcs */}
-            <Box sx={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 1.5 }}>
-              <Box>
-                <Typography sx={{ fontSize: '11.5px', fontWeight: 700, color: '#334155', mb: 0.5 }}>
-                  Qty: *
-                </Typography>
-                <input
-                  type="number"
-                  min="0"
-                  value={productQty}
-                  onChange={(e) => {
-                    const q = Math.max(0, Number(e.target.value) || 0);
-                    setProductQty(q);
-                    setProductIsOutOfStock(q === 0);
-                  }}
-                  className="erp-input"
-                  style={{ width: '100%', fontSize: '12px', padding: '6px 8px', fontWeight: 700 }}
-                />
-              </Box>
-
-              <Box>
-                <Typography sx={{ fontSize: '11.5px', fontWeight: 700, color: '#334155', mb: 0.5 }}>
-                  Pcs:
-                </Typography>
-                <input
-                  type="number"
-                  min="0"
-                  value={productPcs}
-                  onChange={(e) => setProductPcs(Math.max(0, Number(e.target.value) || 0))}
-                  className="erp-input"
-                  style={{ width: '100%', fontSize: '12px', padding: '6px 8px', fontWeight: 700 }}
-                />
-              </Box>
+            {/* Quantity */}
+            <Box>
+              <Typography sx={{ fontSize: '11.5px', fontWeight: 700, color: '#334155', mb: 0.5 }}>
+                Qty: *
+              </Typography>
+              <input
+                type="number"
+                min="0"
+                value={productQty}
+                onChange={(e) => {
+                  const q = Math.max(0, Number(e.target.value) || 0);
+                  setProductQty(q);
+                  setProductIsOutOfStock(q === 0);
+                }}
+                className="erp-input"
+                style={{ width: '100%', fontSize: '12px', padding: '6px 8px', fontWeight: 700 }}
+              />
             </Box>
 
-            {/* Total Pcs (Qty × Pcs) helper & Out of Stock Toggle */}
+            {/* Stock Status & Out of Stock Toggle */}
             <Box
               sx={{
                 p: 1.2,
@@ -1657,10 +1558,10 @@ export const ProductsPage: FC<ProductsPageProps> = ({
             >
               <Box>
                 <Typography sx={{ fontSize: '11.5px', fontWeight: 700, color: productIsOutOfStock || productQty <= 0 ? '#991B1B' : '#15803D' }}>
-                  Total Pieces (Qty × Pcs):
+                  Stock Status:
                 </Typography>
-                <Typography sx={{ fontSize: '14px', fontWeight: 800, color: productIsOutOfStock || productQty <= 0 ? '#DC2626' : '#16A34A' }}>
-                  {productIsOutOfStock || productQty <= 0 ? '0 Pcs (Out of Stock)' : `${productQty * productPcs} Pcs (${productQty} × ${productPcs})`}
+                <Typography sx={{ fontSize: '13px', fontWeight: 800, color: productIsOutOfStock || productQty <= 0 ? '#DC2626' : '#16A34A' }}>
+                  {productIsOutOfStock || productQty <= 0 ? 'Out of Stock (0 Qty)' : `In Stock (${productQty} ${productUnit || 'Box'})`}
                 </Typography>
               </Box>
 

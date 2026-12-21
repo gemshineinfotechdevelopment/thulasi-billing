@@ -157,6 +157,7 @@ export const JournalEntryPage: FC = () => {
 
       await resetForm();
       await loadData(selectedYear);
+      window.dispatchEvent(new Event('thulasi_bill_saved'));
     } catch (err: any) {
       setToast({ open: true, message: err?.message || 'Failed to save Journal Entry.', severity: 'error' });
     } finally {
@@ -184,6 +185,7 @@ export const JournalEntryPage: FC = () => {
       }
       setToast({ open: true, message: 'Journal Entry deleted.', severity: 'success' });
       await loadData(selectedYear);
+      window.dispatchEvent(new Event('thulasi_bill_saved'));
     } catch (err: any) {
       setToast({ open: true, message: err?.message || 'Failed to delete Journal Entry.', severity: 'error' });
     }

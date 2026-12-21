@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo, type FC } from 'react';
+import { useState, useEffect, useMemo, useRef, type FC } from 'react';
 import {
   Box,
   Typography,
@@ -14,12 +14,20 @@ import {
   Chip,
   Snackbar,
   Alert,
+  Dialog,
+  DialogTitle,
+  DialogContent,
+  DialogActions,
+  Tooltip,
 } from '@mui/material';
 import AddRoundedIcon from '@mui/icons-material/AddRounded';
 import DeleteOutlineRoundedIcon from '@mui/icons-material/DeleteOutlineRounded';
 import RefreshRoundedIcon from '@mui/icons-material/RefreshRounded';
 import SaveRoundedIcon from '@mui/icons-material/SaveRounded';
 import AddShoppingCartRoundedIcon from '@mui/icons-material/AddShoppingCartRounded';
+import VisibilityOutlinedIcon from '@mui/icons-material/VisibilityOutlined';
+import EditRoundedIcon from '@mui/icons-material/EditRounded';
+import ClearRoundedIcon from '@mui/icons-material/ClearRounded';
 import {
   ProductsApi,
   InventoryApi,
@@ -38,6 +46,8 @@ export const PurchaseEntryPage: FC = () => {
   const [saving, setSaving] = useState<boolean>(false);
 
   // Form states
+  const formRef = useRef<HTMLFieldSetElement | null>(null);
+  const [editingPurchaseId, setEditingPurchaseId] = useState<string | null>(null);
   const [purchaseNo, setPurchaseNo] = useState<string>('');
   const [date, setDate] = useState<string>(getTodayIso);
   const [supplierName, setSupplierName] = useState<string>('');
@@ -51,6 +61,9 @@ export const PurchaseEntryPage: FC = () => {
   const [itemRate, setItemRate] = useState<string>('0');
   const [items, setItems] = useState<PurchaseEntryItemPayload[]>([]);
   const [searchTerm, setSearchTerm] = useState<string>('');
+
+  // Details view dialog state
+  const [detailsEntry, setDetailsEntry] = useState<PurchaseEntryRecord | null>(null);
 
   const [toast, setToast] = useState<{ open: boolean; message: string; severity: 'success' | 'error' }>({
     open: false,
@@ -104,19 +117,39 @@ export const PurchaseEntryPage: FC = () => {
       (p) => String(p.name || '').trim().toLowerCase() === cleanName.toLowerCase()
     );
 
-    const newItem: PurchaseEntryItemPayload = {
-      productId: matchedProduct ? String(matchedProduct._id || matchedProduct.id || '') : '',
-      productName: matchedProduct ? matchedProduct.name : cleanName,
-      sku: matchedProduct ? matchedProduct.sku || String(matchedProduct.slNo || '') : '',
-      category: matchedProduct?.category || 'General',
-      unit: 'Case',
-      quantity: cases,
-      pcs: Number(matchedProduct?.pcs) || 0,
-      rate,
-      amount: Math.round(cases * rate * 100) / 100,
-    };
+    const finalName = matchedProduct ? matchedProduct.name : cleanName;
+    const finalNameLower = finalName.trim().toLowerCase();
 
-    setItems((prev) => [...prev, newItem]);
+    setItems((prev) => {
+      const existingIdx = prev.findIndex((it) => it.productName.trim().toLowerCase() === finalNameLower);
+      if (existingIdx !== -1) {
+        return prev.map((it, idx) => {
+          if (idx !== existingIdx) return it;
+          const mergedCases = (Number(it.quantity) || 0) + cases;
+          const effectiveRate = rate > 0 ? rate : (Number(it.rate) || 0);
+          return {
+            ...it,
+            quantity: mergedCases,
+            rate: effectiveRate,
+            amount: Math.round(mergedCases * effectiveRate * 100) / 100,
+          };
+        });
+      }
+      return [
+        ...prev,
+        {
+          productId: matchedProduct ? String(matchedProduct._id || matchedProduct.id || '') : '',
+          productName: finalName,
+          sku: matchedProduct ? matchedProduct.sku || String(matchedProduct.slNo || '') : '',
+          category: matchedProduct?.category || 'General',
+          unit: 'Case',
+          quantity: cases,
+          pcs: Number(matchedProduct?.pcs) || 0,
+          rate,
+          amount: Math.round(cases * rate * 100) / 100,
+        },
+      ];
+    });
     setProductNameInput('');
     setItemCase('1');
     setItemRate('0');
@@ -124,6 +157,34 @@ export const PurchaseEntryPage: FC = () => {
 
   const handleRemoveItem = (idx: number) => {
     setItems((prev) => prev.filter((_, i) => i !== idx));
+  };
+
+  const handleUpdateStagedItem = (idx: number, field: 'quantity' | 'rate', rawVal: string) => {
+    const num = parseFloat(rawVal);
+    setItems((prev) =>
+      prev.map((it, i) => {
+        if (i !== idx) return it;
+        const nextQty = field === 'quantity' ? Math.max(0, isNaN(num) ? 0 : num) : Number(it.quantity) || 0;
+        const nextRate = field === 'rate' ? Math.max(0, isNaN(num) ? 0 : num) : Number(it.rate) || 0;
+        return {
+          ...it,
+          quantity: nextQty,
+          rate: nextRate,
+          amount: Math.round(nextQty * nextRate * 100) / 100,
+        };
+      })
+    );
+  };
+
+  const resetPurchaseForm = () => {
+    setEditingPurchaseId(null);
+    setPurchaseNo('');
+    setDate(getTodayIso());
+    setSupplierName('');
+    setInvoiceNo('');
+    setDestination('Godown');
+    setNotes('');
+    setItems([]);
   };
 
   const totalPurchaseAmount = useMemo(
@@ -136,36 +197,46 @@ export const PurchaseEntryPage: FC = () => {
       setToast({ open: true, message: 'Please enter Supplier Name.', severity: 'error' });
       return;
     }
-    if (items.length === 0) {
-      setToast({ open: true, message: 'Please add at least one product to Purchase Entry.', severity: 'error' });
+    const validItems = items.filter((i) => Number(i.quantity) > 0);
+    if (validItems.length === 0) {
+      setToast({ open: true, message: 'Please add at least one product with Case > 0.', severity: 'error' });
       return;
     }
 
     setSaving(true);
     try {
-      await InventoryApi.createPurchase({
+      const payload = {
         purchaseNo: purchaseNo.trim(),
         date,
         supplierName: supplierName.trim(),
         invoiceNo: invoiceNo.trim(),
         destination,
-        items,
-        totalAmount: totalPurchaseAmount,
+        items: validItems,
+        totalAmount: validItems.reduce((sum, i) => sum + (Number(i.amount) || 0), 0),
         notes: notes.trim(),
         year: selectedYear,
-      });
+      };
 
-      setToast({
-        open: true,
-        message: `Purchase Entry saved! Stock added to ${destination}.`,
-        severity: 'success',
-      });
-      setPurchaseNo('');
-      setSupplierName('');
-      setInvoiceNo('');
-      setNotes('');
-      setItems([]);
+      if (editingPurchaseId) {
+        await InventoryApi.updatePurchase(editingPurchaseId, payload);
+        setToast({
+          open: true,
+          message: `Purchase Entry ${purchaseNo || ''} updated and stock adjusted!`,
+          severity: 'success',
+        });
+      } else {
+        await InventoryApi.createPurchase(payload);
+        setToast({
+          open: true,
+          message: `Purchase Entry saved! Stock added to ${destination}.`,
+          severity: 'success',
+        });
+      }
+
+      resetPurchaseForm();
       await loadData(selectedYear);
+      window.dispatchEvent(new Event('thulasi_bill_saved'));
+      window.dispatchEvent(new Event('thulasi_products_updated'));
     } catch (err: any) {
       setToast({ open: true, message: err?.message || 'Failed to save Purchase Entry.', severity: 'error' });
     } finally {
@@ -173,13 +244,40 @@ export const PurchaseEntryPage: FC = () => {
     }
   };
 
+  const handleEditPurchase = (entry: PurchaseEntryRecord) => {
+    if (!entry._id) return;
+    setEditingPurchaseId(entry._id);
+    setPurchaseNo(entry.purchaseNo || '');
+    setDate(entry.date || getTodayIso());
+    setSupplierName(entry.supplierName || '');
+    setInvoiceNo(entry.invoiceNo || '');
+    setDestination(entry.destination === 'Shop' ? 'Shop' : 'Godown');
+    setNotes(entry.notes || '');
+    setItems(
+      (entry.items || []).map((it) => ({
+        ...it,
+        unit: it.unit || 'Case',
+        quantity: Number(it.quantity) || 0,
+        rate: Number(it.rate) || 0,
+        amount: Number(it.amount) || Math.round((Number(it.quantity) || 0) * (Number(it.rate) || 0) * 100) / 100,
+      }))
+    );
+    setDetailsEntry(null);
+    formRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  };
+
   const handleDeletePurchase = async (entry: PurchaseEntryRecord) => {
     if (!entry._id) return;
     if (!window.confirm(`Delete Purchase Entry ${entry.purchaseNo}? This will reverse added stock.`)) return;
     try {
       await InventoryApi.deletePurchase(entry._id);
+      if (editingPurchaseId === entry._id) {
+        resetPurchaseForm();
+      }
       setToast({ open: true, message: 'Purchase Entry deleted and stock reversed.', severity: 'success' });
       await loadData(selectedYear);
+      window.dispatchEvent(new Event('thulasi_bill_saved'));
+      window.dispatchEvent(new Event('thulasi_products_updated'));
     } catch (err: any) {
       setToast({ open: true, message: err?.message || 'Failed to delete purchase entry.', severity: 'error' });
     }
@@ -238,8 +336,10 @@ export const PurchaseEntryPage: FC = () => {
 
         <Box sx={{ p: { xs: 1, sm: 1.5 }, bgcolor: '#F0F5FA', display: 'flex', flexDirection: 'column', gap: 1.5 }}>
           {/* Purchase Entry Form */}
-          <fieldset className="erp-fieldset">
-            <legend className="erp-legend">New Purchase Entry (Inward Stock)</legend>
+          <fieldset ref={formRef} className="erp-fieldset">
+            <legend className="erp-legend">
+              {editingPurchaseId ? `Edit Purchase Entry (${purchaseNo || 'Selected'})` : 'New Purchase Entry (Inward Stock)'}
+            </legend>
 
             <Box
               sx={{
@@ -430,9 +530,28 @@ export const PurchaseEntryPage: FC = () => {
                         <TableCell>{idx + 1}</TableCell>
                         <TableCell sx={{ fontWeight: 600 }}>{item.productName}</TableCell>
                         <TableCell align="center">{item.unit || 'Case'}</TableCell>
-                        <TableCell align="right" sx={{ fontWeight: 700 }}>{item.quantity}</TableCell>
-                        <TableCell align="right">₹{item.rate.toFixed(2)}</TableCell>
-                        <TableCell align="right" sx={{ fontWeight: 700 }}>₹{item.amount.toFixed(2)}</TableCell>
+                        <TableCell align="right">
+                          <input
+                            type="number"
+                            min={1}
+                            value={item.quantity}
+                            onChange={(e) => handleUpdateStagedItem(idx, 'quantity', e.target.value)}
+                            className="erp-input"
+                            style={{ width: '72px', textAlign: 'right', fontWeight: 700, padding: '2px 6px' }}
+                          />
+                        </TableCell>
+                        <TableCell align="right">
+                          <input
+                            type="number"
+                            min={0}
+                            step="0.01"
+                            value={item.rate}
+                            onChange={(e) => handleUpdateStagedItem(idx, 'rate', e.target.value)}
+                            className="erp-input"
+                            style={{ width: '88px', textAlign: 'right', padding: '2px 6px' }}
+                          />
+                        </TableCell>
+                        <TableCell align="right" sx={{ fontWeight: 700 }}>₹{Number(item.amount || 0).toFixed(2)}</TableCell>
                         <TableCell align="center">
                           <IconButton size="small" color="error" onClick={() => handleRemoveItem(idx)}>
                             <DeleteOutlineRoundedIcon sx={{ fontSize: 16 }} />
@@ -454,10 +573,27 @@ export const PurchaseEntryPage: FC = () => {
                 onChange={(e) => setNotes(e.target.value)}
                 style={{ flex: 1, minWidth: '220px' }}
               />
-              <Box sx={{ display: 'flex', alignItems: 'center', gap: 2 }}>
+              <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, flexWrap: 'wrap' }}>
                 <Typography sx={{ fontSize: '13.5px', fontWeight: 800, color: '#0F172A' }}>
                   Total: ₹{totalPurchaseAmount.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
                 </Typography>
+                {editingPurchaseId && (
+                  <Button
+                    variant="outlined"
+                    size="small"
+                    startIcon={<ClearRoundedIcon sx={{ fontSize: 14 }} />}
+                    onClick={resetPurchaseForm}
+                    sx={{
+                      borderColor: '#94A3B8',
+                      color: '#334155',
+                      textTransform: 'none',
+                      fontWeight: 700,
+                      fontSize: '12px',
+                    }}
+                  >
+                    Cancel Edit
+                  </Button>
+                )}
                 <Button
                   variant="contained"
                   startIcon={saving ? <CircularProgress size={14} color="inherit" /> : <SaveRoundedIcon />}
@@ -471,7 +607,7 @@ export const PurchaseEntryPage: FC = () => {
                     '&:hover': { bgcolor: '#580e34' },
                   }}
                 >
-                  {saving ? 'Saving...' : 'Save Purchase Entry'}
+                  {saving ? 'Saving...' : editingPurchaseId ? 'Update Purchase Entry' : 'Save Purchase Entry'}
                 </Button>
               </Box>
             </Box>
@@ -508,7 +644,6 @@ export const PurchaseEntryPage: FC = () => {
                     <TableCell sx={{ bgcolor: '#DCE7F5', fontWeight: 700 }}>Supplier Name</TableCell>
                     <TableCell sx={{ bgcolor: '#DCE7F5', fontWeight: 700 }}>Invoice #</TableCell>
                     <TableCell align="center" sx={{ bgcolor: '#DCE7F5', fontWeight: 700 }}>Destination</TableCell>
-                    <TableCell align="left" sx={{ bgcolor: '#DCE7F5', fontWeight: 700 }}>Purchased Products (Case)</TableCell>
                     <TableCell align="center" sx={{ bgcolor: '#DCE7F5', fontWeight: 700 }}>Total Case</TableCell>
                     <TableCell align="right" sx={{ bgcolor: '#DCE7F5', fontWeight: 700 }}>Total (₹)</TableCell>
                     <TableCell align="center" sx={{ bgcolor: '#DCE7F5', fontWeight: 700 }}>Action</TableCell>
@@ -517,13 +652,13 @@ export const PurchaseEntryPage: FC = () => {
                 <TableBody>
                   {loading ? (
                     <TableRow>
-                      <TableCell colSpan={9} align="center" sx={{ py: 3 }}>
+                      <TableCell colSpan={8} align="center" sx={{ py: 3 }}>
                         <CircularProgress size={22} sx={{ color: '#1E40AF' }} />
                       </TableCell>
                     </TableRow>
                   ) : filteredPurchases.length === 0 ? (
                     <TableRow>
-                      <TableCell colSpan={9} align="center" sx={{ py: 3, color: '#64748B' }}>
+                      <TableCell colSpan={8} align="center" sx={{ py: 3, color: '#64748B' }}>
                         No purchase entries recorded for {selectedYear}.
                       </TableCell>
                     </TableRow>
@@ -549,19 +684,26 @@ export const PurchaseEntryPage: FC = () => {
                             }}
                           />
                         </TableCell>
-                        <TableCell sx={{ fontSize: '11.5px', color: '#334155' }}>
-                          {(entry.items || [])
-                            .map((it) => `${it.productName} (${it.quantity} Case)`)
-                            .join(', ') || '-'}
-                        </TableCell>
                         <TableCell align="center" sx={{ fontWeight: 700 }}>{totalCases}</TableCell>
                         <TableCell align="right" sx={{ fontWeight: 800, color: '#0F172A' }}>
                           ₹{Number(entry.totalAmount || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
                         </TableCell>
-                        <TableCell align="center">
-                          <IconButton size="small" color="error" onClick={() => handleDeletePurchase(entry)}>
-                            <DeleteOutlineRoundedIcon sx={{ fontSize: 16 }} />
-                          </IconButton>
+                        <TableCell align="center" sx={{ whiteSpace: 'nowrap' }}>
+                          <Tooltip title="View Purchased Products Details" arrow>
+                            <IconButton size="small" color="primary" onClick={() => setDetailsEntry(entry)}>
+                              <VisibilityOutlinedIcon sx={{ fontSize: 16 }} />
+                            </IconButton>
+                          </Tooltip>
+                          <Tooltip title="Edit Purchase Entry" arrow>
+                            <IconButton size="small" sx={{ color: '#0369A1' }} onClick={() => handleEditPurchase(entry)}>
+                              <EditRoundedIcon sx={{ fontSize: 16 }} />
+                            </IconButton>
+                          </Tooltip>
+                          <Tooltip title="Delete Purchase Entry" arrow>
+                            <IconButton size="small" color="error" onClick={() => handleDeletePurchase(entry)}>
+                              <DeleteOutlineRoundedIcon sx={{ fontSize: 16 }} />
+                            </IconButton>
+                          </Tooltip>
                         </TableCell>
                       </TableRow>
                       );
@@ -573,6 +715,152 @@ export const PurchaseEntryPage: FC = () => {
           </fieldset>
         </Box>
       </Box>
+
+      {/* Purchase Entry Details Modal */}
+      <Dialog
+        open={Boolean(detailsEntry)}
+        onClose={() => setDetailsEntry(null)}
+        maxWidth="md"
+        fullWidth
+        slotProps={{
+          paper: {
+            sx: {
+              borderRadius: '4px',
+              border: '1px solid #9BB3CC',
+            },
+          },
+        }}
+      >
+        <DialogTitle
+          sx={{
+            py: 1,
+            px: 1.5,
+            fontSize: '13.5px',
+            fontWeight: 800,
+            background: 'linear-gradient(180deg, #E6F0FA 0%, #D2E4F6 100%)',
+            borderBottom: '1px solid #A8C2DC',
+            color: '#0F172A',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+          }}
+        >
+          <span>Purchase Entry Details — {detailsEntry?.purchaseNo}</span>
+          {detailsEntry?.destination && (
+            <Chip
+              size="small"
+              label={detailsEntry.destination}
+              sx={{
+                height: '20px',
+                fontSize: '11px',
+                fontWeight: 700,
+                bgcolor: detailsEntry.destination === 'Godown' ? '#FEF3C7' : '#DCFCE7',
+                color: detailsEntry.destination === 'Godown' ? '#92400E' : '#166534',
+              }}
+            />
+          )}
+        </DialogTitle>
+        <DialogContent sx={{ p: 2, bgcolor: '#F8FAFC' }}>
+          {detailsEntry && (
+            <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.5 }}>
+              <Box
+                sx={{
+                  display: 'grid',
+                  gridTemplateColumns: { xs: 'repeat(2, 1fr)', sm: 'repeat(4, 1fr)' },
+                  gap: 1.2,
+                  p: 1.2,
+                  bgcolor: '#FFFFFF',
+                  border: '1px solid #CBD5E1',
+                  borderRadius: '4px',
+                }}
+              >
+                <Box>
+                  <Typography sx={{ fontSize: '10.5px', color: '#64748B', fontWeight: 700 }}>Purchase #</Typography>
+                  <Typography sx={{ fontSize: '12.5px', color: '#1E40AF', fontWeight: 800 }}>{detailsEntry.purchaseNo}</Typography>
+                </Box>
+                <Box>
+                  <Typography sx={{ fontSize: '10.5px', color: '#64748B', fontWeight: 700 }}>Date</Typography>
+                  <Typography sx={{ fontSize: '12.5px', color: '#0F172A', fontWeight: 700 }}>{detailsEntry.date}</Typography>
+                </Box>
+                <Box>
+                  <Typography sx={{ fontSize: '10.5px', color: '#64748B', fontWeight: 700 }}>Supplier Name</Typography>
+                  <Typography sx={{ fontSize: '12.5px', color: '#0F172A', fontWeight: 700 }}>{detailsEntry.supplierName}</Typography>
+                </Box>
+                <Box>
+                  <Typography sx={{ fontSize: '10.5px', color: '#64748B', fontWeight: 700 }}>Invoice #</Typography>
+                  <Typography sx={{ fontSize: '12.5px', color: '#0F172A', fontWeight: 700 }}>{detailsEntry.invoiceNo || '-'}</Typography>
+                </Box>
+              </Box>
+
+              <TableContainer sx={{ bgcolor: '#FFFFFF', border: '1px solid #B0C4DE', borderRadius: '3px' }}>
+                <Table size="small">
+                  <TableHead>
+                    <TableRow sx={{ bgcolor: '#DCE7F5' }}>
+                      <TableCell sx={{ fontWeight: 700 }}>#</TableCell>
+                      <TableCell sx={{ fontWeight: 700 }}>Product Name</TableCell>
+                      <TableCell align="center" sx={{ fontWeight: 700 }}>Unit</TableCell>
+                      <TableCell align="right" sx={{ fontWeight: 700 }}>Case</TableCell>
+                      <TableCell align="right" sx={{ fontWeight: 700 }}>Rate (₹)</TableCell>
+                      <TableCell align="right" sx={{ fontWeight: 700 }}>Amount (₹)</TableCell>
+                    </TableRow>
+                  </TableHead>
+                  <TableBody>
+                    {(detailsEntry.items || []).map((it, idx) => (
+                      <TableRow key={`${it.productName}-${idx}`} hover>
+                        <TableCell>{idx + 1}</TableCell>
+                        <TableCell sx={{ fontWeight: 600 }}>{it.productName}</TableCell>
+                        <TableCell align="center">{it.unit || 'Case'}</TableCell>
+                        <TableCell align="right" sx={{ fontWeight: 700 }}>{it.quantity}</TableCell>
+                        <TableCell align="right">₹{Number(it.rate || 0).toFixed(2)}</TableCell>
+                        <TableCell align="right" sx={{ fontWeight: 700 }}>
+                          ₹{Number(it.amount || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                    <TableRow sx={{ bgcolor: '#F1F5F9' }}>
+                      <TableCell colSpan={3} align="right" sx={{ fontWeight: 800 }}>Total:</TableCell>
+                      <TableCell align="right" sx={{ fontWeight: 800 }}>
+                        {(detailsEntry.items || []).reduce((s, it) => s + (Number(it.quantity) || 0), 0)}
+                      </TableCell>
+                      <TableCell />
+                      <TableCell align="right" sx={{ fontWeight: 800, color: '#0F172A' }}>
+                        ₹{Number(detailsEntry.totalAmount || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                      </TableCell>
+                    </TableRow>
+                  </TableBody>
+                </Table>
+              </TableContainer>
+
+              {detailsEntry.notes && (
+                <Typography sx={{ fontSize: '12px', color: '#475569' }}>
+                  <b>Notes:</b> {detailsEntry.notes}
+                </Typography>
+              )}
+            </Box>
+          )}
+        </DialogContent>
+        <DialogActions sx={{ px: 2, py: 1, bgcolor: '#EDF2F7', borderTop: '1px solid #CBD5E1' }}>
+          {detailsEntry && (
+            <Button
+              size="small"
+              variant="outlined"
+              startIcon={<EditRoundedIcon sx={{ fontSize: 14 }} />}
+              onClick={() => handleEditPurchase(detailsEntry)}
+              sx={{ textTransform: 'none', fontWeight: 700, borderColor: '#0369A1', color: '#0369A1' }}
+            >
+              Edit Entry
+            </Button>
+          )}
+          <Button
+            size="small"
+            variant="contained"
+            onClick={() => setDetailsEntry(null)}
+            sx={{ textTransform: 'none', fontWeight: 700, bgcolor: '#1E40AF' }}
+          >
+            Close
+          </Button>
+        </DialogActions>
+      </Dialog>
 
       <Snackbar open={toast.open} autoHideDuration={3500} onClose={() => setToast((p) => ({ ...p, open: false }))}>
         <Alert severity={toast.severity} onClose={() => setToast((p) => ({ ...p, open: false }))}>

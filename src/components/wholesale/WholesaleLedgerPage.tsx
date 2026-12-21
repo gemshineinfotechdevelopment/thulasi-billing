@@ -273,19 +273,30 @@ export const WholesaleLedgerPage: FC<WholesaleLedgerPageProps> = ({
         <head>
           <title>Customer Ledger - ${esc(cust.customerName)}</title>
           <style>
-            body { font-family: Arial, sans-serif; color: #0F172A; margin: 20px; font-size: 12px; }
-            .header { border-bottom: 2px solid #1E3A8A; padding-bottom: 10px; margin-bottom: 14px; display: flex; justify-content: space-between; }
-            .title { font-size: 18px; font-weight: 800; color: #1E3A8A; }
-            .meta-box { background: #F8FAFC; border: 1px solid #CBD5E1; padding: 10px; border-radius: 4px; margin-bottom: 14px; display: flex; justify-content: space-between; gap: 20px; }
-            .summary-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-bottom: 14px; }
-            .card { border: 1px solid #CBD5E1; border-radius: 4px; padding: 8px 10px; background: #FFFFFF; }
-            .card-label { font-size: 10px; color: #64748B; text-transform: uppercase; font-weight: 700; }
-            .card-val { font-size: 15px; font-weight: 800; margin-top: 3px; }
+            @page { size: A4 portrait; margin: 10mm 8mm; }
+            * { box-sizing: border-box; }
+            body {
+              font-family: Arial, sans-serif;
+              color: #0F172A;
+              margin: 0 auto;
+              max-width: 794px;
+              padding: 12px;
+              font-size: 11px;
+              -webkit-print-color-adjust: exact !important;
+              print-color-adjust: exact !important;
+            }
+            .header { border-bottom: 2px solid #1E3A8A; padding-bottom: 8px; margin-bottom: 12px; display: flex; justify-content: space-between; }
+            .title { font-size: 17px; font-weight: 800; color: #1E3A8A; }
+            .meta-box { background: #F8FAFC; border: 1px solid #CBD5E1; padding: 8px 10px; border-radius: 4px; margin-bottom: 12px; display: flex; justify-content: space-between; gap: 16px; }
+            .summary-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-bottom: 12px; }
+            .card { border: 1px solid #CBD5E1; border-radius: 4px; padding: 6px 8px; background: #FFFFFF; }
+            .card-label { font-size: 9.5px; color: #64748B; text-transform: uppercase; font-weight: 700; }
+            .card-val { font-size: 13.5px; font-weight: 800; margin-top: 3px; }
             table { width: 100%; border-collapse: collapse; }
-            th { background: #1E3A8A; color: #FFFFFF; padding: 7px 8px; text-align: left; font-size: 11px; }
-            td { border: 1px solid #CBD5E1; padding: 6px 8px; font-size: 11.5px; }
+            th { background: #1E3A8A; color: #FFFFFF; padding: 6px; text-align: left; font-size: 10.5px; }
+            td { border: 1px solid #CBD5E1; padding: 5px 6px; font-size: 11px; word-break: break-word; }
             tr:nth-child(even) { background: #F8FAFC; }
-            @media print { body { margin: 10px; } }
+            @media print { body { max-width: none; padding: 0; } }
           </style>
         </head>
         <body>
@@ -355,7 +366,7 @@ export const WholesaleLedgerPage: FC<WholesaleLedgerPageProps> = ({
   const handlePrintLedger = () => {
     if (!ledgerData) return;
     const html = buildLedgerHtml();
-    const win = window.open('', '_blank', 'width=960,height=720');
+    const win = window.open('', '_blank', 'width=820,height=900');
     if (!win) {
       setToast({ open: true, message: 'Popup blocked! Allow popups to print ledger.', severity: 'error' });
       return;

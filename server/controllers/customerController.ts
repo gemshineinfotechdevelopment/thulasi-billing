@@ -148,7 +148,18 @@ export const getCustomerById = async (req: Request, res: Response, next: NextFun
 
 export const createCustomer = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
   try {
-    const { name, mobile, address, gst, idCode, year, agent } = req.body;
+    const { name, mobile, address, gst, aadhar, idCode, year, agent } = req.body;
+
+    const rawMobile = mobile ? String(mobile).trim() : '';
+    if (rawMobile && rawMobile !== 'N/A' && rawMobile !== '-' && !/^\d{10}$/.test(rawMobile)) {
+      res.status(400).json({ success: false, error: 'Mobile Number must be exactly 10 digits (numbers only).' });
+      return;
+    }
+    const rawAadhar = aadhar ? String(aadhar).trim() : '';
+    if (rawAadhar && rawAadhar !== 'N/A' && rawAadhar !== '-' && !/^\d{12}$/.test(rawAadhar)) {
+      res.status(400).json({ success: false, error: 'Aadhar Number must be exactly 12 digits (numbers only).' });
+      return;
+    }
     const currentYear = new Date().getFullYear();
     const customerYear = year ? Number(year) : currentYear;
 
@@ -173,6 +184,7 @@ export const createCustomer = async (req: Request, res: Response, next: NextFunc
       mobile,
       address,
       gst,
+      aadhar: aadhar ? String(aadhar).trim() : '',
       idCode: finalIdCode,
       year: customerYear,
       agent: agent ? String(agent).trim() : '',
@@ -185,6 +197,17 @@ export const createCustomer = async (req: Request, res: Response, next: NextFunc
 
 export const updateCustomer = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
   try {
+    const rawMobile = req.body.mobile !== undefined ? String(req.body.mobile).trim() : '';
+    if (rawMobile && rawMobile !== 'N/A' && rawMobile !== '-' && !/^\d{10}$/.test(rawMobile)) {
+      res.status(400).json({ success: false, error: 'Mobile Number must be exactly 10 digits (numbers only).' });
+      return;
+    }
+    const rawAadhar = req.body.aadhar !== undefined ? String(req.body.aadhar).trim() : '';
+    if (rawAadhar && rawAadhar !== 'N/A' && rawAadhar !== '-' && !/^\d{12}$/.test(rawAadhar)) {
+      res.status(400).json({ success: false, error: 'Aadhar Number must be exactly 12 digits (numbers only).' });
+      return;
+    }
+
     const oldCustomer = await Customer.findById(req.params.id);
     if (!oldCustomer) {
       res.status(404).json({ success: false, error: 'Customer not found' });

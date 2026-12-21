@@ -35,6 +35,8 @@ export interface ParticularDraftSession {
   discountRs: string;
   packingRs: string;
   packingPercent: string;
+  taxType?: 'CGST_SGST' | 'IGST';
+  taxPercent?: string;
   remarks: string;
   paymentMode: string;
   priceMap?: string;

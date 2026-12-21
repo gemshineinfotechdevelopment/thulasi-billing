@@ -180,13 +180,25 @@ export const WholesaleOutstandingPage: FC<WholesaleOutstandingPageProps> = ({
         <head>
           <title>Wholesale Outstanding Report</title>
           <style>
-            body { font-family: Arial, sans-serif; color: #0F172A; margin: 20px; font-size: 12px; }
-            h2 { margin: 0 0 4px 0; color: #1E3A8A; }
-            .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 12px 0; }
-            .card { border: 1px solid #CBD5E1; padding: 8px; border-radius: 4px; }
-            table { width: 100%; border-collapse: collapse; margin-top: 10px; }
-            th { background: #1E3A8A; color: #FFFFFF; padding: 6px; text-align: left; font-size: 11px; }
-            td { border: 1px solid #CBD5E1; padding: 6px; font-size: 11.5px; }
+            @page { size: A4 portrait; margin: 10mm 8mm; }
+            * { box-sizing: border-box; }
+            body {
+              font-family: Arial, sans-serif;
+              color: #0F172A;
+              margin: 0 auto;
+              max-width: 794px;
+              padding: 12px;
+              font-size: 11px;
+              -webkit-print-color-adjust: exact !important;
+              print-color-adjust: exact !important;
+            }
+            h2 { margin: 0 0 4px 0; color: #1E3A8A; font-size: 16px; }
+            .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 10px 0; }
+            .card { border: 1px solid #CBD5E1; padding: 6px 8px; border-radius: 4px; font-size: 11px; }
+            table { width: 100%; border-collapse: collapse; margin-top: 8px; }
+            th { background: #1E3A8A; color: #FFFFFF; padding: 5px; text-align: left; font-size: 10.5px; }
+            td { border: 1px solid #CBD5E1; padding: 5px; font-size: 11px; word-break: break-word; }
+            @media print { body { max-width: none; padding: 0; } }
           </style>
         </head>
         <body>
@@ -216,7 +228,7 @@ export const WholesaleOutstandingPage: FC<WholesaleOutstandingPageProps> = ({
       </html>
     `;
 
-    const win = window.open('', '_blank', 'width=980,height=700');
+    const win = window.open('', '_blank', 'width=820,height=900');
     if (!win) return;
     win.document.open();
     win.document.write(html);

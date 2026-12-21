@@ -170,7 +170,12 @@ export const AnalyticsReportView: FC = () => {
       }
     };
     window.addEventListener(YEAR_CHANGE_EVENT, onYearChange);
-    return () => window.removeEventListener(YEAR_CHANGE_EVENT, onYearChange);
+    const onBillSaved = () => fetchAllAnalyticsData('ALL');
+    window.addEventListener('thulasi_bill_saved', onBillSaved);
+    return () => {
+      window.removeEventListener(YEAR_CHANGE_EVENT, onYearChange);
+      window.removeEventListener('thulasi_bill_saved', onBillSaved);
+    };
   }, []);
 
   const handleModeQuickSwitch = (mode: AnalyticsPeriodMode) => {
@@ -334,6 +339,9 @@ export const AnalyticsReportView: FC = () => {
       netCash: cashIn - cashOut,
       journalTotal,
       journalCount,
+      debitBillsTotal: wholesaleTotal + gstTotal,
+      creditTotal: estimateTotal + cashIn + journalTotal,
+      netDebitMinusCredit: (wholesaleTotal + gstTotal) - (estimateTotal + cashIn + journalTotal),
       netSalesMinusPurchase: totalSales - purchaseTotal,
     };
   }, [filteredBills, filteredPurchases, filteredTransactions]);
@@ -854,26 +862,26 @@ export const AnalyticsReportView: FC = () => {
               gap: 1.2,
             }}
           >
-            {/* Card 1: Total Sales */}
+            {/* Card 1: Bills Debit (Whole Sale + Sales Invoice) */}
             <Box sx={{ bgcolor: '#FFFFFF', border: '1px solid #93C5FD', borderLeft: '4px solid #1E40AF', borderRadius: '4px', p: 1.3 }}>
               <Typography sx={{ fontSize: '11px', fontWeight: 700, color: '#475569', textTransform: 'uppercase' }}>
-                Total Sales (All Bills)
+                Whole Sale / Tax — Debit (Dr)
               </Typography>
               <Typography sx={{ fontSize: '19px', fontWeight: 900, color: '#1E3A8A', my: 0.3 }}>
-                {formatInr(metrics.totalSales)}
+                {formatInr(metrics.debitBillsTotal)}
               </Typography>
               <Typography sx={{ fontSize: '11px', color: '#64748B', fontWeight: 600 }}>
-                {metrics.totalBillsCount} Bills • Disc: {formatInr(metrics.totalDiscount)}
+                Total Sales: {formatInr(metrics.totalSales)} ({metrics.totalBillsCount} Bills)
               </Typography>
             </Box>
 
-            {/* Card 2: Estimate Sales */}
+            {/* Card 2: Estimate Sales (Credit) */}
             <Box sx={{ bgcolor: '#FFFFFF', border: '1px solid #86EFAC', borderLeft: '4px solid #16A34A', borderRadius: '4px', p: 1.3 }}>
               <Typography sx={{ fontSize: '11px', fontWeight: 700, color: '#475569', textTransform: 'uppercase' }}>
-                Estimate Sales
+                Estimate Sales (Credit)
               </Typography>
               <Typography sx={{ fontSize: '19px', fontWeight: 900, color: '#166534', my: 0.3 }}>
-                {formatInr(metrics.estimateTotal)}
+                {formatInr(metrics.estimateTotal)} Cr
               </Typography>
               <Typography sx={{ fontSize: '11px', color: '#64748B', fontWeight: 600 }}>
                 {metrics.estimateCount} Estimate Bills
@@ -919,49 +927,49 @@ export const AnalyticsReportView: FC = () => {
               </Typography>
             </Box>
 
-            {/* Card 6: Cash Entry */}
+            {/* Card 6: Cash Entry (Credit) */}
             <Box sx={{ bgcolor: '#FFFFFF', border: '1px solid #A7F3D0', borderLeft: '4px solid #059669', borderRadius: '4px', p: 1.3 }}>
               <Typography sx={{ fontSize: '11px', fontWeight: 700, color: '#475569', textTransform: 'uppercase' }}>
-                Cash Entry (In / Out)
+                Cash Entry (Cr In / Dr Out)
               </Typography>
-              <Typography sx={{ fontSize: '19px', fontWeight: 900, color: metrics.netCash >= 0 ? '#047857' : '#DC2626', my: 0.3 }}>
-                {formatInr(metrics.netCash)}
+              <Typography sx={{ fontSize: '19px', fontWeight: 900, color: '#047857', my: 0.3 }}>
+                {formatInr(metrics.cashIn)} Cr
               </Typography>
               <Typography sx={{ fontSize: '11px', color: '#64748B', fontWeight: 600 }}>
                 In: {formatInr(metrics.cashIn)} ({metrics.cashInCount}) • Out: {formatInr(metrics.cashOut)} ({metrics.cashOutCount})
               </Typography>
             </Box>
 
-            {/* Card 7: Journal Entry */}
+            {/* Card 7: Journal Entry (Credit) */}
             <Box sx={{ bgcolor: '#FFFFFF', border: '1px solid #E9D5FF', borderLeft: '4px solid #9333EA', borderRadius: '4px', p: 1.3 }}>
               <Typography sx={{ fontSize: '11px', fontWeight: 700, color: '#475569', textTransform: 'uppercase' }}>
-                Journal Entry
+                Journal Entry (Credit)
               </Typography>
               <Typography sx={{ fontSize: '19px', fontWeight: 900, color: '#7E22CE', my: 0.3 }}>
-                {formatInr(metrics.journalTotal)}
+                {formatInr(metrics.journalTotal)} Cr
               </Typography>
               <Typography sx={{ fontSize: '11px', color: '#64748B', fontWeight: 600 }}>
                 {metrics.journalCount} Journal Vouchers
               </Typography>
             </Box>
 
-            {/* Card 8: Net Summary (Sales - Purchase) */}
+            {/* Card 8: Credit Calculated & Net Balance (Debit - Credit) */}
             <Box sx={{ bgcolor: '#FFFFFF', border: '1px solid #CBD5E1', borderLeft: '4px solid #0F172A', borderRadius: '4px', p: 1.3 }}>
               <Typography sx={{ fontSize: '11px', fontWeight: 700, color: '#475569', textTransform: 'uppercase' }}>
-                Net (Sales − Purchase)
+                Balance (Debit − Credit)
               </Typography>
               <Typography
                 sx={{
                   fontSize: '19px',
                   fontWeight: 900,
-                  color: metrics.netSalesMinusPurchase >= 0 ? '#047857' : '#DC2626',
+                  color: metrics.netDebitMinusCredit >= 0 ? '#991B1B' : '#047857',
                   my: 0.3,
                 }}
               >
-                {formatInr(metrics.netSalesMinusPurchase)}
+                {formatInr(Math.abs(metrics.netDebitMinusCredit))} {metrics.netDebitMinusCredit >= 0 ? 'Dr' : 'Cr'}
               </Typography>
               <Typography sx={{ fontSize: '11px', color: '#64748B', fontWeight: 600 }}>
-                Packing: {formatInr(metrics.totalPacking)}
+                Total Credit: {formatInr(metrics.creditTotal)} • Net (Sales−Pur): {formatInr(metrics.netSalesMinusPurchase)}
               </Typography>
             </Box>
           </Box>

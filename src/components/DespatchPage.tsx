@@ -557,17 +557,17 @@ export const DespatchPage: React.FC = () => {
     const rowsHtml = filteredDespatches
       .map(
         (d, idx) => `
-        <tr style="border-bottom: 1px solid #CBD5E1; font-size: 13px; font-weight: 700; ${idx % 2 === 1 ? 'background-color: #F8FAFC;' : ''}">
-          <td style="padding: 6px 8px; text-align: center; font-weight: 700; border-right: 1px solid #E2E8F0;">${d.sNo}</td>
-          <td style="padding: 6px 8px; text-align: center; font-weight: 700; color: #1E40AF; border-right: 1px solid #E2E8F0;">${d.billNo ? '#' + d.billNo : '-'}</td>
-          <td style="padding: 6px 8px; text-align: center; font-weight: 700; border-right: 1px solid #E2E8F0;">${d.date}</td>
-          <td style="padding: 6px 10px; font-weight: 700; text-transform: uppercase; border-right: 1px solid #E2E8F0;">${d.partyName}</td>
-          <td style="padding: 6px 10px; font-weight: 700; border-right: 1px solid #E2E8F0;">${d.place || '-'}</td>
-          <td style="padding: 6px 8px; text-align: center; font-weight: 800; border-right: 1px solid #E2E8F0;">${d.bundles || '1'}</td>
-          <td style="padding: 6px 8px; text-align: center; font-weight: 700; color: #1E3A8A; border-right: 1px solid #E2E8F0;">${d.transport || '-'}</td>
-          <td style="padding: 6px 8px; text-align: center; font-weight: 700; font-family: monospace; border-right: 1px solid #E2E8F0;">${d.lrNo || '-'}</td>
-          <td style="padding: 6px 8px; text-align: center; font-weight: 700; border-right: 1px solid #E2E8F0;">${d.partyNo || '-'}</td>
-          <td style="padding: 6px 10px; font-weight: 700;">${d.agent || '-'}</td>
+        <tr style="border-bottom: 1px solid #CBD5E1; font-size: 11px; font-weight: 700; ${idx % 2 === 1 ? 'background-color: #F8FAFC;' : ''}">
+          <td style="padding: 4px 4px; text-align: center; font-weight: 700; border-right: 1px solid #E2E8F0;">${d.sNo}</td>
+          <td style="padding: 4px 4px; text-align: center; font-weight: 700; color: #1E40AF; border-right: 1px solid #E2E8F0;">${d.billNo ? '#' + d.billNo : '-'}</td>
+          <td style="padding: 4px 4px; text-align: center; font-weight: 700; border-right: 1px solid #E2E8F0;">${d.date}</td>
+          <td style="padding: 4px 6px; font-weight: 700; text-transform: uppercase; border-right: 1px solid #E2E8F0;">${d.partyName}</td>
+          <td style="padding: 4px 6px; font-weight: 700; border-right: 1px solid #E2E8F0;">${d.place || '-'}</td>
+          <td style="padding: 4px 4px; text-align: center; font-weight: 800; border-right: 1px solid #E2E8F0;">${d.bundles || '1'}</td>
+          <td style="padding: 4px 4px; text-align: center; font-weight: 700; color: #1E3A8A; border-right: 1px solid #E2E8F0;">${d.transport || '-'}</td>
+          <td style="padding: 4px 4px; text-align: center; font-weight: 700; font-family: monospace; border-right: 1px solid #E2E8F0;">${d.lrNo || '-'}</td>
+          <td style="padding: 4px 4px; text-align: center; font-weight: 700; border-right: 1px solid #E2E8F0;">${d.partyNo || '-'}</td>
+          <td style="padding: 4px 6px; font-weight: 700;">${d.agent || '-'}</td>
         </tr>
       `
       )
@@ -585,32 +585,34 @@ export const DespatchPage: React.FC = () => {
         <meta charset="utf-8" />
         <title>Despatch Sheet - ${firmName}</title>
         <style>
-          @page { size: A4 landscape; margin: 8mm; }
-          body { font-family: Arial, "Helvetica Neue", sans-serif; margin: 0; padding: 0; color: #000; font-weight: 700; }
-          table { width: 100%; border-collapse: collapse; }
-          th { background-color: #DCE7F5; color: #0F172A; font-weight: 800; padding: 8px 6px; text-align: center; font-size: 13px; border: 1px solid #B0C4DE; }
-          td { border: 1px solid #CBD5E1; font-weight: 700; }
+          @page { size: A4 portrait; margin: 10mm 8mm; }
+          * { box-sizing: border-box; }
+          body { font-family: Arial, "Helvetica Neue", sans-serif; margin: 0 auto; max-width: 794px; padding: 4px; color: #000; font-weight: 700; -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
+          table { width: 100%; border-collapse: collapse; table-layout: fixed; }
+          th { background-color: #DCE7F5; color: #0F172A; font-weight: 800; padding: 6px 4px; text-align: center; font-size: 11px; border: 1px solid #B0C4DE; }
+          td { border: 1px solid #CBD5E1; font-weight: 700; word-break: break-word; }
+          @media print { body { max-width: none; padding: 0; } }
         </style>
       </head>
       <body>
-        <div style="text-align: center; margin-bottom: 12px;">
-          <h2 style="margin: 0; text-transform: uppercase; font-size: 19px; color: #1E3A8A;">${firmName}</h2>
-          <div style="font-size: 15px; font-weight: 800; margin-top: 2px;">${subTitle}</div>
-          <div style="font-size: 12px; font-weight: 700; color: #64748B; margin-top: 2px;">Generated on ${new Date().toLocaleDateString('en-IN')} | Total Records: ${filteredDespatches.length} | Total Bundles: ${totalBundles}</div>
+        <div style="text-align: center; margin-bottom: 10px;">
+          <h2 style="margin: 0; text-transform: uppercase; font-size: 17px; color: #1E3A8A;">${firmName}</h2>
+          <div style="font-size: 13.5px; font-weight: 800; margin-top: 2px;">${subTitle}</div>
+          <div style="font-size: 11px; font-weight: 700; color: #64748B; margin-top: 2px;">Generated on ${new Date().toLocaleDateString('en-IN')} | Total Records: ${filteredDespatches.length} | Total Bundles: ${totalBundles}</div>
         </div>
         <table>
           <thead>
             <tr>
               <th style="width: 5%;">S NO</th>
               <th style="width: 8%;">Bill No</th>
-              <th style="width: 9%;">Date</th>
-              <th style="width: 20%; text-align: left; padding-left: 10px;">Party Name</th>
-              <th style="width: 15%; text-align: left; padding-left: 10px;">Place</th>
-              <th style="width: 7%;">Bundles</th>
+              <th style="width: 10%;">Date</th>
+              <th style="width: 18%; text-align: left; padding-left: 6px;">Party Name</th>
+              <th style="width: 14%; text-align: left; padding-left: 6px;">Place</th>
+              <th style="width: 7%;">Bdl</th>
               <th style="width: 12%;">Transport</th>
-              <th style="width: 11%;">L R NO</th>
-              <th style="width: 9%;">Party NO</th>
-              <th style="width: 9%; text-align: left; padding-left: 10px;">Agent</th>
+              <th style="width: 10%;">L R NO</th>
+              <th style="width: 8%;">Party NO</th>
+              <th style="width: 8%; text-align: left; padding-left: 6px;">Agent</th>
             </tr>
           </thead>
           <tbody>

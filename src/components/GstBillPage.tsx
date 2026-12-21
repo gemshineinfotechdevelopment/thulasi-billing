@@ -39,6 +39,11 @@ import {
   ParticularsApi,
 } from '../services/api';
 import { getNormalizedRetailProducts, findRetailProductByCode } from '../utils/productUtils';
+import {
+  sanitizeAadharInput,
+  validateMobileNumber,
+  validateAadharNumber,
+} from '../utils/inputValidation';
 import { getStoredSettings, type CompanySettings } from './SettingsPage';
 import { GstBillPrintModal } from './GstBillPrintModal';
 import type { GstBillPrintData, GstProductItem } from './GstBillPrintTemplate';
@@ -577,27 +582,7 @@ export const GstBillPage: FC = () => {
         isOutOfStock: Boolean(p.isOutOfStock || (typeof p.qty === 'number' && p.qty <= 0)),
       }));
 
-      // Ensure "Assorted Crackers" option is available in the dropdown
-      const hasAssorted = options.some((p) => p.name.toLowerCase().trim() === 'assorted crackers');
-      const finalOptions: ProductCatalogOption[] = hasAssorted
-        ? options
-        : [
-            {
-              id: 'assorted_crackers_opt',
-              code: '',
-              slNo: '',
-              sku: '',
-              name: 'Assorted Crackers',
-              rate: 0,
-              unit: 'Case',
-              hsn: '3604',
-              category: 'General',
-              pcs: 0,
-            },
-            ...options,
-          ];
-
-      setProductOptions(finalOptions);
+      setProductOptions(options);
       await fetchNextGstBillNo(effectiveYear);
     } catch (e) {
       console.warn('Failed to load initial GST bill data', e);
@@ -884,17 +869,44 @@ export const GstBillPage: FC = () => {
             }
           }
           if (field === 'quantity' || field === 'rate') {
-            const q = parseFloat(field === 'quantity' ? val : r.quantity) || 0;
+            let q = parseFloat(field === 'quantity' ? val : r.quantity) || 0;
             const rt = parseFloat(field === 'rate' ? val : r.rate) || 0;
+
+            const matched = productOptions.find(
+              (p) =>
+                p.name.toLowerCase().trim() === updated.particular.toLowerCase().trim() ||
+                (updated.code && String(p.code || p.slNo || '').toLowerCase().trim() === updated.code.toLowerCase().trim())
+            );
+
+            if (field === 'quantity' && matched) {
+              const dbQty = typeof matched.qty === 'number' ? matched.qty : 0;
+              const origEditBill = editingBillId
+                ? historyList.find((b) => (b._id || b.id) === editingBillId)
+                : null;
+              const origQty =
+                origEditBill && Array.isArray(origEditBill.products)
+                  ? origEditBill.products.reduce((s: number, ep: any) => {
+                      const epName = String(ep.particular || ep.name || '').trim().toLowerCase();
+                      return epName === matched.name.toLowerCase().trim() ? s + (parseFloat(ep.quantity) || 0) : s;
+                    }, 0)
+                  : 0;
+              const maxAllowed = dbQty + origQty;
+              if (q > maxAllowed) {
+                setSnackbarMessage(
+                  maxAllowed <= 0
+                    ? `⚠️ "${matched.name}" is Out of Stock (0 qty available).`
+                    : `⚠️ Only ${maxAllowed} qty available for "${matched.name}"!`
+                );
+                setSnackbarOpen(true);
+                q = maxAllowed;
+                updated.quantity = String(maxAllowed);
+              }
+            }
+
             updated.amount = (q * rt).toFixed(2);
 
             // Auto calculate pcs when quantity changes
             if (field === 'quantity') {
-              const matched = productOptions.find(
-                (p) =>
-                  p.name.toLowerCase().trim() === updated.particular.toLowerCase().trim() ||
-                  (updated.code && String(p.code || p.slNo || '').toLowerCase().trim() === updated.code.toLowerCase().trim())
-              );
               if (matched && matched.pcs !== undefined && matched.pcs !== null && matched.pcs > 0) {
                 updated.pcs = String(Number(matched.pcs) * (q || 1));
               }
@@ -907,59 +919,141 @@ export const GstBillPage: FC = () => {
     );
   };
 
+  const upsertGstProductRow = (newItem: Omit<GstRowItem, 'id'>) => {
+    const qNum = parseFloat(newItem.quantity) || 1;
+    const rNum = parseFloat(newItem.rate) || 0;
+    const addPcs = parseFloat(newItem.pcs || '0') || 0;
+    const codeClean = (newItem.code || '').trim().toLowerCase();
+    const nameClean = (newItem.particular || '').trim().toLowerCase();
+
+    setProductRows((prev) => {
+      const existingIdx = prev.findIndex((r) => {
+        const rName = (r.particular || '').trim().toLowerCase();
+        if (!rName) return false;
+        const rCode = (r.code || '').trim().toLowerCase();
+        return (
+          (nameClean !== '' && rName === nameClean) ||
+          (codeClean !== '' && rCode !== '' && rCode === codeClean)
+        );
+      });
+
+      if (existingIdx !== -1) {
+        return prev.map((r, idx) => {
+          if (idx !== existingIdx) return r;
+          const prevQ = parseFloat(r.quantity) || 0;
+          const newQ = prevQ + qNum;
+          const prevPcs = parseFloat(r.pcs || '0') || 0;
+          const prevRate = parseFloat(r.rate);
+          const effectiveRate = !isNaN(prevRate) && prevRate > 0 ? prevRate : rNum;
+          return {
+            ...r,
+            quantity: String(newQ),
+            pcs: String(prevPcs + addPcs),
+            rate: String(effectiveRate),
+            amount: (newQ * effectiveRate).toFixed(2),
+          };
+        });
+      }
+
+      const existingBlankIdx = prev.findIndex((r) => !r.particular.trim());
+      if (existingBlankIdx !== -1) {
+        return prev.map((r, idx) => (idx === existingBlankIdx ? { ...r, ...newItem } : r));
+      }
+
+      return [...prev, { id: String(Date.now()), ...newItem }];
+    });
+  };
+
+  const getMaxAllowedStockForProd = (prod: ProductCatalogOption | null | undefined): number => {
+    if (!prod) return 0;
+    const dbQty = typeof prod.qty === 'number' ? prod.qty : 0;
+    const origEditBill = editingBillId
+      ? historyList.find((b) => (b._id || b.id) === editingBillId)
+      : null;
+    const origQty =
+      origEditBill && Array.isArray(origEditBill.products)
+        ? origEditBill.products.reduce((s: number, ep: any) => {
+            const epName = String(ep.particular || ep.name || '').trim().toLowerCase();
+            return epName === prod.name.toLowerCase().trim() ? s + (parseFloat(ep.quantity) || 0) : s;
+          }, 0)
+        : 0;
+    return dbQty + origQty;
+  };
+
+  const getRemainingStockForProd = (prod: ProductCatalogOption | null | undefined): number => {
+    if (!prod) return 0;
+    const maxAllowed = getMaxAllowedStockForProd(prod);
+    const codeClean = String(prod.code || prod.slNo || '').trim().toLowerCase();
+    const nameClean = prod.name.trim().toLowerCase();
+    const alreadyAdded = productRows.reduce((sum, r) => {
+      const rName = (r.particular || '').trim().toLowerCase();
+      if (!rName) return sum;
+      const rCode = (r.code || '').trim().toLowerCase();
+      if (rName === nameClean || (codeClean !== '' && rCode !== '' && rCode === codeClean)) {
+        return sum + (parseFloat(r.quantity) || 0);
+      }
+      return sum;
+    }, 0);
+    return Math.max(0, maxAllowed - alreadyAdded);
+  };
+
+  const isOptionOutOfStock = (prod: ProductCatalogOption | null | undefined): boolean => {
+    if (!prod) return false;
+    const maxAllowed = getMaxAllowedStockForProd(prod);
+    if (prod.isOutOfStock && maxAllowed <= 0) return true;
+    return getRemainingStockForProd(prod) <= 0;
+  };
+
   // Add product from top quick bar
   const handleAddProductFromBar = (prod: ProductCatalogOption) => {
+    const maxAllowed = getMaxAllowedStockForProd(prod);
+
     // Block adding Out of Stock product
-    const isOut = Boolean(prod.isOutOfStock || (typeof prod.qty === 'number' && prod.qty <= 0));
-    if (isOut) {
+    if (prod.isOutOfStock && maxAllowed <= 0) {
       setSnackbarMessage(`⚠️ Cannot Bill: "${prod.name}" is OUT OF STOCK! Please update stock in Product Master before billing.`);
+      setSnackbarOpen(true);
+      return;
+    }
+    if (maxAllowed <= 0 || getRemainingStockForProd(prod) <= 0) {
+      setSnackbarMessage(`⚠️ "${prod.name}" is Out of Stock (0 qty remaining).`);
       setSnackbarOpen(true);
       return;
     }
 
     const qNum = parseFloat(quickQty) || 1;
+    const codeClean = String(prod.code || prod.slNo || quickCode || '').trim().toLowerCase();
+    const nameClean = prod.name.trim().toLowerCase();
+    const existingRow = productRows.find((r) => {
+      const rName = (r.particular || '').trim().toLowerCase();
+      if (!rName) return false;
+      const rCode = (r.code || '').trim().toLowerCase();
+      return rName === nameClean || (codeClean !== '' && rCode !== '' && rCode === codeClean);
+    });
+    const alreadyOnBill = existingRow ? parseFloat(existingRow.quantity) || 0 : 0;
+    if (alreadyOnBill + qNum > maxAllowed) {
+      setSnackbarMessage(
+        `⚠️ Only ${maxAllowed} qty available for "${prod.name}" (Requested: ${alreadyOnBill + qNum}).`
+      );
+      setSnackbarOpen(true);
+      return;
+    }
+
     const rNum = parseFloat(quickRate) > 0 ? parseFloat(quickRate) : (prod.rate || 0);
     const amt = (qNum * rNum).toFixed(2);
     const itemCode = prod.code || (prod.slNo !== undefined ? String(prod.slNo) : quickCode);
     const itemHsn = quickHsn || prod.hsn || '3604';
     const itemPcs = quickPcs !== '0' && quickPcs ? quickPcs : (prod.pcs ? String(Number(prod.pcs) * qNum) : '0');
 
-    const existingBlankIdx = productRows.findIndex((r) => !r.particular.trim());
-    if (existingBlankIdx !== -1) {
-      setProductRows((prev) =>
-        prev.map((r, idx) => {
-          if (idx === existingBlankIdx) {
-            return {
-              ...r,
-              code: itemCode,
-              particular: prod.name,
-              hsnCode: itemHsn,
-              quantity: String(qNum),
-              pcs: itemPcs,
-              unit: quickUnit || prod.unit || 'Case',
-              rate: String(rNum),
-              amount: amt,
-            };
-          }
-          return r;
-        })
-      );
-    } else {
-      setProductRows((prev) => [
-        ...prev,
-        {
-          id: String(Date.now()),
-          code: itemCode,
-          particular: prod.name,
-          hsnCode: itemHsn,
-          quantity: String(qNum),
-          pcs: itemPcs,
-          unit: quickUnit || prod.unit || 'Case',
-          rate: String(rNum),
-          amount: amt,
-        },
-      ]);
-    }
+    upsertGstProductRow({
+      code: itemCode,
+      particular: prod.name,
+      hsnCode: itemHsn,
+      quantity: String(qNum),
+      pcs: itemPcs,
+      unit: quickUnit || prod.unit || 'Case',
+      rate: String(rNum),
+      amount: amt,
+    });
 
     setSelectedCatalogProduct(null);
     setQuickCode('');
@@ -997,42 +1091,16 @@ export const GstBillPage: FC = () => {
       const itemHsn = quickHsn || '3604';
       const itemPcs = quickPcs || '0';
 
-      const existingBlankIdx = productRows.findIndex((r) => !r.particular.trim());
-      if (existingBlankIdx !== -1) {
-        setProductRows((prev) =>
-          prev.map((r, idx) => {
-            if (idx === existingBlankIdx) {
-              return {
-                ...r,
-                code: itemCode,
-                particular: itemCode || 'Assorted Crackers',
-                hsnCode: itemHsn,
-                quantity: String(qNum),
-                pcs: itemPcs,
-                unit: quickUnit || 'Case',
-                rate: String(rNum),
-                amount: amt,
-              };
-            }
-            return r;
-          })
-        );
-      } else {
-        setProductRows((prev) => [
-          ...prev,
-          {
-            id: String(Date.now()),
-            code: itemCode,
-            particular: itemCode || 'Assorted Crackers',
-            hsnCode: itemHsn,
-            quantity: String(qNum),
-            pcs: itemPcs,
-            unit: quickUnit || 'Case',
-            rate: String(rNum),
-            amount: amt,
-          },
-        ]);
-      }
+      upsertGstProductRow({
+        code: itemCode,
+        particular: itemCode,
+        hsnCode: itemHsn,
+        quantity: String(qNum),
+        pcs: itemPcs,
+        unit: quickUnit || 'Case',
+        rate: String(rNum),
+        amount: amt,
+      });
 
       setSelectedCatalogProduct(null);
       setQuickCode('');
@@ -1118,8 +1186,8 @@ export const GstBillPage: FC = () => {
       companyState: storeSettings.state,
       companyPhone: storeSettings.phone,
       companyWhatsapp: storeSettings.whatsapp,
-      gstin: storeSettings.gstin || '33ADBFS7999E1ZO',
-      licNo: storeSettings.licNo || 'E/SS/TN/24/83 (E86652)',
+      gstin: storeSettings.gstin || '',
+      licNo: storeSettings.licNo || '',
       hsnNo: '3604',
       products: validRows,
       subtotal: calculations.subTotal,
@@ -1241,6 +1309,20 @@ export const GstBillPage: FC = () => {
       return;
     }
 
+    const mobileErr = validateMobileNumber(customerPhone);
+    if (mobileErr) {
+      setSnackbarMessage(mobileErr);
+      setSnackbarOpen(true);
+      return;
+    }
+
+    const aadharErr = validateAadharNumber(customerAadhar);
+    if (aadharErr) {
+      setSnackbarMessage(aadharErr);
+      setSnackbarOpen(true);
+      return;
+    }
+
     const validProducts = productRows.filter((r) => r.particular.trim() !== '');
     if (validProducts.length === 0) {
       setSnackbarMessage('Please add at least one product with name');
@@ -1248,18 +1330,46 @@ export const GstBillPage: FC = () => {
       return;
     }
 
-    // Block saving if any product is Out of Stock
-    const outOfStockItems = validProducts.filter((r) => {
+    // Block saving if any product is Out of Stock or exceeds available Qty
+    const outOfStockItems: string[] = [];
+    const insufficientItems: string[] = [];
+    const origEditBill = editingBillId
+      ? historyList.find((b) => (b._id || b.id) === editingBillId)
+      : null;
+
+    for (const r of validProducts) {
       const match =
         productOptions.find((p) => p.name.toLowerCase().trim() === r.particular.toLowerCase().trim()) ||
         (r.code ? findProductByCode(r.code) : null);
-      return match && (match.isOutOfStock || (typeof match.qty === 'number' && match.qty <= 0));
-    });
+      if (!match) continue;
+      const dbQty = typeof match.qty === 'number' ? match.qty : 0;
+      const origQty =
+        origEditBill && Array.isArray(origEditBill.products)
+          ? origEditBill.products.reduce((s: number, ep: any) => {
+              const epName = String(ep.particular || ep.name || '').trim().toLowerCase();
+              return epName === match.name.toLowerCase().trim() ? s + (parseFloat(ep.quantity) || 0) : s;
+            }, 0)
+          : 0;
+      const maxAllowed = dbQty + origQty;
+      const reqQty = parseFloat(r.quantity) || 0;
+
+      if (match.isOutOfStock || maxAllowed <= 0) {
+        outOfStockItems.push(r.particular);
+      } else if (reqQty > maxAllowed) {
+        insufficientItems.push(`${r.particular} (Available: ${maxAllowed}, Requested: ${reqQty})`);
+      }
+    }
 
     if (outOfStockItems.length > 0) {
       setSnackbarMessage(
-        `⚠️ Cannot Bill: Product(s) [${outOfStockItems.map((i) => i.particular).join(', ')}] are OUT OF STOCK! Please remove them or update stock.`
+        `⚠️ Cannot Bill: Product(s) [${outOfStockItems.join(', ')}] are OUT OF STOCK! Please remove them or update stock.`
       );
+      setSnackbarOpen(true);
+      return;
+    }
+
+    if (insufficientItems.length > 0) {
+      setSnackbarMessage(`⚠️ Insufficient Stock: ${insufficientItems.join(', ')}`);
       setSnackbarOpen(true);
       return;
     }
@@ -1317,18 +1427,33 @@ export const GstBillPage: FC = () => {
       };
 
       if (editingBillId) {
-        try {
-          await ParticularsApi.update(editingBillId, payload);
-        } catch (err) {
-          console.warn('Backend update notice:', err);
-        }
+        await ParticularsApi.update(editingBillId, payload);
       } else {
-        try {
-          await ParticularsApi.create(payload);
-        } catch (err) {
-          console.warn('Backend save notice:', err);
-        }
+        await ParticularsApi.create(payload);
       }
+
+      // Refresh product stock list immediately after deduction
+      ProductsApi.getAll(undefined, selectedYear)
+        .then((prodRes) => {
+          const list = Array.isArray(prodRes) ? prodRes : [];
+          setProductOptions(
+            getNormalizedRetailProducts(list).map((p) => ({
+              id: p.id,
+              code: p.code,
+              slNo: p.slNo,
+              sku: p.sku,
+              name: p.name,
+              rate: p.rate,
+              unit: p.unit,
+              hsn: p.hsn || '3604',
+              category: p.category,
+              qty: typeof p.qty === 'number' ? p.qty : (Number(p.qty) || 0),
+              pcs: typeof p.pcs === 'number' ? p.pcs : (Number(p.pcs) || 0),
+              isOutOfStock: Boolean(p.isOutOfStock || (typeof p.qty === 'number' && p.qty <= 0)),
+            }))
+          );
+        })
+        .catch(() => {});
 
       // Save to local storage cache
       const existingHistoryRaw = localStorage.getItem(GST_LOCAL_HISTORY_KEY);
@@ -1351,6 +1476,7 @@ export const GstBillPage: FC = () => {
       setPrintModalOpen(true);
 
       setEditingBillId(null);
+      window.dispatchEvent(new Event('thulasi_bill_saved'));
       fetchGstHistory();
       if (sessions.length > 1) {
         const remaining = sessions.filter((s) => s.id !== activeSessionId);
@@ -1951,9 +2077,12 @@ export const GstBillPage: FC = () => {
                         Aadhar No
                       </Typography>
                       <input
-                        type="text"
+                        type="tel"
+                        inputMode="numeric"
+                        maxLength={12}
+                        placeholder="12-digit Aadhar number"
                         value={customerAadhar}
-                        onChange={(e) => setCustomerAadhar(e.target.value)}
+                        onChange={(e) => setCustomerAadhar(sanitizeAadharInput(e.target.value))}
                         className="erp-input"
                         style={{ flex: 1 }}
                       />
@@ -2172,13 +2301,13 @@ export const GstBillPage: FC = () => {
                     return cleanName.startsWith(input) || strippedName.startsWith(input);
                   });
                 }}
-                getOptionDisabled={(opt) => Boolean(opt.isOutOfStock || (typeof opt.qty === 'number' && opt.qty <= 0))}
+                getOptionDisabled={(opt) => isOptionOutOfStock(opt)}
                 getOptionLabel={(opt) => {
-                  const isOut = Boolean(opt.isOutOfStock || (typeof opt.qty === 'number' && opt.qty <= 0));
+                  const isOut = isOptionOutOfStock(opt);
                   return `${opt.name} - ₹${opt.rate || 0}${isOut ? ' [OUT OF STOCK - CANNOT BILL]' : ''}`;
                 }}
                 renderOption={(props, opt) => {
-                  const isOut = Boolean(opt.isOutOfStock || (typeof opt.qty === 'number' && opt.qty <= 0));
+                  const isOut = isOptionOutOfStock(opt);
                   return (
                     <li
                       {...props}
@@ -2325,10 +2454,10 @@ export const GstBillPage: FC = () => {
               <Button
                 onClick={() => handleTriggerAddProduct()}
                 disabled={Boolean(
-                  (selectedCatalogProduct && (selectedCatalogProduct.isOutOfStock || (typeof selectedCatalogProduct.qty === 'number' && selectedCatalogProduct.qty <= 0))) ||
+                  (selectedCatalogProduct && isOptionOutOfStock(selectedCatalogProduct)) ||
                   (() => {
                     const matched = findProductByCode(quickCode);
-                    return matched && (matched.isOutOfStock || (typeof matched.qty === 'number' && matched.qty <= 0));
+                    return matched && isOptionOutOfStock(matched);
                   })()
                 )}
                 startIcon={<AddRoundedIcon sx={{ fontSize: 14 }} />}
@@ -2350,10 +2479,10 @@ export const GstBillPage: FC = () => {
                 }}
               >
                 {Boolean(
-                  (selectedCatalogProduct && (selectedCatalogProduct.isOutOfStock || (typeof selectedCatalogProduct.qty === 'number' && selectedCatalogProduct.qty <= 0))) ||
+                  (selectedCatalogProduct && isOptionOutOfStock(selectedCatalogProduct)) ||
                   (() => {
                     const matched = findProductByCode(quickCode);
-                    return matched && (matched.isOutOfStock || (typeof matched.qty === 'number' && matched.qty <= 0));
+                    return matched && isOptionOutOfStock(matched);
                   })()
                 )
                   ? 'Out of Stock'
@@ -3047,8 +3176,8 @@ export const GstBillPage: FC = () => {
                                       companyState: storeSettings.state || b.companyState,
                                       companyPhone: b.companyPhone || storeSettings.phone,
                                       companyWhatsapp: b.companyWhatsapp || storeSettings.whatsapp,
-                                      gstin: b.gstin || storeSettings.gstin || '33ADBFS7999E1ZO',
-                                      licNo: b.licNo || storeSettings.licNo || 'E/SS/TN/24/83 (E86652)',
+                                      gstin: b.gstin || storeSettings.gstin || '',
+                                      licNo: b.licNo || storeSettings.licNo || '',
                                       products: b.products || [],
                                       subtotal: b.subTotal || b.subtotal || b.amount || 0,
                                       taxType: b.taxType || (parseFloat(String(b.igstTotal || 0)) > 0 ? 'IGST' : 'CGST_SGST'),
@@ -3170,7 +3299,7 @@ export const GstBillPage: FC = () => {
                       ₹ {prod.rate || 0}
                     </TableCell>
                     <TableCell sx={{ textAlign: 'center' }}>
-                      {prod.isOutOfStock || (typeof prod.qty === 'number' && prod.qty <= 0) ? (
+                      {isOptionOutOfStock(prod) ? (
                         <Chip
                           size="small"
                           label="Out of Stock"

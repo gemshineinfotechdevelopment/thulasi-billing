@@ -10,6 +10,12 @@ import ArrowBackRoundedIcon from '@mui/icons-material/ArrowBackRounded';
 import { CustomersApi } from '../services/api';
 import { getActiveBillingYear } from '../utils/yearContext';
 import { triggerYearRestrictionDialog } from './YearRestrictionDialog';
+import {
+  sanitizeMobileInput,
+  sanitizeAadharInput,
+  validateMobileNumber,
+  validateAadharNumber,
+} from '../utils/inputValidation';
 
 interface AddCustomerPageProps {
   onCancel?: () => void;
@@ -25,6 +31,7 @@ export const AddCustomerPage: FC<AddCustomerPageProps> = ({
     mobileNumber: '',
     agent: '',
     gstin: '',
+    aadharNo: '',
     billingAddress: '',
   });
   const [loading, setLoading] = useState(false);
@@ -32,15 +39,30 @@ export const AddCustomerPage: FC<AddCustomerPageProps> = ({
   const handleChange = (field: string) => (
     e: ChangeEvent<HTMLInputElement | HTMLTextAreaElement>
   ) => {
+    let val = e.target.value;
+    if (field === 'mobileNumber') val = sanitizeMobileInput(val);
+    else if (field === 'aadharNo') val = sanitizeAadharInput(val);
     setFormData((prev) => ({
       ...prev,
-      [field]: e.target.value,
+      [field]: val,
     }));
   };
 
   const executeSubmit = async (targetYear: number) => {
     if (!formData.fullName.trim() || !formData.billingAddress.trim()) {
       alert('Please fill in required fields (Full Name and Address)');
+      return;
+    }
+
+    const mobileErr = validateMobileNumber(formData.mobileNumber);
+    if (mobileErr) {
+      alert(mobileErr);
+      return;
+    }
+
+    const aadharErr = validateAadharNumber(formData.aadharNo);
+    if (aadharErr) {
+      alert(aadharErr);
       return;
     }
 
@@ -51,6 +73,7 @@ export const AddCustomerPage: FC<AddCustomerPageProps> = ({
         mobile: formData.mobileNumber.trim() || 'N/A',
         agent: formData.agent.trim(),
         gst: formData.gstin.trim() || 'N/A',
+        aadhar: formData.aadharNo.trim(),
         address: formData.billingAddress.trim(),
         avatarLetter: formData.fullName.trim().charAt(0).toUpperCase(),
         avatarBg: '#F1F5F9',
@@ -183,8 +206,10 @@ export const AddCustomerPage: FC<AddCustomerPageProps> = ({
                     Mobile Number
                   </Typography>
                   <input
-                    type="text"
-                    placeholder="e.g. 9876543210"
+                    type="tel"
+                    inputMode="numeric"
+                    maxLength={10}
+                    placeholder="10-digit mobile number"
                     value={formData.mobileNumber}
                     onChange={handleChange('mobileNumber')}
                     className="erp-input"
@@ -225,6 +250,23 @@ export const AddCustomerPage: FC<AddCustomerPageProps> = ({
                     onChange={handleChange('gstin')}
                     className="erp-input"
                     style={{ width: '100%', textTransform: 'uppercase' }}
+                  />
+                </Box>
+
+                {/* Aadhar No */}
+                <Box>
+                  <Typography sx={{ fontSize: '11.5px', fontWeight: 700, color: '#0F172A', mb: 0.4 }}>
+                    Aadhar No
+                  </Typography>
+                  <input
+                    type="tel"
+                    inputMode="numeric"
+                    maxLength={12}
+                    placeholder="12-digit Aadhar number"
+                    value={formData.aadharNo}
+                    onChange={handleChange('aadharNo')}
+                    className="erp-input"
+                    style={{ width: '100%' }}
                   />
                 </Box>
               </Box>

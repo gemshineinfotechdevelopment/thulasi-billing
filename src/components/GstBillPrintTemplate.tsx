@@ -95,12 +95,8 @@ interface GstBillPrintTemplateProps {
 }
 
 export const formatCompanyAddressLines = (addr?: string): string[] => {
-  const fallback = [
-    '2/A13-14, SIVAKASI-VIRUDHUNAGAR MAIN ROAD,',
-    'THIRUTHANGAL, SIVAKASI - 626130.',
-  ];
   if (!addr || typeof addr !== 'string' || !addr.trim() || addr === 'false' || addr === 'true' || addr.toLowerCase().includes('rajivgandhi') || addr.toLowerCase().includes('67 - h/e')) {
-    return fallback;
+    return [];
   }
   const clean = addr.trim();
   if (clean.includes('\n')) {
@@ -159,22 +155,22 @@ export const GstBillPrintTemplate: React.FC<GstBillPrintTemplateProps> = ({ bill
         ? bill.companyName.trim()
         : 'THULASI CRACKERS').toUpperCase();
 
-  const companySubtitle = 'MANJULA TRADERS';
-  const companyAddressLine1 = '2/A13-14, SIVAKASI-VIRUDHUNAGAR MAIN ROAD,';
-  const companyAddressLine2 = 'THIRUTHANGAL, SIVAKASI - 626130.';
+  const companySubtitle = (storeSettings.tagline || '').trim();
+  const parsedAddrLines = formatCompanyAddressLines(storeSettings.address || bill.companyAddress);
+  const companyAddressLine1 = parsedAddrLines[0] || '';
+  const companyAddressLine2 = parsedAddrLines.slice(1).join(', ') || '';
 
   const companyPhones =
     storeSettings.phone && storeSettings.phone.trim() !== ''
       ? storeSettings.phone
-      : '+91 96292 85344, 97900 62612';
+      : '';
 
   const companyEmail =
     storeSettings.email && storeSettings.email.trim() !== ''
       ? storeSettings.email
-      : 'crackersbazarsivakasi@gmail.com';
+      : '';
 
-  const gstinNo = (storeSettings.gstin && typeof storeSettings.gstin === 'string' ? storeSettings.gstin : bill.gstin) || '33ADBFS7999E1ZO';
-  const licNo = (storeSettings.licNo && typeof storeSettings.licNo === 'string' ? storeSettings.licNo : bill.licNo) || 'E/SS/TN/24/83 (E86652)';
+  const gstinNo = (storeSettings.gstin && typeof storeSettings.gstin === 'string' ? storeSettings.gstin : bill.gstin) || '';
 
   // Customer Details
   const customerDisplayName = (bill.customerName || '').trim();
@@ -188,10 +184,9 @@ export const GstBillPrintTemplate: React.FC<GstBillPrintTemplateProps> = ({ bill
     : '';
 
   // Despatch / Transport Info
-  const despatchToDisplay = (bill.despatchTo || bill.dispatchTo || customerAddressDisplay || '').trim();
+  const despatchFromDisplay = (bill.despatchFrom || bill.dispatchFrom || storeSettings.city || '').trim().toUpperCase();
+  const despatchToDisplay = (bill.despatchTo || bill.dispatchTo || customerAddressDisplay || '').trim().toUpperCase();
   const lorryTransportDisplay = (bill.lorryTransport || (bill.transport && bill.transport !== '-' && bill.transport !== '0') ? (bill.lorryTransport || bill.transport) : '') || '';
-  const lrNoDisplay = (bill.lrNo && bill.lrNo !== '-') ? bill.lrNo : '';
-  const lrDateDisplay = (bill.lrDate && bill.lrDate !== '-') ? bill.lrDate : '';
 
   // Products
   const products = bill.products || [];
@@ -202,11 +197,6 @@ export const GstBillPrintTemplate: React.FC<GstBillPrintTemplateProps> = ({ bill
     return acc + amt;
   }, 0);
   const subtotal = prodSubtotal > 0 ? prodSubtotal : (parseFloat(String(bill.subtotal || bill.total || 0).replace(/,/g, '')) || 0);
-
-  const totalQtyComputed = products.reduce((acc, p) => acc + (parseFloat(String(p.quantity || 0)) || 0), 0);
-  const totalCasesDisplay = (bill.caseCount !== undefined && bill.caseCount !== '' && bill.caseCount !== '0')
-    ? String(bill.caseCount)
-    : (totalQtyComputed > 0 ? String(totalQtyComputed) : '1');
 
   // Discount calculation
   let discountPercent = '0.00';
@@ -299,16 +289,23 @@ export const GstBillPrintTemplate: React.FC<GstBillPrintTemplateProps> = ({ bill
 
   const rawTotalNum = parseFloat(String(bill.total || bill.netAmount || 0).replace(/,/g, '')) || 0;
   const grandTotalNum = rawTotalNum > 0 ? rawTotalNum : Math.round(netCalculated);
+  const roundOffVal =
+    bill.roundOff !== undefined && bill.roundOff !== null && String(bill.roundOff).trim() !== ''
+      ? parseFloat(String(bill.roundOff)) || 0
+      : Math.round((grandTotalNum - netCalculated) * 100) / 100;
 
   const amountInWords = numberToIndianWords(Math.round(grandTotalNum));
-  const wordsClean = amountInWords
-    .replace(/\s*Rupees\s*/gi, ' ')
-    .replace(/\s*Only\s*/gi, '')
-    .replace(/\s+/g, ' ')
-    .trim();
+  const wordsWithOnly = amountInWords.replace(/\s*Rupees\s*/gi, ' ').replace(/\s+/g, ' ').trim();
+  const hsnDisplayHeader = bill.hsnNo || products[0]?.hsnCode || '3604';
+
+  const taxIdentDisplay = customerGstDisplay
+    ? customerGstDisplay
+    : customerAadharDisplay
+    ? `AADHAR ${customerAadharDisplay}`
+    : '';
 
   // Spacer calculation to push vertical lines down
-  const spacerMinHeight = Math.max(30, (18 - products.length) * 22);
+  const spacerMinHeight = Math.max(60, (18 - products.length) * 24);
 
   return (
     <div
@@ -320,9 +317,9 @@ export const GstBillPrintTemplate: React.FC<GstBillPrintTemplateProps> = ({ bill
         backgroundColor: '#FFFFFF',
         color: '#000000',
         fontFamily: 'Arial, "Helvetica Neue", Helvetica, sans-serif',
-        fontWeight: 700,
         boxSizing: 'border-box',
         fontSize: '12px',
+        padding: '4px',
       }}
     >
       <style>
@@ -342,6 +339,7 @@ export const GstBillPrintTemplate: React.FC<GstBillPrintTemplateProps> = ({ bill
             .gst-bill-container {
               width: 100% !important;
               max-width: none !important;
+              padding: 0 !important;
             }
             .gst-page-wrapper {
               page-break-after: always !important;
@@ -357,7 +355,7 @@ export const GstBillPrintTemplate: React.FC<GstBillPrintTemplateProps> = ({ bill
         `}
       </style>
 
-      {/* Main Outer Box */}
+      {/* Main Outer Box matching attached bill format */}
       <div
         className="gst-page-wrapper"
         style={{
@@ -365,516 +363,357 @@ export const GstBillPrintTemplate: React.FC<GstBillPrintTemplateProps> = ({ bill
           boxSizing: 'border-box',
           backgroundColor: '#FFFFFF',
           width: '100%',
-          display: 'flex',
-          flexDirection: 'column',
-          justifyContent: 'space-between',
         }}
       >
-        <div>
-          {/* Row 1: Company Header (Left 68%) | Contact & GSTIN / LIC (Right 32%) */}
+        {/* Top Centered Company Header */}
+        <div
+          style={{
+            borderBottom: '1px solid #000000',
+            textAlign: 'center',
+            padding: '10px 14px 8px 14px',
+            lineHeight: 1.4,
+            position: 'relative',
+          }}
+        >
+          {(bill.invoiceCopy || copyLabel) && (
+            <div style={{ position: 'absolute', top: '6px', right: '10px', fontSize: '10.5px', fontWeight: 700 }}>
+              {bill.invoiceCopy || copyLabel}
+            </div>
+          )}
+
           <div
             style={{
-              display: 'flex',
-              alignItems: 'stretch',
-              borderBottom: '1px solid #000000',
-              minHeight: '76px',
+              fontSize: '19px',
+              fontWeight: 800,
+              letterSpacing: '0.03em',
+              textTransform: 'uppercase',
+              color: '#000000',
             }}
           >
-            {/* Left 68%: Company Details */}
-            <div
-              style={{
-                width: '68%',
-                borderRight: '1px solid #000000',
-                textAlign: 'center',
-                padding: '6px 8px',
-                display: 'flex',
-                flexDirection: 'column',
-                justifyContent: 'center',
-              }}
-            >
-              <div
-                style={{
-                  fontSize: '17px',
-                  fontWeight: 800,
-                  letterSpacing: '0.04em',
-                  lineHeight: 1.2,
-                  color: '#000000',
-                }}
-              >
-                {companyNameLine1}
-              </div>
-              <div
-                style={{
-                  fontSize: '14.5px',
-                  fontWeight: 800,
-                  letterSpacing: '0.03em',
-                  lineHeight: 1.25,
-                  marginTop: '1px',
-                  color: '#000000',
-                }}
-              >
-                {companySubtitle}
-              </div>
-              <div
-                style={{
-                  fontSize: '11.5px',
-                  fontWeight: 700,
-                  lineHeight: 1.25,
-                  marginTop: '2px',
-                  color: '#000000',
-                }}
-              >
-                {companyAddressLine1}
-              </div>
-              <div
-                style={{
-                  fontSize: '11.5px',
-                  fontWeight: 700,
-                  lineHeight: 1.25,
-                  color: '#000000',
-                }}
-              >
-                {companyAddressLine2}
-              </div>
-            </div>
+            {companyNameLine1}
+          </div>
 
-            {/* Right 32%: Contact, GSTIN, LIC NO */}
+          {companySubtitle && (
+            <div style={{ fontSize: '12px', fontWeight: 700, marginTop: '2px' }}>
+              {companySubtitle}
+            </div>
+          )}
+
+          {(companyAddressLine1 || companyAddressLine2) && (
+            <div style={{ fontSize: '11.5px', fontWeight: 600, marginTop: '3px' }}>
+              <span style={{ marginRight: '4px' }}>📍</span>
+              {companyAddressLine1}
+              {companyAddressLine1 && companyAddressLine2 && <br />}
+              {companyAddressLine2}
+            </div>
+          )}
+
+          {(gstinNo || companyPhones || companyEmail) && (
             <div
               style={{
-                width: '32%',
-                padding: '6px 10px',
-                display: 'flex',
-                flexDirection: 'column',
-                justifyContent: 'center',
-                fontSize: '11.5px',
+                fontSize: '12px',
                 fontWeight: 700,
-                lineHeight: 1.45,
-                color: '#000000',
-              }}
-            >
-              <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor" style={{ flexShrink: 0 }}>
-                  <path d="M6.62 10.79a15.053 15.053 0 006.59 6.59l2.2-2.2a1 1 0 011.02-.24c1.12.37 2.33.57 3.57.57.55 0 1 .45 1 1V20a1 1 0 01-1 1A17 17 0 013 4a1 1 0 011-1h3.5a1 1 0 011 1c0 1.25.2 2.45.57 3.57.11.35.03.74-.25 1.02l-2.2 2.2z"/>
-                </svg>
-                <span style={{ fontWeight: 700 }}>{companyPhones}</span>
-              </div>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '6px', marginTop: '2px' }}>
-                <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor" style={{ flexShrink: 0 }}>
-                  <path d="M20 4H4c-1.1 0-1.99.9-1.99 2L2 18c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2zm0 4l-8 5-8-5V6l8 5 8-5v2z"/>
-                </svg>
-                <span style={{ fontWeight: 700, wordBreak: 'break-all' }}>{companyEmail}</span>
-              </div>
-              <div style={{ marginTop: '2px', fontWeight: 700 }}>
-                GSTIN : <span>{gstinNo}</span>
-              </div>
-              <div style={{ fontWeight: 700 }}>
-                LIC NO : <span>{licNo}</span>
-              </div>
-            </div>
-          </div>
-
-          {/* Row 2: Title Bar (TAX INVOICE) */}
-          <div
-            style={{
-              borderBottom: '1px solid #000000',
-              display: 'flex',
-              justifyContent: 'space-between',
-              alignItems: 'center',
-              padding: '2px 8px',
-            }}
-          >
-            <div style={{ width: '80px' }}></div>
-            <div style={{ flex: 1, textAlign: 'center' }}>
-              <span
-                style={{
-                  fontSize: '14px',
-                  fontWeight: 800,
-                  textDecoration: 'underline',
-                  textUnderlineOffset: '2px',
-                  letterSpacing: '0.04em',
-                }}
-              >
-                TAX INVOICE
-              </span>
-            </div>
-            <div style={{ width: '80px', textAlign: 'right', fontSize: '11px', fontWeight: 700 }}>
-              {bill.invoiceCopy || copyLabel || ''}
-            </div>
-          </div>
-
-          {/* Row 3: Customer (To) (Left 63%) | Invoice No & Date (Right 37%) */}
-          <div
-            style={{
-              display: 'flex',
-              alignItems: 'stretch',
-              borderBottom: '1px solid #000000',
-              fontSize: '12px',
-              fontWeight: 700,
-            }}
-          >
-            {/* Left 63%: Customer (To) */}
-            <div
-              style={{
-                width: '63%',
-                borderRight: '1px solid #000000',
-                padding: '4px 8px',
-                lineHeight: 1.35,
-              }}
-            >
-              <div style={{ display: 'flex', alignItems: 'center' }}>
-                <span
-                  style={{
-                    border: '1px solid #000000',
-                    padding: '0.5px 4px',
-                    fontWeight: 700,
-                    fontSize: '12px',
-                    marginRight: '8px',
-                    lineHeight: 1.1,
-                  }}
-                >
-                  To
-                </span>
-                <span style={{ fontWeight: 700, textTransform: 'uppercase', fontSize: '12.5px' }}>
-                  {customerDisplayName || 'CASH'}
-                </span>
-              </div>
-              {customerAddressDisplay && (
-                <div style={{ paddingLeft: '32px', textTransform: 'capitalize', fontWeight: 700 }}>
-                  {customerAddressDisplay}
-                </div>
-              )}
-              {customerPhoneDisplay && (
-                <div style={{ paddingLeft: '32px', fontWeight: 700 }}>
-                  {customerPhoneDisplay}
-                </div>
-              )}
-              {customerGstDisplay && (
-                <div style={{ paddingLeft: '32px', fontWeight: 700 }}>
-                  GSTIN : <strong>{customerGstDisplay}</strong>
-                </div>
-              )}
-              {customerAadharDisplay && (
-                <div style={{ paddingLeft: '32px', fontWeight: 700 }}>
-                  Aadhar : <strong>{customerAadharDisplay}</strong>
-                </div>
-              )}
-            </div>
-
-            {/* Right 37%: Invoice No & Date */}
-            <div
-              style={{
-                width: '37%',
-                padding: '4px 12px',
-                lineHeight: 1.45,
+                marginTop: '4px',
                 display: 'flex',
-                flexDirection: 'column',
                 justifyContent: 'center',
+                gap: '16px',
+                flexWrap: 'wrap',
               }}
             >
-              <div style={{ display: 'flex', justifyContent: 'flex-start', gap: '8px' }}>
-                <span style={{ fontWeight: 700 }}>Invoice No:</span>
-                <span style={{ fontWeight: 700 }}>{bill.billNo || '202'}</span>
-              </div>
-              <div style={{ display: 'flex', justifyContent: 'flex-start', gap: '8px', marginTop: '2px' }}>
-                <span style={{ fontWeight: 700 }}>Date :</span>
-                <span style={{ fontWeight: 700 }}>{bill.date}</span>
-              </div>
-              {bill.agent && bill.agent.trim() !== '' && (
-                <div style={{ display: 'flex', justifyContent: 'flex-start', gap: '8px', marginTop: '2px' }}>
-                  <span style={{ fontWeight: 700 }}>Agent :</span>
-                  <span style={{ fontWeight: 700 }}>{bill.agent.trim()}</span>
-                </div>
-              )}
-              {bill.placeOfSupply && (
-                <div style={{ display: 'flex', justifyContent: 'flex-start', gap: '8px', marginTop: '2px' }}>
-                  <span style={{ fontWeight: 700 }}>Place of Supply:</span>
-                  <span style={{ fontWeight: 700 }}>{bill.placeOfSupply}</span>
-                </div>
-              )}
-              {bill.vehicleNo && (
-                <div style={{ display: 'flex', justifyContent: 'flex-start', gap: '8px', marginTop: '2px' }}>
-                  <span style={{ fontWeight: 700 }}>Vehicle No:</span>
-                  <span style={{ fontWeight: 700 }}>{bill.vehicleNo}</span>
-                </div>
-              )}
+              {gstinNo && <span>GSTIN : {gstinNo.toUpperCase()}</span>}
+              {companyPhones && <span>Mobile : {companyPhones}</span>}
+              {companyEmail && <span>{companyEmail}</span>}
             </div>
-          </div>
+          )}
+        </div>
 
-          {/* Row 4: Products Table */}
-          <table
-            style={{
-              width: '100%',
-              borderCollapse: 'collapse',
-              borderBottom: '1px solid #000000',
-              fontSize: '12px',
-              fontWeight: 700,
-              tableLayout: 'fixed',
-            }}
-          >
-            <thead>
-              <tr
-                style={{
-                  backgroundColor: '#FFFFFF',
-                  color: '#000000',
-                  fontSize: '12px',
-                  fontWeight: 700,
-                  borderBottom: '1px solid #000000',
-                  height: '24px',
-                }}
-              >
-                <th style={{ width: '6%', borderRight: '1px solid #000000', textAlign: 'center', padding: '3px 2px' }}>S.No.</th>
-                <th style={{ width: '38%', borderRight: '1px solid #000000', textAlign: 'center', padding: '3px 8px' }}>Particulars</th>
-                <th style={{ width: '9%', borderRight: '1px solid #000000', textAlign: 'center', padding: '3px 2px' }}>HSN</th>
-                <th style={{ width: '7%', borderRight: '1px solid #000000', textAlign: 'center', padding: '3px 2px' }}>Qty</th>
-                <th style={{ width: '8%', borderRight: '1px solid #000000', textAlign: 'center', padding: '3px 2px' }}>Pcs</th>
-                <th style={{ width: '11%', borderRight: '1px solid #000000', textAlign: 'center', padding: '3px 4px' }}>Rate ₹</th>
-                <th style={{ width: '8%', borderRight: '1px solid #000000', textAlign: 'center', padding: '3px 2px' }}>Per</th>
-                <th style={{ width: '13%', textAlign: 'center', padding: '3px 4px' }}>Total ₹</th>
-              </tr>
-            </thead>
+        {/* Customer & Invoice Info Row */}
+        <div
+          style={{
+            display: 'flex',
+            justifyContent: 'space-between',
+            alignItems: 'flex-start',
+            borderBottom: '1px solid #000000',
+            padding: '6px 10px',
+            fontSize: '12px',
+            lineHeight: 1.45,
+          }}
+        >
+          {/* Left: Name, Address, GSTIN / Aadhar, Contact */}
+          <table style={{ width: '68%', borderCollapse: 'collapse', fontSize: '12px' }}>
             <tbody>
-              {products.length === 0 ? (
-                <tr style={{ height: '22px', verticalAlign: 'middle', fontWeight: 700 }}>
-                  <td style={{ borderRight: '1px solid #000000', textAlign: 'center', padding: '2px 2px', fontWeight: 700 }}>1</td>
-                  <td style={{ borderRight: '1px solid #000000', padding: '2px 8px', fontWeight: 700 }}>ASSORTED CRACKERS</td>
-                  <td style={{ borderRight: '1px solid #000000', textAlign: 'center', padding: '2px 2px', fontWeight: 700 }}>3604</td>
-                  <td style={{ borderRight: '1px solid #000000', textAlign: 'right', paddingRight: '8px', fontWeight: 700 }}>1</td>
-                  <td style={{ borderRight: '1px solid #000000', textAlign: 'center', padding: '2px 2px', fontWeight: 700 }}>0</td>
-                  <td style={{ borderRight: '1px solid #000000', textAlign: 'right', paddingRight: '8px', fontWeight: 700 }}>2300.00</td>
-                  <td style={{ borderRight: '1px solid #000000', textAlign: 'center', padding: '2px 2px', fontWeight: 700 }}>Case</td>
-                  <td style={{ textAlign: 'right', paddingRight: '8px', fontWeight: 700 }}>2300.00</td>
+              <tr>
+                <td style={{ width: '78px', fontWeight: 700, verticalAlign: 'top', padding: '1px 0' }}>Name</td>
+                <td style={{ fontWeight: 700, textTransform: 'uppercase', padding: '1px 0' }}>
+                  : {customerDisplayName || 'CASH'}
+                </td>
+              </tr>
+              <tr>
+                <td style={{ fontWeight: 700, verticalAlign: 'top', padding: '1px 0' }}>Address</td>
+                <td style={{ fontWeight: 600, textTransform: 'uppercase', padding: '1px 0' }}>
+                  : {customerAddressDisplay}
+                </td>
+              </tr>
+              <tr>
+                <td style={{ fontWeight: 700, verticalAlign: 'top', padding: '1px 0' }}>GSTIN</td>
+                <td style={{ fontWeight: 600, textTransform: 'uppercase', padding: '1px 0' }}>
+                  : {taxIdentDisplay}
+                </td>
+              </tr>
+              {customerGstDisplay && customerAadharDisplay && (
+                <tr>
+                  <td style={{ fontWeight: 700, verticalAlign: 'top', padding: '1px 0' }}>Aadhar</td>
+                  <td style={{ fontWeight: 600, padding: '1px 0' }}>
+                    : {customerAadharDisplay}
+                  </td>
                 </tr>
-              ) : (
-                products.map((item, idx) => {
-                  const qNum = parseFloat(String(item.quantity || 0)) || 0;
-                  const rNum = parseFloat(String(item.rate || 0)) || 0;
-                  const rowAmount = item.amount ? parseFloat(String(item.amount).replace(/,/g, '')) : qNum * rNum;
-                  const unitDisplay = item.per || item.unit || 'Case';
-                  const hsnDisplay = item.hsnCode || bill.hsnNo || '3604';
-                  const { name: prodName, extra: prodExtra } = splitProductParticular(item.particular);
-
-                  return (
-                    <tr key={idx} style={{ height: '22px', verticalAlign: 'middle', fontWeight: 700 }}>
-                      <td style={{ borderRight: '1px solid #000000', textAlign: 'center', padding: '2px 2px', fontWeight: 700 }}>
-                        {idx + 1}
-                      </td>
-                      <td style={{ borderRight: '1px solid #000000', textAlign: 'left', padding: '2px 8px', fontWeight: 700, overflow: 'hidden', whiteSpace: 'nowrap' }}>
-                        {prodExtra ? (
-                          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', width: '100%' }}>
-                            <span>{prodName}</span>
-                            <span style={{ paddingLeft: '8px', color: '#000000' }}>{prodExtra}</span>
-                          </div>
-                        ) : (
-                          <span>{prodName}</span>
-                        )}
-                      </td>
-                      <td style={{ borderRight: '1px solid #000000', textAlign: 'center', padding: '2px 2px', fontWeight: 700 }}>
-                        {hsnDisplay}
-                      </td>
-                      <td style={{ borderRight: '1px solid #000000', textAlign: 'right', paddingRight: '8px', fontWeight: 700 }}>
-                        {item.quantity}
-                      </td>
-                      <td style={{ borderRight: '1px solid #000000', textAlign: 'center', padding: '2px 2px', fontWeight: 700 }}>
-                        {item.pcs || '0'}
-                      </td>
-                      <td style={{ borderRight: '1px solid #000000', textAlign: 'right', paddingRight: '8px', fontWeight: 700 }}>
-                        {formatCurrency(item.rate)}
-                      </td>
-                      <td style={{ borderRight: '1px solid #000000', textAlign: 'center', padding: '2px 2px', fontWeight: 700 }}>
-                        {unitDisplay}
-                      </td>
-                      <td style={{ textAlign: 'right', paddingRight: '8px', fontWeight: 700 }}>
-                        {formatCurrency(rowAmount)}
-                      </td>
-                    </tr>
-                  );
-                })
               )}
+              <tr>
+                <td style={{ fontWeight: 700, verticalAlign: 'top', padding: '1px 0' }}>Contact</td>
+                <td style={{ fontWeight: 600, padding: '1px 0' }}>
+                  : {customerPhoneDisplay}
+                </td>
+              </tr>
+            </tbody>
+          </table>
 
-              {/* Spacer rows */}
-              {spacerMinHeight > 0 && (
-                <tr style={{ height: `${spacerMinHeight}px` }}>
-                  <td style={{ borderRight: '1px solid #000000' }}>&nbsp;</td>
-                  <td style={{ borderRight: '1px solid #000000' }}>&nbsp;</td>
-                  <td style={{ borderRight: '1px solid #000000' }}>&nbsp;</td>
-                  <td style={{ borderRight: '1px solid #000000' }}>&nbsp;</td>
-                  <td style={{ borderRight: '1px solid #000000' }}>&nbsp;</td>
-                  <td style={{ borderRight: '1px solid #000000' }}>&nbsp;</td>
-                  <td style={{ borderRight: '1px solid #000000' }}>&nbsp;</td>
-                  <td>&nbsp;</td>
+          {/* Right: Invoice No & Date */}
+          <table style={{ width: '30%', borderCollapse: 'collapse', fontSize: '12px' }}>
+            <tbody>
+              <tr>
+                <td style={{ fontWeight: 700, textAlign: 'left', padding: '1px 0', whiteSpace: 'nowrap' }}>
+                  Invoice No : <span style={{ fontWeight: 800 }}>{bill.billNo || '0001'}</span>
+                </td>
+              </tr>
+              <tr>
+                <td style={{ fontWeight: 700, textAlign: 'left', padding: '1px 0', whiteSpace: 'nowrap' }}>
+                  Date : <span style={{ fontWeight: 600 }}>{bill.date}</span>
+                </td>
+              </tr>
+              {bill.agent && bill.agent.trim() !== '' && (
+                <tr>
+                  <td style={{ fontWeight: 700, textAlign: 'left', padding: '1px 0' }}>
+                    Agent : <span style={{ fontWeight: 600 }}>{bill.agent.trim()}</span>
+                  </td>
                 </tr>
               )}
             </tbody>
           </table>
         </div>
 
-        {/* Row 5: Bottom Section: Transport Info (Left 63%) | Totals & Signatory (Right 37%) */}
+        {/* Main Products Table (S.No | Particulars | Qty | Rate | Amount) */}
         <table
           style={{
             width: '100%',
             borderCollapse: 'collapse',
             fontSize: '12px',
-            fontWeight: 700,
+            tableLayout: 'fixed',
           }}
         >
+          <thead>
+            <tr
+              style={{
+                borderBottom: '1px solid #000000',
+                height: '26px',
+                backgroundColor: '#FFFFFF',
+              }}
+            >
+              <th style={{ width: '7%', borderRight: '1px solid #000000', textAlign: 'center', fontWeight: 700, padding: '3px 4px' }}>
+                S.No
+              </th>
+              <th style={{ width: '53%', borderRight: '1px solid #000000', textAlign: 'center', fontWeight: 700, padding: '3px 8px' }}>
+                Particulars
+              </th>
+              <th style={{ width: '10%', borderRight: '1px solid #000000', textAlign: 'center', fontWeight: 700, padding: '3px 4px' }}>
+                Qty
+              </th>
+              <th style={{ width: '14%', borderRight: '1px solid #000000', textAlign: 'center', fontWeight: 700, padding: '3px 6px' }}>
+                Rate
+              </th>
+              <th style={{ width: '16%', textAlign: 'center', fontWeight: 700, padding: '3px 6px' }}>
+                Amount
+              </th>
+            </tr>
+          </thead>
           <tbody>
-            <tr>
-              {/* Left Column: Transport Info & Amount in Words */}
-              <td
-                style={{
-                  width: '63%',
-                  borderRight: '1px solid #000000',
-                  padding: '6px 8px',
-                  verticalAlign: 'top',
-                }}
-              >
-                <div
-                  style={{
-                    display: 'flex',
-                    flexDirection: 'column',
-                    justifyContent: 'space-between',
-                    minHeight: '130px',
-                    height: '100%',
-                  }}
-                >
-                  <div>
-                    <div style={{ fontWeight: 800, marginBottom: '4px', fontSize: '12px' }}>
-                      <u>Transport Info</u>
-                    </div>
-                    <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '11.5px', fontWeight: 700, lineHeight: 1.45 }}>
-                      <tbody>
-                        <tr>
-                          <td style={{ width: '110px', padding: '1px 0', fontWeight: 700 }}>Despatched To</td>
-                          <td style={{ padding: '1px 0', fontWeight: 700 }}>: &nbsp;<strong>{despatchToDisplay}</strong></td>
-                        </tr>
-                        <tr>
-                          <td style={{ padding: '1px 0', fontWeight: 700 }}>Lorry Transport</td>
-                          <td style={{ padding: '1px 0', fontWeight: 700 }}>: &nbsp;<strong>{lorryTransportDisplay}</strong></td>
-                        </tr>
-                        <tr>
-                          <td style={{ padding: '1px 0', fontWeight: 700 }}>LR No</td>
-                          <td style={{ padding: '1px 0', fontWeight: 700 }}>: &nbsp;<strong>{lrNoDisplay}</strong></td>
-                        </tr>
-                        <tr>
-                          <td style={{ padding: '1px 0', fontWeight: 700 }}>Date</td>
-                          <td style={{ padding: '1px 0', fontWeight: 700 }}>: &nbsp;<strong>{lrDateDisplay}</strong></td>
-                        </tr>
-                        <tr>
-                          <td style={{ padding: '1px 0', fontWeight: 700 }}>Total Cases</td>
-                          <td style={{ padding: '1px 0', fontWeight: 700 }}>: &nbsp;<strong>{totalCasesDisplay}</strong></td>
-                        </tr>
-                      </tbody>
-                    </table>
-                  </div>
+            {products.length === 0 ? (
+              <tr style={{ height: '24px', verticalAlign: 'middle' }}>
+                <td colSpan={5} style={{ textAlign: 'center', padding: '4px 8px', color: '#64748B' }}>
+                  No items
+                </td>
+              </tr>
+            ) : (
+              products.map((item, idx) => {
+                const qNum = parseFloat(String(item.quantity || 0)) || 0;
+                const rNum = parseFloat(String(item.rate || 0)) || 0;
+                const rowAmount = item.amount ? parseFloat(String(item.amount).replace(/,/g, '')) : qNum * rNum;
+                const { name: prodName, extra: prodExtra } = splitProductParticular(item.particular);
 
-                  <div style={{ marginTop: '8px', paddingTop: '4px', fontSize: '12px', fontWeight: 700 }}>
-                    Rupees : &nbsp;<strong>{wordsClean}</strong>
-                  </div>
-                </div>
-              </td>
+                return (
+                  <tr key={idx} style={{ height: '24px', verticalAlign: 'middle' }}>
+                    <td style={{ borderRight: '1px solid #000000', textAlign: 'right', padding: '2px 8px', fontWeight: 600 }}>
+                      {idx + 1}
+                    </td>
+                    <td style={{ borderRight: '1px solid #000000', textAlign: 'left', padding: '2px 8px', fontWeight: 600 }}>
+                      {prodExtra ? `${prodName} ${prodExtra}` : prodName}
+                    </td>
+                    <td style={{ borderRight: '1px solid #000000', textAlign: 'right', padding: '2px 10px', fontWeight: 600 }}>
+                      {item.quantity}
+                    </td>
+                    <td style={{ borderRight: '1px solid #000000', textAlign: 'right', padding: '2px 8px', fontWeight: 600 }}>
+                      {formatCurrency(item.rate)}
+                    </td>
+                    <td style={{ textAlign: 'right', padding: '2px 8px', fontWeight: 600 }}>
+                      {formatCurrency(rowAmount)}
+                    </td>
+                  </tr>
+                );
+              })
+            )}
 
-              {/* Right Column: Calculations Table & Signatory */}
-              <td
-                style={{
-                  width: '37%',
-                  padding: 0,
-                  verticalAlign: 'top',
-                }}
-              >
-                <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '12px', fontWeight: 700 }}>
-                  <tbody>
-                    <tr style={{ height: '22px' }}>
-                      <td style={{ padding: '2px 8px', borderBottom: '1px solid #000000', borderRight: '1px solid #000000', width: '55%', fontWeight: 700 }}>
-                        Sub Total
-                      </td>
-                      <td style={{ padding: '2px 8px', textAlign: 'right', borderBottom: '1px solid #000000', width: '45%', fontWeight: 700 }}>
-                        {formatCurrency(subtotal)}
-                      </td>
-                    </tr>
-                    {discountAmount > 0 && (
-                      <tr style={{ height: '22px' }}>
-                        <td style={{ padding: '2px 8px', borderBottom: '1px solid #000000', borderRight: '1px solid #000000', fontWeight: 700 }}>
-                          Less : Discount ({discountPercent}%)
-                        </td>
-                        <td style={{ padding: '2px 8px', textAlign: 'right', borderBottom: '1px solid #000000', fontWeight: 700 }}>
-                          {formatCurrency(discountAmount)}
-                        </td>
-                      </tr>
-                    )}
-                    {packingAmount > 0 && (
-                      <tr style={{ height: '22px' }}>
-                        <td style={{ padding: '2px 8px', borderBottom: '1px solid #000000', borderRight: '1px solid #000000', fontWeight: 700 }}>
-                          ADD : P &amp; F ({packingPercent}%)
-                        </td>
-                        <td style={{ padding: '2px 8px', textAlign: 'right', borderBottom: '1px solid #000000', fontWeight: 700 }}>
-                          {formatCurrency(packingAmount)}
-                        </td>
-                      </tr>
-                    )}
-                    <tr style={{ height: '22px' }}>
-                      <td style={{ padding: '2px 8px', borderBottom: '1px solid #000000', borderRight: '1px solid #000000', fontWeight: 700 }}>
-                        CGST - {cgstPct}%
-                      </td>
-                      <td style={{ padding: '2px 8px', textAlign: 'right', borderBottom: '1px solid #000000', fontWeight: 700 }}>
-                        {formatCurrency(cgstAmt)}
-                      </td>
-                    </tr>
-                    <tr style={{ height: '22px' }}>
-                      <td style={{ padding: '2px 8px', borderBottom: '1px solid #000000', borderRight: '1px solid #000000', fontWeight: 700 }}>
-                        SGST - {sgstPct}%
-                      </td>
-                      <td style={{ padding: '2px 8px', textAlign: 'right', borderBottom: '1px solid #000000', fontWeight: 700 }}>
-                        {formatCurrency(sgstAmt)}
-                      </td>
-                    </tr>
-                    <tr style={{ height: '22px' }}>
-                      <td style={{ padding: '2px 8px', borderBottom: '1px solid #000000', borderRight: '1px solid #000000', fontWeight: 700 }}>
-                        IGST - {igstPct}%
-                      </td>
-                      <td style={{ padding: '2px 8px', textAlign: 'right', borderBottom: '1px solid #000000', fontWeight: 700 }}>
-                        {formatCurrency(igstAmt)}
-                      </td>
-                    </tr>
-                    <tr style={{ height: '26px' }}>
-                      <td
-                        style={{
-                          padding: '3px 8px',
-                          borderBottom: '1px solid #000000',
-                          borderRight: '1px solid #000000',
-                          fontWeight: 800,
-                          fontSize: '13px',
-                        }}
-                      >
-                        Net Amount
-                      </td>
-                      <td
-                        style={{
-                          padding: '3px 8px',
-                          textAlign: 'right',
-                          borderBottom: '1px solid #000000',
-                          fontWeight: 800,
-                          fontSize: '15px',
-                        }}
-                      >
-                        {formatCurrency(grandTotalNum)}
-                      </td>
-                    </tr>
-                  </tbody>
-                </table>
-
-                {/* For Company Name & Signature space */}
-                <div style={{ padding: '4px 8px', textAlign: 'center' }}>
-                  <div style={{ fontSize: '11.5px', fontWeight: 700, textTransform: 'none' }}>
-                    For {companyNameLine1}
-                  </div>
-                  <div style={{ height: '32px', display: 'flex', alignItems: 'flex-end', justifyContent: 'center' }}>
-                    {/* Space for signature */}
-                  </div>
-                </div>
-              </td>
+            {/* Spacer to keep vertical column borders extending cleanly */}
+            <tr style={{ height: `${spacerMinHeight}px` }}>
+              <td style={{ borderRight: '1px solid #000000' }}>&nbsp;</td>
+              <td style={{ borderRight: '1px solid #000000' }}>&nbsp;</td>
+              <td style={{ borderRight: '1px solid #000000' }}>&nbsp;</td>
+              <td style={{ borderRight: '1px solid #000000' }}>&nbsp;</td>
+              <td>&nbsp;</td>
             </tr>
           </tbody>
         </table>
+
+        {/* Summary Footer Row: Left HSN CODE | Right Sub Total, Tax, Round off, Grant total */}
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'stretch',
+            borderTop: '1px solid #000000',
+            borderBottom: '1px solid #000000',
+            fontSize: '12px',
+          }}
+        >
+          <div
+            style={{
+              width: '70%',
+              borderRight: '1px solid #000000',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              fontWeight: 800,
+              padding: '10px',
+            }}
+          >
+            HSN CODE : {hsnDisplayHeader}
+          </div>
+
+          <div style={{ width: '30%', padding: '5px 8px' }}>
+            <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '12px' }}>
+              <tbody>
+                <tr>
+                  <td style={{ fontWeight: 600, padding: '1.5px 0' }}>Sub Total :</td>
+                  <td style={{ fontWeight: 600, textAlign: 'right', padding: '1.5px 0' }}>
+                    {formatCurrency(subtotal)}
+                  </td>
+                </tr>
+                {discountAmount > 0 && (
+                  <tr>
+                    <td style={{ fontWeight: 600, padding: '1.5px 0' }}>
+                      Discount ({discountPercent}%) :
+                    </td>
+                    <td style={{ fontWeight: 600, textAlign: 'right', padding: '1.5px 0' }}>
+                      -{formatCurrency(discountAmount)}
+                    </td>
+                  </tr>
+                )}
+                {packingAmount > 0 && (
+                  <tr>
+                    <td style={{ fontWeight: 600, padding: '1.5px 0' }}>
+                      Packing ({packingPercent}%) :
+                    </td>
+                    <td style={{ fontWeight: 600, textAlign: 'right', padding: '1.5px 0' }}>
+                      {formatCurrency(packingAmount)}
+                    </td>
+                  </tr>
+                )}
+                {isIgst ? (
+                  <tr>
+                    <td style={{ fontWeight: 600, padding: '1.5px 0' }}>IGST {igstPct} %</td>
+                    <td style={{ fontWeight: 600, textAlign: 'right', padding: '1.5px 0' }}>
+                      {formatCurrency(igstAmt)}
+                    </td>
+                  </tr>
+                ) : (
+                  <>
+                    <tr>
+                      <td style={{ fontWeight: 600, padding: '1.5px 0' }}>CGST {cgstPct} %</td>
+                      <td style={{ fontWeight: 600, textAlign: 'right', padding: '1.5px 0' }}>
+                        {formatCurrency(cgstAmt)}
+                      </td>
+                    </tr>
+                    <tr>
+                      <td style={{ fontWeight: 600, padding: '1.5px 0' }}>SGST {sgstPct} %</td>
+                      <td style={{ fontWeight: 600, textAlign: 'right', padding: '1.5px 0' }}>
+                        {formatCurrency(sgstAmt)}
+                      </td>
+                    </tr>
+                  </>
+                )}
+                <tr>
+                  <td style={{ fontWeight: 600, padding: '1.5px 0' }}>Round off</td>
+                  <td style={{ fontWeight: 600, textAlign: 'right', padding: '1.5px 0' }}>
+                    {formatCurrency(roundOffVal)}
+                  </td>
+                </tr>
+                <tr>
+                  <td style={{ fontWeight: 800, fontSize: '13px', paddingTop: '6px' }}>Grant total :</td>
+                  <td style={{ fontWeight: 800, fontSize: '13px', textAlign: 'right', paddingTop: '6px' }}>
+                    {formatCurrency(grandTotalNum)}
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        {/* Amount in Words */}
+        <div
+          style={{
+            borderBottom: '1px solid #000000',
+            padding: '5px 10px',
+            fontSize: '12px',
+            fontWeight: 700,
+          }}
+        >
+          {wordsWithOnly}
+        </div>
+
+        {/* Bottom Transport / Despatch & Signature Row */}
+        <div
+          style={{
+            display: 'flex',
+            justifyContent: 'space-between',
+            alignItems: 'flex-end',
+            padding: '6px 10px 8px 10px',
+            fontSize: '11.5px',
+            lineHeight: 1.45,
+          }}
+        >
+          <div>
+            <div>
+              <strong>Transport:</strong> {lorryTransportDisplay}
+            </div>
+            <div>
+              <strong>Despatch from:</strong> {despatchFromDisplay}
+            </div>
+            <div>
+              <strong>Despatch to:</strong> {despatchToDisplay}
+            </div>
+          </div>
+
+          <div style={{ textAlign: 'center', minWidth: '160px', paddingTop: '28px' }}>
+            <div style={{ fontWeight: 700, fontSize: '12px' }}>Authorized Signature</div>
+          </div>
+        </div>
       </div>
     </div>
   );

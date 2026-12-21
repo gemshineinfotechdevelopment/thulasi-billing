@@ -36,6 +36,7 @@ import { getStoredSettings } from './SettingsPage';
 import { getActiveBillingYear, YEAR_CHANGE_EVENT } from '../utils/yearContext';
 import { getSelectedBillYear } from '../utils/billYearUtils';
 import { triggerYearRestrictionDialog } from './YearRestrictionDialog';
+import { sanitizeMobileInput, validateMobileNumber } from '../utils/inputValidation';
 
 export interface Customer {
   _id?: string;
@@ -177,6 +178,12 @@ export const CustomersPage: FC<CustomersPageProps> = ({ onAddNew, onSelectCustom
 
     if (!editFormData.name.trim() || !editFormData.address.trim()) {
       alert('Please fill in Customer Name and Address');
+      return;
+    }
+
+    const mobileErr = validateMobileNumber(editFormData.mobile);
+    if (mobileErr) {
+      alert(mobileErr);
       return;
     }
 
@@ -1084,9 +1091,11 @@ export const CustomersPage: FC<CustomersPageProps> = ({ onAddNew, onSelectCustom
               <TextField
                 fullWidth
                 size="small"
+                placeholder="10-digit mobile number"
                 value={editFormData.mobile}
-                onChange={(e) => setEditFormData({ ...editFormData, mobile: e.target.value })}
+                onChange={(e) => setEditFormData({ ...editFormData, mobile: sanitizeMobileInput(e.target.value) })}
                 slotProps={{
+                  htmlInput: { inputMode: 'numeric', maxLength: 10 },
                   input: { sx: { fontSize: '13.5px', fontWeight: 500, borderRadius: '6px' } },
                 }}
               />

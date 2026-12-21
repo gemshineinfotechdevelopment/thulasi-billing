@@ -19,6 +19,13 @@ export interface WholesalePrintMetrics {
   isFlatDiscount: boolean;
   packingPercent: string;
   packingAmount: number;
+  isIgst: boolean;
+  cgstPct: string;
+  cgstAmt: number;
+  sgstPct: string;
+  sgstAmt: number;
+  igstPct: string;
+  igstAmt: number;
   roundOff: number;
   grandTotalNum: number;
   amountInWords: string;
@@ -91,10 +98,73 @@ export const computeWholesalePrintMetrics = (bill: BillPrintData): WholesalePrin
     }
   }
 
-  const netCalculated = Math.max(0, subtotal - discountAmount + packingAmount);
+  const taxableBase = Math.max(0, subtotal - discountAmount + packingAmount);
+
+  const rawCgstTotal = parseFloat(String(bill.cgstTotal || 0).replace(/,/g, '')) || 0;
+  const rawSgstTotal = parseFloat(String(bill.sgstTotal || 0).replace(/,/g, '')) || 0;
+  const rawIgstTotal = parseFloat(String(bill.igstTotal || 0).replace(/,/g, '')) || 0;
+  const rawTaxPercent =
+    bill.taxPercent !== undefined && bill.taxPercent !== null && String(bill.taxPercent).trim() !== ''
+      ? parseFloat(String(bill.taxPercent)) || 0
+      : bill.gstRate !== undefined && bill.gstRate !== null && String(bill.gstRate).trim() !== ''
+      ? parseFloat(String(bill.gstRate)) || 0
+      : 0;
+
+  const isIgst =
+    bill.taxType === 'IGST' ||
+    (bill.taxType !== 'CGST_SGST' && (rawIgstTotal > 0 || rawCgstTotal === 0));
+
+  let cgstPct = '0';
+  let cgstAmt = 0;
+  let sgstPct = '0';
+  let sgstAmt = 0;
+  let igstPct = '0';
+  let igstAmt = 0;
+
+  if (isIgst) {
+    if (bill.igstPercent !== undefined && bill.igstPercent !== null && String(bill.igstPercent).trim() !== '') {
+      igstPct = String(bill.igstPercent);
+      igstAmt = rawIgstTotal > 0 ? rawIgstTotal : (taxableBase * (parseFloat(igstPct) || 0)) / 100;
+    } else if (rawIgstTotal > 0) {
+      igstAmt = rawIgstTotal;
+      igstPct = taxableBase > 0 ? ((igstAmt / taxableBase) * 100).toFixed(0) : String(rawTaxPercent || 0);
+    } else if (rawTaxPercent > 0) {
+      igstPct = String(rawTaxPercent);
+      igstAmt = (taxableBase * rawTaxPercent) / 100;
+    }
+  } else {
+    const halfTax = rawTaxPercent / 2;
+    if (bill.cgstPercent !== undefined && bill.cgstPercent !== null && String(bill.cgstPercent).trim() !== '') {
+      cgstPct = String(bill.cgstPercent);
+      cgstAmt = rawCgstTotal > 0 ? rawCgstTotal : (taxableBase * (parseFloat(cgstPct) || 0)) / 100;
+    } else if (rawCgstTotal > 0) {
+      cgstAmt = rawCgstTotal;
+      cgstPct = taxableBase > 0 ? ((cgstAmt / taxableBase) * 100).toFixed(0) : String(halfTax || 0);
+    } else if (halfTax > 0) {
+      cgstPct = String(halfTax);
+      cgstAmt = (taxableBase * halfTax) / 100;
+    }
+
+    if (bill.sgstPercent !== undefined && bill.sgstPercent !== null && String(bill.sgstPercent).trim() !== '') {
+      sgstPct = String(bill.sgstPercent);
+      sgstAmt = rawSgstTotal > 0 ? rawSgstTotal : (taxableBase * (parseFloat(sgstPct) || 0)) / 100;
+    } else if (rawSgstTotal > 0) {
+      sgstAmt = rawSgstTotal;
+      sgstPct = taxableBase > 0 ? ((sgstAmt / taxableBase) * 100).toFixed(0) : String(halfTax || 0);
+    } else if (halfTax > 0) {
+      sgstPct = String(halfTax);
+      sgstAmt = (taxableBase * halfTax) / 100;
+    }
+  }
+
+  const taxSum = isIgst ? igstAmt : cgstAmt + sgstAmt;
+  const netCalculated = taxableBase + taxSum;
   const rawTotalNum = parseFloat(String(bill.total || 0).replace(/,/g, '')) || 0;
   const grandTotalNum = rawTotalNum > 0 ? rawTotalNum : Math.round(netCalculated);
-  const roundOff = Math.round((grandTotalNum - netCalculated) * 100) / 100;
+  const roundOff =
+    bill.roundOff !== undefined && bill.roundOff !== null && String(bill.roundOff).trim() !== ''
+      ? parseFloat(String(bill.roundOff)) || 0
+      : Math.round((grandTotalNum - netCalculated) * 100) / 100;
 
   const fullWords = numberToIndianWords(Math.round(grandTotalNum));
   const amountInWords = fullWords.replace(/\s*Rupees\s*/gi, ' ').replace(/\s+/g, ' ').trim();
@@ -107,6 +177,13 @@ export const computeWholesalePrintMetrics = (bill: BillPrintData): WholesalePrin
     isFlatDiscount,
     packingPercent,
     packingAmount,
+    isIgst,
+    cgstPct,
+    cgstAmt,
+    sgstPct,
+    sgstAmt,
+    igstPct,
+    igstAmt,
     roundOff,
     grandTotalNum,
     amountInWords,
@@ -132,6 +209,13 @@ export const WholesaleBillPrintTemplate: React.FC<WholesaleBillPrintTemplateProp
     isFlatDiscount,
     packingPercent,
     packingAmount,
+    isIgst,
+    cgstPct,
+    cgstAmt,
+    sgstPct,
+    sgstAmt,
+    igstPct,
+    igstAmt,
     roundOff,
     grandTotalNum,
     amountInWords,
@@ -421,6 +505,33 @@ export const WholesaleBillPrintTemplate: React.FC<WholesaleBillPrintTemplateProp
                       {formatCurrency(packingAmount)}
                     </td>
                   </tr>
+                )}
+                {isIgst ? (
+                  igstAmt > 0 && (
+                    <tr>
+                      <td style={{ fontWeight: 600, padding: '1.5px 0' }}>IGST {igstPct} %</td>
+                      <td style={{ fontWeight: 600, textAlign: 'right', padding: '1.5px 0' }}>
+                        {formatCurrency(igstAmt)}
+                      </td>
+                    </tr>
+                  )
+                ) : (
+                  (cgstAmt > 0 || sgstAmt > 0) && (
+                    <>
+                      <tr>
+                        <td style={{ fontWeight: 600, padding: '1.5px 0' }}>CGST {cgstPct} %</td>
+                        <td style={{ fontWeight: 600, textAlign: 'right', padding: '1.5px 0' }}>
+                          {formatCurrency(cgstAmt)}
+                        </td>
+                      </tr>
+                      <tr>
+                        <td style={{ fontWeight: 600, padding: '1.5px 0' }}>SGST {sgstPct} %</td>
+                        <td style={{ fontWeight: 600, textAlign: 'right', padding: '1.5px 0' }}>
+                          {formatCurrency(sgstAmt)}
+                        </td>
+                      </tr>
+                    </>
+                  )
                 )}
                 <tr>
                   <td style={{ fontWeight: 600, padding: '1.5px 0' }}>Round off :</td>

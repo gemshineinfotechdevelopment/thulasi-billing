@@ -3,6 +3,7 @@ import {
   getInventorySummary,
   getPurchaseEntries,
   createPurchaseEntry,
+  updatePurchaseEntry,
   deletePurchaseEntry,
 } from '../controllers/inventoryController';
 
@@ -10,6 +11,6 @@ const router = Router();
 
 router.get('/', getInventorySummary);
 router.route('/purchases').get(getPurchaseEntries).post(createPurchaseEntry);
-router.delete('/purchases/:id', deletePurchaseEntry);
+router.route('/purchases/:id').put(updatePurchaseEntry).delete(deletePurchaseEntry);
 
 export default router;

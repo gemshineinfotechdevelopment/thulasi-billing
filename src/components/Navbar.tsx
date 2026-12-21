@@ -52,16 +52,11 @@ import { ChangePasswordModal } from './ChangePasswordModal';
 import { InstallAppModal } from './InstallAppModal';
 import { checkIsStandalone, canInstallPwa, promptPwaInstall } from '../utils/pwaInstall';
 import productsIcon from '../assets/icons/products.png';
-import customersIcon from '../assets/icons/customers.png';
-import estimateIcon from '../assets/icons/estimate.png';
-import wholesaleIcon from '../assets/icons/wholesale.png';
 import purchaseEntryIcon from '../assets/icons/purchase-entry.png';
 import salesInvoiceIcon from '../assets/icons/sales-invoice.png';
 import cashEntryIcon from '../assets/icons/cash-entry.png';
 import despatchIcon from '../assets/icons/despatch.png';
-import dayBookIcon from '../assets/icons/day-book.png';
 import salesReportIcon from '../assets/icons/sales-report.png';
-import analyticsReportIcon from '../assets/icons/analytics-report.png';
 import settingsIcon from '../assets/icons/settings.png';
 
 export type NavTab =
@@ -96,6 +91,7 @@ type HoverDropdownKey = 'master' | 'sales' | 'transaction' | 'reports';
 
 interface ErpMenuItem {
   label: string;
+  icon: string;
   tabKey?: NavTab;
   dropdownKey?: HoverDropdownKey;
   isAction?: boolean;
@@ -125,21 +121,6 @@ const DROPDOWN_MENUS: Record<HoverDropdownKey, Array<{ label: string; tabKey: Na
     { label: 'Analytics Report', tabKey: 'Analytics Report' },
   ],
 };
-
-const QUICK_TOOLBAR_ITEMS: Array<{ label: string; tabKey: NavTab; icon: string }> = [
-  { label: 'Products', tabKey: 'Product', icon: productsIcon },
-  { label: 'Customers', tabKey: 'All Customers', icon: customersIcon },
-  { label: 'Estimate', tabKey: 'Estimate', icon: estimateIcon },
-  { label: 'Whole Sale', tabKey: 'Wholesale', icon: wholesaleIcon },
-  { label: 'Purchase Entry', tabKey: 'Purchase Entry', icon: purchaseEntryIcon },
-  { label: 'Sales Invoice', tabKey: 'GST Bill', icon: salesInvoiceIcon },
-  { label: 'Cash Entry', tabKey: 'Cash Entry', icon: cashEntryIcon },
-  { label: 'Despatch', tabKey: 'Despatch', icon: despatchIcon },
-  { label: 'Day Book', tabKey: 'Day Book', icon: dayBookIcon },
-  { label: 'Reports', tabKey: 'Reports', icon: salesReportIcon },
-  { label: 'Analytics Report', tabKey: 'Analytics Report', icon: analyticsReportIcon },
-  { label: 'Settings', tabKey: 'Settings', icon: settingsIcon },
-];
 
 export const Navbar: FC<NavbarProps> = ({
   activeTab = 'All Customers',
@@ -287,17 +268,17 @@ export const Navbar: FC<NavbarProps> = ({
   // const isSuperAdmin = currentUserRole === 'superadmin';
 
   const erpMenuItems: ErpMenuItem[] = [
-    { label: 'Master', dropdownKey: 'master' },
-    { label: 'Sales', dropdownKey: 'sales' },
-    { label: 'Purchase Entry', tabKey: 'Purchase Entry' },
-    { label: 'Transaction', dropdownKey: 'transaction' },
+    { label: 'Master', icon: productsIcon, dropdownKey: 'master' },
+    { label: 'Sales', icon: salesInvoiceIcon, dropdownKey: 'sales' },
+    { label: 'Purchase Entry', icon: purchaseEntryIcon, tabKey: 'Purchase Entry' },
+    { label: 'Transaction', icon: cashEntryIcon, dropdownKey: 'transaction' },
     // { label: 'Quotation', tabKey: 'Quotation' },
     // { label: 'Categories', tabKey: 'Categories' },
     // { label: 'Stock', tabKey: 'Stock' },
-    { label: 'Despatch', tabKey: 'Despatch' },
-    { label: 'Reports', dropdownKey: 'reports' },
+    { label: 'Despatch', icon: despatchIcon, tabKey: 'Despatch' },
+    { label: 'Reports', icon: salesReportIcon, dropdownKey: 'reports' },
     // ...(isSuperAdmin ? [{ label: 'Chits', tabKey: 'Chits' as NavTab }] : []),
-    { label: 'Settings', tabKey: 'Settings' },
+    { label: 'Settings', icon: settingsIcon, tabKey: 'Settings' },
   ];
 
   const firmName = (companySettings.companyName || 'THULASI CRACKERS').toUpperCase();
@@ -477,15 +458,16 @@ export const Navbar: FC<NavbarProps> = ({
         </Box>
       </Box>
 
-      {/* 2. Desktop & Mobile ERP Menu Bar */}
+      {/* 2. Desktop & Mobile ERP Menu Bar with Top Icons */}
       <Box
         ref={menuBarRef}
         sx={{
           width: '100%',
-          backgroundColor: '#EDF4FB',
-          borderBottom: '1px solid #B0C4DE',
+          background: 'linear-gradient(180deg, #F8FAFC 0%, #E7EFF8 100%)',
+          borderBottom: '1px solid #94A3B8',
           px: { xs: 1, sm: 2 },
-          height: '34px',
+          py: 0.45,
+          minHeight: '54px',
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'space-between',
@@ -499,7 +481,7 @@ export const Navbar: FC<NavbarProps> = ({
           sx={{
             display: 'flex',
             alignItems: 'center',
-            gap: { xs: 0.8, sm: 2 },
+            gap: { xs: 0.6, sm: 1.4, md: 2 },
             flex: 1,
             minWidth: 0,
             overflowX: { xs: 'auto', md: 'visible' },
@@ -557,25 +539,41 @@ export const Navbar: FC<NavbarProps> = ({
                     }}
                     sx={{
                       cursor: 'pointer',
-                      py: 0.3,
-                      px: 0.9,
-                      borderRadius: '3px',
+                      py: 0.4,
+                      px: { xs: 0.9, sm: 1.2 },
+                      minWidth: '58px',
+                      borderRadius: '4px',
                       display: 'flex',
+                      flexDirection: 'column',
                       alignItems: 'center',
-                      gap: 0.2,
+                      justifyContent: 'center',
+                      gap: 0.25,
                       backgroundColor: isChildActive || isDropdownOpen ? '#D2E3F5' : 'transparent',
-                      border: isChildActive || isDropdownOpen ? '1px solid #99BBE8' : '1px solid transparent',
+                      border: isChildActive || isDropdownOpen ? '1px solid #7DA2CE' : '1px solid transparent',
+                      boxShadow: isChildActive || isDropdownOpen ? 'inset 0 1px 0 rgba(255,255,255,0.65)' : 'none',
                       '&:hover': {
                         backgroundColor: '#DCEBFA',
-                        borderColor: '#A8C7EE',
+                        borderColor: '#99BBE8',
                       },
-                      transition: 'all 0.1s ease',
+                      transition: 'all 0.12s ease',
                       whiteSpace: 'nowrap',
                     }}
                   >
+                    <Box
+                      component="img"
+                      src={item.icon}
+                      alt={item.label}
+                      sx={{
+                        width: 22,
+                        height: 22,
+                        objectFit: 'contain',
+                        pointerEvents: 'none',
+                      }}
+                    />
                     <Typography
                       sx={{
-                        fontSize: '12.5px',
+                        fontSize: '11.5px',
+                        lineHeight: 1.15,
                         fontWeight: isChildActive ? 800 : 600,
                         color: isChildActive ? '#1E3A8A' : '#0F172A',
                       }}
@@ -652,23 +650,42 @@ export const Navbar: FC<NavbarProps> = ({
                 onClick={() => item.tabKey && handleTabClick(item.tabKey)}
                 sx={{
                   cursor: 'pointer',
-                  py: 0.3,
-                  px: 0.8,
-                  borderRadius: '3px',
+                  py: 0.4,
+                  px: { xs: 0.9, sm: 1.2 },
+                  minWidth: '58px',
+                  borderRadius: '4px',
                   flexShrink: 0,
+                  display: 'flex',
+                  flexDirection: 'column',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  gap: 0.25,
                   backgroundColor: isTabActive ? '#D2E3F5' : 'transparent',
-                  border: isTabActive ? '1px solid #99BBE8' : '1px solid transparent',
+                  border: isTabActive ? '1px solid #7DA2CE' : '1px solid transparent',
+                  boxShadow: isTabActive ? 'inset 0 1px 0 rgba(255,255,255,0.65)' : 'none',
                   '&:hover': {
                     backgroundColor: '#DCEBFA',
-                    borderColor: '#A8C7EE',
+                    borderColor: '#99BBE8',
                   },
-                  transition: 'all 0.1s ease',
+                  transition: 'all 0.12s ease',
                   whiteSpace: 'nowrap',
                 }}
               >
+                <Box
+                  component="img"
+                  src={item.icon}
+                  alt={item.label}
+                  sx={{
+                    width: 22,
+                    height: 22,
+                    objectFit: 'contain',
+                    pointerEvents: 'none',
+                  }}
+                />
                 <Typography
                   sx={{
-                    fontSize: '12.5px',
+                    fontSize: '11.5px',
+                    lineHeight: 1.15,
                     fontWeight: isTabActive ? 800 : 600,
                     color: isTabActive ? '#1E3A8A' : '#0F172A',
                   }}
@@ -696,77 +713,6 @@ export const Navbar: FC<NavbarProps> = ({
         >
           <MenuRoundedIcon sx={{ fontSize: 18 }} />
         </IconButton>
-      </Box>
-
-      {/* 3. Classic Windows ERP Icon Toolbar Strip */}
-      <Box
-        sx={{
-          width: '100%',
-          background: 'linear-gradient(180deg, #F8FAFC 0%, #E2E8F0 100%)',
-          borderBottom: '1px solid #94A3B8',
-          px: { xs: 0.8, sm: 2 },
-          py: 0.45,
-          display: 'flex',
-          alignItems: 'center',
-          gap: { xs: 0.6, sm: 1, md: 1.8 },
-          overflowX: 'auto',
-          scrollbarWidth: 'none',
-          '&::-webkit-scrollbar': { display: 'none' },
-        }}
-      >
-        {QUICK_TOOLBAR_ITEMS.map((item) => {
-          const isActive = activeTab === item.tabKey;
-          return (
-            <Box
-              key={item.tabKey}
-              onClick={() => handleTabClick(item.tabKey)}
-              sx={{
-                display: 'flex',
-                flexDirection: 'column',
-                alignItems: 'center',
-                justifyContent: 'center',
-                px: 1,
-                py: 0.35,
-                minWidth: '64px',
-                borderRadius: '4px',
-                cursor: 'pointer',
-                bgcolor: isActive ? '#D2E3F5' : 'transparent',
-                border: isActive ? '1px solid #7DA2CE' : '1px solid transparent',
-                boxShadow: isActive ? 'inset 0 1px 0 rgba(255,255,255,0.65)' : 'none',
-                transition: 'all 0.12s ease',
-                flexShrink: 0,
-                '&:hover': {
-                  bgcolor: isActive ? '#C6DCF3' : '#EBF3FC',
-                  borderColor: '#99BBE8',
-                },
-              }}
-            >
-              <Box
-                component="img"
-                src={item.icon}
-                alt={item.label}
-                sx={{
-                  width: 24,
-                  height: 24,
-                  objectFit: 'contain',
-                  mb: 0.2,
-                  pointerEvents: 'none',
-                }}
-              />
-              <Typography
-                sx={{
-                  fontSize: '10.5px',
-                  lineHeight: 1.15,
-                  fontWeight: isActive ? 800 : 600,
-                  color: isActive ? '#1E3A8A' : '#1E293B',
-                  whiteSpace: 'nowrap',
-                }}
-              >
-                {item.label}
-              </Typography>
-            </Box>
-          );
-        })}
       </Box>
 
       {/* Profile / Logout Popup Menu */}

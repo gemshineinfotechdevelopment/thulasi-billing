@@ -215,6 +215,89 @@ export const createPurchaseEntry = async (req: Request, res: Response, next: Nex
   }
 };
 
+export const updatePurchaseEntry = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+  try {
+    const existing = await PurchaseEntry.findById(req.params.id);
+    if (!existing) {
+      res.status(404).json({ success: false, error: 'Purchase entry not found.' });
+      return;
+    }
+
+    const { purchaseNo, date, supplierName, invoiceNo, destination, items, notes, year } = req.body;
+    const dest: 'Godown' | 'Shop' = destination === 'Shop' ? 'Shop' : 'Godown';
+
+    if (!supplierName || !String(supplierName).trim()) {
+      res.status(400).json({ success: false, error: 'Supplier Name is required.' });
+      return;
+    }
+    if (!Array.isArray(items) || items.length === 0) {
+      res.status(400).json({ success: false, error: 'At least one purchase item is required.' });
+      return;
+    }
+
+    const sanitizedItems = items
+      .filter((it: any) => it && String(it.productName || '').trim() && Number(it.quantity) > 0)
+      .map((it: any) => {
+        const qty = Number(it.quantity) || 0;
+        const rate = Number(it.rate) || 0;
+        const amount = Math.round(qty * rate * 100) / 100;
+        return {
+          productId: it.productId ? String(it.productId) : '',
+          productName: String(it.productName).trim(),
+          sku: String(it.sku || ''),
+          category: String(it.category || 'General'),
+          unit: String(it.unit || 'Case'),
+          quantity: qty,
+          pcs: Number(it.pcs) || 0,
+          rate,
+          amount,
+        };
+      });
+
+    if (sanitizedItems.length === 0) {
+      res.status(400).json({ success: false, error: 'Valid product items with quantity > 0 are required.' });
+      return;
+    }
+
+    // Reverse old stock impact first
+    for (const oldItem of existing.items || []) {
+      await applyStockDelta(
+        oldItem.productId || undefined,
+        oldItem.productName,
+        existing.destination === 'Godown' ? -oldItem.quantity : 0,
+        existing.destination === 'Shop' ? -oldItem.quantity : 0
+      );
+    }
+
+    const totalAmount = sanitizedItems.reduce((sum: number, i: any) => sum + (Number(i.amount) || 0), 0);
+    existing.purchaseNo = String(purchaseNo || existing.purchaseNo || '').trim() || existing.purchaseNo;
+    existing.date = date || existing.date;
+    existing.supplierName = String(supplierName).trim();
+    existing.invoiceNo = String(invoiceNo || '').trim();
+    existing.destination = dest;
+    existing.items = sanitizedItems;
+    existing.totalAmount = totalAmount;
+    existing.notes = String(notes || '').trim();
+    if (year !== undefined) existing.year = Number(year) || existing.year;
+
+    await existing.save();
+
+    // Apply new stock impact
+    for (const newItem of sanitizedItems) {
+      await applyStockDelta(
+        newItem.productId || undefined,
+        newItem.productName,
+        dest === 'Godown' ? newItem.quantity : 0,
+        dest === 'Shop' ? newItem.quantity : 0
+      );
+    }
+
+    res.status(200).json({ success: true, data: existing });
+  } catch (error) {
+    next(error);
+  }
+};
+
 export const deletePurchaseEntry = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
   try {
     const entry = await PurchaseEntry.findById(req.params.id);

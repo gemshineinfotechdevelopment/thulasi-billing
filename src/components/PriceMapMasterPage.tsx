@@ -30,11 +30,11 @@ import { type ProductSubPage } from '../types/productSubPages';
 import { getActiveBillingYear, YEAR_CHANGE_EVENT } from '../utils/yearContext';
 import {
   fetchPriceMaps,
+  saveLocalPriceMaps,
   syncPriceMaps,
-  DEFAULT_PRICE_MAP_NAMES,
   PRICEMAP_CHANGE_EVENT,
 } from '../utils/priceMapStorage';
-import { type PriceMapRecord } from '../services/api';
+import { PriceMapsApi, type PriceMapRecord } from '../services/api';
 
 interface PriceMapMasterPageProps {
   onSubPageChange: (newPage: ProductSubPage) => void;
@@ -86,12 +86,7 @@ export const PriceMapMasterPage: FC<PriceMapMasterPageProps> = ({
       if (data && data.length > 0) {
         setPriceMaps(data);
       } else {
-        const initial = DEFAULT_PRICE_MAP_NAMES.map((name) => ({
-          name,
-          year,
-          rates: [],
-        }));
-        setPriceMaps(initial);
+        setPriceMaps([]);
       }
       setHasUnsavedChanges(false);
     } catch (err) {
@@ -181,7 +176,7 @@ export const PriceMapMasterPage: FC<PriceMapMasterPageProps> = ({
     }
   };
 
-  // Handle Delete with custom confirmation dialog
+  // Handle Delete with custom confirmation dialog (persists immediately to DB & localStorage)
   const handleDelete = () => {
     if (priceMaps.length === 0) return;
     const selectedItem = priceMaps[selectedIndex];
@@ -190,14 +185,29 @@ export const PriceMapMasterPage: FC<PriceMapMasterPageProps> = ({
     setDeleteConfirmDialog({
       open: true,
       title: 'Delete Price Map',
-      message: `Remove '${selectedItem.name}' from the list? Click Save afterwards to confirm deletion.`,
-      onConfirm: () => {
+      message: `Are you sure you want to permanently delete '${selectedItem.name}'?`,
+      onConfirm: async () => {
         const updated = priceMaps.filter((_, idx) => idx !== selectedIndex);
-        setPriceMaps(updated);
-        setSelectedIndex((prev) => Math.max(0, Math.min(prev, updated.length - 1)));
-        setHasUnsavedChanges(true);
         setDeleteConfirmDialog((prev) => ({ ...prev, open: false }));
-        setToast({ open: true, message: `Removed '${selectedItem.name}' from list. Click Save to apply.`, severity: 'info' });
+        setLoading(true);
+        try {
+          if (selectedItem._id) {
+            await PriceMapsApi.delete(selectedItem._id);
+          } else {
+            await syncPriceMaps(updated, selectedYear);
+          }
+          saveLocalPriceMaps(updated, selectedYear);
+          setPriceMaps(updated);
+          setSelectedIndex((prev) => Math.max(0, Math.min(prev, updated.length - 1)));
+          if (!updated.some((m) => !m._id)) {
+            setHasUnsavedChanges(false);
+          }
+          setToast({ open: true, message: `Deleted '${selectedItem.name}' successfully!`, severity: 'success' });
+        } catch (err: any) {
+          setToast({ open: true, message: err?.message || `Failed to delete '${selectedItem.name}'`, severity: 'error' });
+        } finally {
+          setLoading(false);
+        }
       },
     });
   };
