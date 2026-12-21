@@ -1422,18 +1422,20 @@ export const GstBillPage: FC = () => {
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'space-between',
+            flexWrap: 'wrap',
+            gap: 0.8,
           }}
         >
           {/* Title & Icon */}
-          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-            <ReceiptLongRoundedIcon sx={{ fontSize: 18, color: '#0284C7' }} />
-            <Typography sx={{ fontSize: '13px', fontWeight: 700, color: '#0F172A', letterSpacing: '0.01em' }}>
+          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, minWidth: 0 }}>
+            <ReceiptLongRoundedIcon sx={{ fontSize: 18, color: '#0284C7', flexShrink: 0 }} />
+            <Typography sx={{ fontSize: '13px', fontWeight: 700, color: '#0F172A', letterSpacing: '0.01em', whiteSpace: 'nowrap' }}>
               Sales Invoice Form
             </Typography>
           </Box>
 
           {/* Right: Subtabs Switcher */}
-          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+          <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.8, flexWrap: 'wrap' }}>
             <Button
               size="small"
               onClick={() => {
@@ -1521,6 +1523,7 @@ export const GstBillPage: FC = () => {
                   letterSpacing: '0.04em',
                   mr: 0.5,
                   whiteSpace: 'nowrap',
+                  flexShrink: 0,
                 }}
               >
                 Active Sessions:
@@ -1538,8 +1541,9 @@ export const GstBillPage: FC = () => {
                     key={sess.id}
                     onClick={() => handleSwitchSession(sess.id)}
                     sx={{
-                      display: 'flex',
+                      display: 'inline-flex',
                       alignItems: 'center',
+                      flexShrink: 0,
                       gap: 0.8,
                       px: 1.2,
                       py: 0.4,

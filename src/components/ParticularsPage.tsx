@@ -2158,11 +2158,13 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'space-between',
+            flexWrap: 'wrap',
+            gap: 0.8,
           }}
         >
           {/* Window Icon + Title */}
-          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-            <HubRoundedIcon sx={{ fontSize: 18, color: isQuotation ? '#D97706' : isWholesale ? '#7C3AED' : '#0284C7' }} />
+          <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.8, flexWrap: 'wrap', minWidth: 0 }}>
+            <HubRoundedIcon sx={{ fontSize: 18, color: isQuotation ? '#D97706' : isWholesale ? '#7C3AED' : '#0284C7', flexShrink: 0 }} />
             <Typography
               sx={{
                 fontSize: '13px',
@@ -2239,7 +2241,7 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
                 borderBottom: '1px solid #CBD5E1',
               }}
             >
-              <Typography sx={{ fontSize: '11.5px', fontWeight: 800, color: '#475569', whiteSpace: 'nowrap', display: 'flex', alignItems: 'center', gap: 0.5 }}>
+              <Typography sx={{ fontSize: '11.5px', fontWeight: 800, color: '#475569', whiteSpace: 'nowrap', flexShrink: 0, display: 'flex', alignItems: 'center', gap: 0.5 }}>
                 <ReceiptLongRoundedIcon sx={{ fontSize: 16, color: '#1E40AF' }} />
                 Active Sessions:
               </Typography>
@@ -2256,6 +2258,7 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
                     sx={{
                       display: 'inline-flex',
                       alignItems: 'center',
+                      flexShrink: 0,
                       gap: 0.8,
                       px: 1.2,
                       py: 0.4,

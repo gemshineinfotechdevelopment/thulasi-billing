@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo, type FC, type MouseEvent } from 'react';
+import { useState, useEffect, useMemo, useRef, type FC, type MouseEvent } from 'react';
 import {
   Box,
   Typography,
@@ -51,6 +51,18 @@ import { PRODUCT_SUB_PAGES, type ProductSubPage } from '../types/productSubPages
 import { ChangePasswordModal } from './ChangePasswordModal';
 import { InstallAppModal } from './InstallAppModal';
 import { checkIsStandalone, canInstallPwa, promptPwaInstall } from '../utils/pwaInstall';
+import productsIcon from '../assets/icons/products.png';
+import customersIcon from '../assets/icons/customers.png';
+import estimateIcon from '../assets/icons/estimate.png';
+import wholesaleIcon from '../assets/icons/wholesale.png';
+import purchaseEntryIcon from '../assets/icons/purchase-entry.png';
+import salesInvoiceIcon from '../assets/icons/sales-invoice.png';
+import cashEntryIcon from '../assets/icons/cash-entry.png';
+import despatchIcon from '../assets/icons/despatch.png';
+import dayBookIcon from '../assets/icons/day-book.png';
+import salesReportIcon from '../assets/icons/sales-report.png';
+import analyticsReportIcon from '../assets/icons/analytics-report.png';
+import settingsIcon from '../assets/icons/settings.png';
 
 export type NavTab =
   | 'All Customers'
@@ -114,6 +126,21 @@ const DROPDOWN_MENUS: Record<HoverDropdownKey, Array<{ label: string; tabKey: Na
   ],
 };
 
+const QUICK_TOOLBAR_ITEMS: Array<{ label: string; tabKey: NavTab; icon: string }> = [
+  { label: 'Products', tabKey: 'Product', icon: productsIcon },
+  { label: 'Customers', tabKey: 'All Customers', icon: customersIcon },
+  { label: 'Estimate', tabKey: 'Estimate', icon: estimateIcon },
+  { label: 'Whole Sale', tabKey: 'Wholesale', icon: wholesaleIcon },
+  { label: 'Purchase Entry', tabKey: 'Purchase Entry', icon: purchaseEntryIcon },
+  { label: 'Sales Invoice', tabKey: 'GST Bill', icon: salesInvoiceIcon },
+  { label: 'Cash Entry', tabKey: 'Cash Entry', icon: cashEntryIcon },
+  { label: 'Despatch', tabKey: 'Despatch', icon: despatchIcon },
+  { label: 'Day Book', tabKey: 'Day Book', icon: dayBookIcon },
+  { label: 'Reports', tabKey: 'Reports', icon: salesReportIcon },
+  { label: 'Analytics Report', tabKey: 'Analytics Report', icon: analyticsReportIcon },
+  { label: 'Settings', tabKey: 'Settings', icon: settingsIcon },
+];
+
 export const Navbar: FC<NavbarProps> = ({
   activeTab = 'All Customers',
   onSelectTab,
@@ -123,6 +150,8 @@ export const Navbar: FC<NavbarProps> = ({
 }) => {
   const [anchorEl, setAnchorEl] = useState<null | HTMLElement>(null);
   const [openDropdown, setOpenDropdown] = useState<HoverDropdownKey | null>(null);
+  const [dropdownPos, setDropdownPos] = useState<{ top: number; left: number } | null>(null);
+  const menuBarRef = useRef<HTMLDivElement | null>(null);
   const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
   const [changePasswordOpen, setChangePasswordOpen] = useState(false);
   const [installModalOpen, setInstallModalOpen] = useState(false);
@@ -221,8 +250,24 @@ export const Navbar: FC<NavbarProps> = ({
     if (onSelectTab) {
       onSelectTab(tab);
     }
+    setOpenDropdown(null);
     setMobileDrawerOpen(false);
   };
+
+  useEffect(() => {
+    if (!openDropdown) return;
+    const handleOutside = (e: Event) => {
+      if (menuBarRef.current && !menuBarRef.current.contains(e.target as Node)) {
+        setOpenDropdown(null);
+      }
+    };
+    document.addEventListener('mousedown', handleOutside);
+    document.addEventListener('touchstart', handleOutside);
+    return () => {
+      document.removeEventListener('mousedown', handleOutside);
+      document.removeEventListener('touchstart', handleOutside);
+    };
+  }, [openDropdown]);
 
   const handleProfileClick = (event: MouseEvent<HTMLElement>) => {
     setAnchorEl(event.currentTarget);
@@ -432,8 +477,9 @@ export const Navbar: FC<NavbarProps> = ({
         </Box>
       </Box>
 
-      {/* 2. Desktop ERP Menu Bar */}
+      {/* 2. Desktop & Mobile ERP Menu Bar */}
       <Box
+        ref={menuBarRef}
         sx={{
           width: '100%',
           backgroundColor: '#EDF4FB',
@@ -443,16 +489,24 @@ export const Navbar: FC<NavbarProps> = ({
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'space-between',
-          overflowX: { xs: 'auto', md: 'visible' },
-          overflowY: 'visible',
+          gap: 0.5,
           position: 'relative',
           zIndex: 1100,
-          scrollbarWidth: 'none',
-          '&::-webkit-scrollbar': { display: 'none' },
         }}
       >
-        {/* Desktop Menu Links */}
-        <Box sx={{ display: 'flex', alignItems: 'center', gap: { xs: 1, sm: 2 } }}>
+        {/* Scrollable Menu Links on narrow viewports */}
+        <Box
+          sx={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: { xs: 0.8, sm: 2 },
+            flex: 1,
+            minWidth: 0,
+            overflowX: { xs: 'auto', md: 'visible' },
+            scrollbarWidth: 'none',
+            '&::-webkit-scrollbar': { display: 'none' },
+          }}
+        >
           {erpMenuItems.map((item, index) => {
             const isTabActive = item.tabKey && activeTab === item.tabKey;
             if (item.dropdownKey) {
@@ -461,19 +515,46 @@ export const Navbar: FC<NavbarProps> = ({
               const isDropdownOpen = openDropdown === dKey;
               const isChildActive = subItems.some((sub) => activeTab === sub.tabKey);
 
+              const updatePosFromEl = (el: HTMLElement) => {
+                const rect = el.getBoundingClientRect();
+                const maxLeft = typeof window !== 'undefined' ? window.innerWidth - 195 : rect.left;
+                setDropdownPos({
+                  top: rect.bottom,
+                  left: Math.max(8, Math.min(rect.left, maxLeft)),
+                });
+              };
+
               return (
                 <Box
                   key={index}
-                  onMouseEnter={() => setOpenDropdown(dKey)}
-                  onMouseLeave={() => setOpenDropdown(null)}
+                  onPointerEnter={(e) => {
+                    if (e.pointerType === 'mouse') {
+                      updatePosFromEl(e.currentTarget);
+                      setOpenDropdown(dKey);
+                    }
+                  }}
+                  onPointerLeave={(e) => {
+                    if (e.pointerType === 'mouse') {
+                      setOpenDropdown(null);
+                    }
+                  }}
                   sx={{
                     position: 'relative',
                     display: 'flex',
                     alignItems: 'center',
+                    flexShrink: 0,
                   }}
                 >
                   <Box
-                    onClick={() => setOpenDropdown((prev) => (prev === dKey ? null : dKey))}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      if (openDropdown === dKey) {
+                        setOpenDropdown(null);
+                      } else {
+                        updatePosFromEl(e.currentTarget);
+                        setOpenDropdown(dKey);
+                      }
+                    }}
                     sx={{
                       cursor: 'pointer',
                       py: 0.3,
@@ -503,20 +584,20 @@ export const Navbar: FC<NavbarProps> = ({
                     </Typography>
                   </Box>
 
-                  {/* Classic Windows Hover Dropdown */}
-                  {isDropdownOpen && (
+                  {/* Fixed-positioned Dropdown so mobile overflowX:auto never clips it */}
+                  {isDropdownOpen && dropdownPos && (
                     <Box
                       sx={{
-                        position: 'absolute',
-                        top: '100%',
-                        left: 0,
-                        minWidth: '175px',
+                        position: 'fixed',
+                        top: `${dropdownPos.top}px`,
+                        left: `${dropdownPos.left}px`,
+                        minWidth: '180px',
                         bgcolor: '#F8FAFC',
                         border: '1px solid #94A3B8',
-                        borderRadius: '2px',
-                        boxShadow: '2px 4px 10px rgba(0, 0, 0, 0.18)',
+                        borderRadius: '3px',
+                        boxShadow: '2px 4px 12px rgba(0, 0, 0, 0.2)',
                         py: 0.4,
-                        zIndex: 1300,
+                        zIndex: 1400,
                       }}
                     >
                       {subItems.map((sub) => {
@@ -524,16 +605,17 @@ export const Navbar: FC<NavbarProps> = ({
                         return (
                           <Box
                             key={sub.tabKey}
-                            onClick={() => {
+                            onClick={(e) => {
+                              e.stopPropagation();
                               setOpenDropdown(null);
                               handleTabClick(sub.tabKey);
                             }}
                             sx={{
                               display: 'flex',
                               alignItems: 'center',
-                              pl: 3.5,
+                              pl: 2.5,
                               pr: 2,
-                              py: 0.65,
+                              py: 0.7,
                               mx: 0.3,
                               borderRadius: '2px',
                               cursor: 'pointer',
@@ -573,6 +655,7 @@ export const Navbar: FC<NavbarProps> = ({
                   py: 0.3,
                   px: 0.8,
                   borderRadius: '3px',
+                  flexShrink: 0,
                   backgroundColor: isTabActive ? '#D2E3F5' : 'transparent',
                   border: isTabActive ? '1px solid #99BBE8' : '1px solid transparent',
                   '&:hover': {
@@ -597,17 +680,93 @@ export const Navbar: FC<NavbarProps> = ({
           })}
         </Box>
 
-        {/* Mobile Hamburger Drawer Toggle (Mobile only) */}
+        {/* Mobile Hamburger Drawer Toggle pinned outside scrollable menu links */}
         <IconButton
           onClick={() => setMobileDrawerOpen(true)}
+          aria-label="Open navigation menu"
           sx={{
             display: { xs: 'flex', md: 'none' },
-            p: 0.4,
+            flexShrink: 0,
+            p: 0.5,
             color: '#1E3A8A',
+            bgcolor: '#DCEBFA',
+            border: '1px solid #99BBE8',
+            borderRadius: '4px',
           }}
         >
           <MenuRoundedIcon sx={{ fontSize: 18 }} />
         </IconButton>
+      </Box>
+
+      {/* 3. Classic Windows ERP Icon Toolbar Strip */}
+      <Box
+        sx={{
+          width: '100%',
+          background: 'linear-gradient(180deg, #F8FAFC 0%, #E2E8F0 100%)',
+          borderBottom: '1px solid #94A3B8',
+          px: { xs: 0.8, sm: 2 },
+          py: 0.45,
+          display: 'flex',
+          alignItems: 'center',
+          gap: { xs: 0.6, sm: 1, md: 1.8 },
+          overflowX: 'auto',
+          scrollbarWidth: 'none',
+          '&::-webkit-scrollbar': { display: 'none' },
+        }}
+      >
+        {QUICK_TOOLBAR_ITEMS.map((item) => {
+          const isActive = activeTab === item.tabKey;
+          return (
+            <Box
+              key={item.tabKey}
+              onClick={() => handleTabClick(item.tabKey)}
+              sx={{
+                display: 'flex',
+                flexDirection: 'column',
+                alignItems: 'center',
+                justifyContent: 'center',
+                px: 1,
+                py: 0.35,
+                minWidth: '64px',
+                borderRadius: '4px',
+                cursor: 'pointer',
+                bgcolor: isActive ? '#D2E3F5' : 'transparent',
+                border: isActive ? '1px solid #7DA2CE' : '1px solid transparent',
+                boxShadow: isActive ? 'inset 0 1px 0 rgba(255,255,255,0.65)' : 'none',
+                transition: 'all 0.12s ease',
+                flexShrink: 0,
+                '&:hover': {
+                  bgcolor: isActive ? '#C6DCF3' : '#EBF3FC',
+                  borderColor: '#99BBE8',
+                },
+              }}
+            >
+              <Box
+                component="img"
+                src={item.icon}
+                alt={item.label}
+                sx={{
+                  width: 24,
+                  height: 24,
+                  objectFit: 'contain',
+                  mb: 0.2,
+                  pointerEvents: 'none',
+                }}
+              />
+              <Typography
+                sx={{
+                  fontSize: '10.5px',
+                  lineHeight: 1.15,
+                  fontWeight: isActive ? 800 : 600,
+                  color: isActive ? '#1E3A8A' : '#1E293B',
+                  whiteSpace: 'nowrap',
+                }}
+              >
+                {item.label}
+              </Typography>
+            </Box>
+          );
+        })}
       </Box>
 
       {/* Profile / Logout Popup Menu */}

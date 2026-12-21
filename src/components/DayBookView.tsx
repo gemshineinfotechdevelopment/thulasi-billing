@@ -494,45 +494,49 @@ export const DayBookView: FC = () => {
 
             {/* Custom Date Inputs */}
             {preset !== 'ALL' && (
-              <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.6 }}>
-                <Typography sx={{ fontSize: '11px', fontWeight: 700, color: '#475569' }}>From:</Typography>
-                <input
-                  type="date"
-                  value={fromDate}
-                  onChange={(e) => {
-                    setPreset('CUSTOM');
-                    setFromDate(e.target.value);
-                  }}
-                  style={{
-                    height: '25px',
-                    fontSize: '11.5px',
-                    padding: '0 6px',
-                    border: '1px solid #94A3B8',
-                    borderRadius: '3px',
-                  }}
-                />
-                <Typography sx={{ fontSize: '11px', fontWeight: 700, color: '#475569' }}>To:</Typography>
-                <input
-                  type="date"
-                  value={toDate}
-                  onChange={(e) => {
-                    setPreset('CUSTOM');
-                    setToDate(e.target.value);
-                  }}
-                  style={{
-                    height: '25px',
-                    fontSize: '11.5px',
-                    padding: '0 6px',
-                    border: '1px solid #94A3B8',
-                    borderRadius: '3px',
-                  }}
-                />
+              <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.6, flexWrap: 'wrap' }}>
+                <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
+                  <Typography sx={{ fontSize: '11px', fontWeight: 700, color: '#475569' }}>From:</Typography>
+                  <input
+                    type="date"
+                    value={fromDate}
+                    onChange={(e) => {
+                      setPreset('CUSTOM');
+                      setFromDate(e.target.value);
+                    }}
+                    style={{
+                      height: '25px',
+                      fontSize: '11.5px',
+                      padding: '0 6px',
+                      border: '1px solid #94A3B8',
+                      borderRadius: '3px',
+                    }}
+                  />
+                </Box>
+                <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
+                  <Typography sx={{ fontSize: '11px', fontWeight: 700, color: '#475569' }}>To:</Typography>
+                  <input
+                    type="date"
+                    value={toDate}
+                    onChange={(e) => {
+                      setPreset('CUSTOM');
+                      setToDate(e.target.value);
+                    }}
+                    style={{
+                      height: '25px',
+                      fontSize: '11.5px',
+                      padding: '0 6px',
+                      border: '1px solid #94A3B8',
+                      borderRadius: '3px',
+                    }}
+                  />
+                </Box>
               </Box>
             )}
           </Box>
 
           {/* Right Action Buttons */}
-          <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.8 }}>
+          <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.8, flexWrap: 'wrap' }}>
             <Button
               size="small"
               startIcon={<FileDownloadRoundedIcon sx={{ fontSize: 14 }} />}

@@ -698,10 +698,13 @@ export const SalesPage: FC<SalesPageProps> = ({ initialSubTab, onNewEstimate, on
             display: 'flex',
             alignItems: 'center',
             gap: 0.8,
-            px: 1.5,
+            px: { xs: 1, sm: 1.5 },
             py: 0.7,
             bgcolor: '#F8FAFC',
             borderBottom: '1px solid #CBD5E1',
+            overflowX: 'auto',
+            scrollbarWidth: 'none',
+            '&::-webkit-scrollbar': { display: 'none' },
           }}
         >
           <Button
