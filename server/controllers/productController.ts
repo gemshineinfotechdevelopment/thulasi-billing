@@ -419,16 +419,27 @@ export const bulkImportProducts = async (req: Request, res: Response, next: Next
         }
         usedSlNos.add(sNum);
 
+        const qtyNum =
+          item.qty !== undefined && item.qty !== null && String(item.qty).trim() !== ''
+            ? Math.max(0, Number(item.qty) || 0)
+            : 1;
+        const estRate = Number(item.estimateRate ?? item.rate ?? item.price ?? 0) || 0;
+        const whRate = Number(item.wholesaleRate ?? estRate) || 0;
+
         return {
           slNo: sNum,
           sku: item.sku || String(sNum),
           name,
           category: String(item.category || 'General').trim() || 'General',
-          rate: Number(item.rate || item.price || 0),
+          rate: estRate,
           mrp: Number(item.mrp || 0),
+          qty: qtyNum,
+          isOutOfStock: qtyNum <= 0,
           unit: String(item.unit || 'Box').trim() || 'Box',
           productType: targetType,
           year: item.year ? Number(item.year) : currentYear,
+          _estimateRate: estRate,
+          _wholesaleRate: whRate,
         };
       })
       .filter(Boolean);
@@ -438,7 +449,17 @@ export const bulkImportProducts = async (req: Request, res: Response, next: Next
       return;
     }
 
-    const inserted = await Product.insertMany(formattedDocs, { ordered: false });
+    const rateOverridesByName = new Map<string, { est: number; wh: number }>();
+    const cleanDocs = formattedDocs.map((d: any) => {
+      const { _estimateRate, _wholesaleRate, ...doc } = d;
+      rateOverridesByName.set(String(doc.name).trim().toLowerCase(), {
+        est: Number(_estimateRate) || 0,
+        wh: Number(_wholesaleRate) || 0,
+      });
+      return doc;
+    });
+
+    const inserted = await Product.insertMany(cleanDocs, { ordered: false });
 
     // Sync imported retail products to PriceMaps
     try {
@@ -458,12 +479,17 @@ export const bulkImportProducts = async (req: Request, res: Response, next: Next
                 (r.productName && r.productName.trim().toLowerCase() === pName.toLowerCase())
             );
             if (!exists) {
+              const pair = rateOverridesByName.get(pName.toLowerCase());
+              const est = pair ? pair.est : (p.rate || 0);
+              const wh = pair ? pair.wh : (p.rate || 0);
               rates.push({
                 productId: pId,
                 code: p.slNo,
                 productName: pName,
-                quantity: p.qty || 1,
-                rate: p.rate || 0,
+                quantity: typeof p.qty === 'number' ? Math.max(0, p.qty) : 0,
+                rate: est,
+                estimateRate: est,
+                wholesaleRate: wh,
               });
             }
           }

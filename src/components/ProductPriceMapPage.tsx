@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo, type FC } from 'react';
+import { useState, useEffect, useMemo, type FC, type ChangeEvent, type DragEvent } from 'react';
 import {
   Box,
   Typography,
@@ -20,6 +20,8 @@ import {
   DialogActions,
   TextField,
   Chip,
+  Checkbox,
+  CircularProgress,
 } from '@mui/material';
 import PlayArrowRoundedIcon from '@mui/icons-material/PlayArrowRounded';
 import RefreshRoundedIcon from '@mui/icons-material/RefreshRounded';
@@ -28,10 +30,14 @@ import ArrowBackRoundedIcon from '@mui/icons-material/ArrowBackRounded';
 import AddRoundedIcon from '@mui/icons-material/AddRounded';
 import DeleteOutlineRoundedIcon from '@mui/icons-material/DeleteOutlineRounded';
 import WarningAmberRoundedIcon from '@mui/icons-material/WarningAmberRounded';
+import CloudUploadRoundedIcon from '@mui/icons-material/CloudUploadRounded';
+import FileDownloadRoundedIcon from '@mui/icons-material/FileDownloadRounded';
+import * as XLSX from 'xlsx';
 
 import { ProductSubPageHeader } from './ProductSubPageHeader';
 import { type ProductSubPage } from '../types/productSubPages';
 import { getActiveBillingYear, YEAR_CHANGE_EVENT } from '../utils/yearContext';
+import { triggerYearRestrictionDialog } from './YearRestrictionDialog';
 import { ProductsApi, type PriceMapRecord, type PriceMapRateItem } from '../services/api';
 import {
   fetchPriceMaps,
@@ -116,6 +122,24 @@ export const ProductPriceMapPage: FC<ProductPriceMapPageProps> = ({
   const [editQtyValue, setEditQtyValue] = useState<string>('');
   const [editEstimateRateValue, setEditEstimateRateValue] = useState<string>('');
   const [editWholesaleRateValue, setEditWholesaleRateValue] = useState<string>('');
+
+  // Bulk Upload Modal State
+  const [bulkUploadOpen, setBulkUploadOpen] = useState(false);
+  const [isDragging, setIsDragging] = useState(false);
+  const [uploadFileName, setUploadFileName] = useState('');
+  const [previewItems, setPreviewItems] = useState<
+    Array<{
+      slNo: number;
+      name: string;
+      category: string;
+      unit: string;
+      qty: number;
+      estimateRate: number;
+      wholesaleRate: number;
+    }>
+  >([]);
+  const [updateExistingMatches, setUpdateExistingMatches] = useState(true);
+  const [uploading, setUploading] = useState(false);
 
   // Toast feedback
   const [toast, setToast] = useState<{ open: boolean; message: string; severity: 'success' | 'error' | 'info' }>({
@@ -733,7 +757,7 @@ export const ProductPriceMapPage: FC<ProductPriceMapPageProps> = ({
         productId: p._id || p.id,
         code: p.slNo,
         productName: p.name,
-        quantity: p.qty || 1,
+        quantity: typeof p.qty === 'number' ? Math.max(0, p.qty) : 0,
         rate: p.rate || 0,
         estimateRate: p.rate || 0,
         wholesaleRate: p.rate || 0,
@@ -746,6 +770,362 @@ export const ProductPriceMapPage: FC<ProductPriceMapPageProps> = ({
     setOpenAddShopDialog(false);
     await syncPriceMaps(updated, selectedYear);
     setToast({ open: true, message: `Shop '${trimmed}' added`, severity: 'success' });
+  };
+
+  // Bulk Upload Handlers for Product Price Map
+  const handleOpenBulkUpload = () => {
+    setPreviewItems([]);
+    setUploadFileName('');
+    setUpdateExistingMatches(true);
+    setBulkUploadOpen(true);
+  };
+
+  const handleDownloadSampleExcel = () => {
+    const shopLabel = selectedPriceMap || 'PriceMap';
+    const sampleData = [
+      {
+        'S.No': 1,
+        'Product Name': '28 Chorsa Crackers',
+        Quantity: 10,
+        'Estimate Rate': 25,
+        'Wholesale Rate': 20,
+      },
+      {
+        'S.No': 2,
+        'Product Name': 'Ground Chakkar Special',
+        Quantity: 15,
+        'Estimate Rate': 60,
+        'Wholesale Rate': 50,
+      },
+      {
+        'S.No': 3,
+        'Product Name': 'Flower Pots Giant',
+        Quantity: 20,
+        'Estimate Rate': 95,
+        'Wholesale Rate': 80,
+      },
+    ];
+
+    const ws = XLSX.utils.json_to_sheet(sampleData);
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, 'PriceMap Template');
+    XLSX.writeFile(wb, `Thulasi_${shopLabel.replace(/[^a-zA-Z0-9_-]/g, '_')}_PriceMap_Template.xlsx`);
+  };
+
+  const handleFileChosen = (file: File) => {
+    if (!file) return;
+    const fileExt = file.name.split('.').pop()?.toLowerCase();
+    if (!['xlsx', 'xls', 'csv'].includes(fileExt || '')) {
+      setToast({ open: true, message: 'Please upload an Excel (.xlsx, .xls) or CSV (.csv) file.', severity: 'error' });
+      return;
+    }
+
+    const reader = new FileReader();
+    reader.onload = (e) => {
+      try {
+        const data = new Uint8Array(e.target?.result as ArrayBuffer);
+        const workbook = XLSX.read(data, { type: 'array' });
+        const firstSheetName = workbook.SheetNames[0];
+        const worksheet = workbook.Sheets[firstSheetName];
+        const rawRows: any[][] = XLSX.utils.sheet_to_json(worksheet, { header: 1 });
+
+        if (!rawRows || rawRows.length === 0) {
+          setToast({ open: true, message: 'Spreadsheet is empty.', severity: 'error' });
+          return;
+        }
+
+        let headerRowIdx = -1;
+        let slCol = -1;
+        let nameCol = -1;
+        let qtyCol = -1;
+        let estCol = -1;
+        let whCol = -1;
+        let rateCol = -1;
+        let catCol = -1;
+        let unitCol = -1;
+
+        for (let r = 0; r < Math.min(rawRows.length, 10); r++) {
+          const row = rawRows[r];
+          if (!Array.isArray(row)) continue;
+          const lowerCells = row.map((c) => String(c || '').toLowerCase().trim());
+          const hasName = lowerCells.some((c) => c.includes('product') || c.includes('item') || c.includes('name') || c.includes('particular'));
+          if (hasName) {
+            headerRowIdx = r;
+            lowerCells.forEach((c, idx) => {
+              if (c.includes('sl') || c.includes('s.no') || c === 'no' || c === 'id' || c === 'code' || c === '#') slCol = idx;
+              else if (c.includes('product') || c.includes('item') || c.includes('name') || c.includes('particular')) nameCol = idx;
+              else if (c.includes('qty') || c.includes('quantity') || c.includes('stock')) qtyCol = idx;
+              else if (c.includes('estimate') || c.includes('est')) estCol = idx;
+              else if (c.includes('wholesale') || c.includes('wh ')) whCol = idx;
+              else if (c.includes('rate') || c.includes('price') || c.includes('amount')) rateCol = idx;
+              else if (c.includes('cat') || c.includes('group')) catCol = idx;
+              else if (c.includes('unit') || c.includes('pkg') || c.includes('per')) unitCol = idx;
+            });
+            break;
+          }
+        }
+
+        const startIdx = headerRowIdx !== -1 ? headerRowIdx + 1 : 0;
+        const parsedList: Array<{
+          slNo: number;
+          name: string;
+          category: string;
+          unit: string;
+          qty: number;
+          estimateRate: number;
+          wholesaleRate: number;
+        }> = [];
+        const baseSl = tableRows.reduce((max, r) => Math.max(max, Number(r.code) || 0), 0);
+
+        for (let r = startIdx; r < rawRows.length; r++) {
+          const row = rawRows[r];
+          if (!row || !Array.isArray(row) || row.every((c) => String(c || '').trim() === '')) continue;
+
+          const parseNum = (val: any, fallback: number) => {
+            if (val === undefined || val === null || String(val).trim() === '') return fallback;
+            const n = parseFloat(String(val).replace(/[^\d.]/g, ''));
+            return isNaN(n) ? fallback : n;
+          };
+
+          let pName = '';
+          let pSlNo = baseSl + parsedList.length + 1;
+          let pQty = 1;
+          let pEst = 0;
+          let pWh = 0;
+          let pCat = 'General';
+          let pUnit = 'Box';
+
+          if (nameCol !== -1 && row[nameCol] !== undefined && String(row[nameCol]).trim() !== '') {
+            pName = String(row[nameCol]).trim();
+            if (slCol !== -1 && row[slCol] !== undefined && String(row[slCol]).trim() !== '') {
+              const s = parseInt(String(row[slCol]).replace(/[^\d]/g, ''), 10);
+              if (s > 0) pSlNo = s;
+            }
+            if (qtyCol !== -1) pQty = Math.max(0, parseNum(row[qtyCol], 1));
+            const fallbackRate = rateCol !== -1 ? parseNum(row[rateCol], 0) : 0;
+            pEst = estCol !== -1 ? parseNum(row[estCol], fallbackRate) : fallbackRate;
+            pWh = whCol !== -1 ? parseNum(row[whCol], pEst) : pEst;
+            if (catCol !== -1 && row[catCol] && String(row[catCol]).trim()) pCat = String(row[catCol]).trim();
+            if (unitCol !== -1 && row[unitCol] && String(row[unitCol]).trim()) pUnit = String(row[unitCol]).trim();
+          } else {
+            const textCells = row.map((c) => String(c || '').trim()).filter((x) => x.length > 0 && isNaN(Number(x)));
+            const numCells = row
+              .map((c) => parseFloat(String(c || '').replace(/[₹,Rs\s]/gi, '')))
+              .filter((n) => !isNaN(n) && n >= 0);
+            if (textCells.length > 0) {
+              pName = textCells[0];
+              if (numCells.length >= 3) {
+                pQty = numCells[0];
+                pEst = numCells[1];
+                pWh = numCells[2];
+              } else if (numCells.length === 2) {
+                pEst = numCells[0];
+                pWh = numCells[1];
+              } else if (numCells.length === 1) {
+                pEst = numCells[0];
+                pWh = numCells[0];
+              }
+            }
+          }
+
+          if (pName && pName.length >= 2) {
+            parsedList.push({
+              slNo: pSlNo,
+              name: pName,
+              category: pCat,
+              unit: pUnit,
+              qty: pQty,
+              estimateRate: pEst,
+              wholesaleRate: pWh,
+            });
+          }
+        }
+
+        if (parsedList.length === 0) {
+          setToast({ open: true, message: 'Could not find valid products in the uploaded file.', severity: 'error' });
+          return;
+        }
+
+        setPreviewItems(parsedList);
+        setUploadFileName(file.name);
+      } catch (err) {
+        console.error('File parsing error:', err);
+        setToast({ open: true, message: 'Failed to parse file. Please check Excel/CSV format.', severity: 'error' });
+      }
+    };
+    reader.readAsArrayBuffer(file);
+  };
+
+  const executeBulkImport = async () => {
+    if (previewItems.length === 0) return;
+    setUploading(true);
+    try {
+      const existingByName = new Map<string, any>();
+      retailProducts.forEach((p) => {
+        const key = String(p.name || '').trim().toLowerCase();
+        if (key) existingByName.set(key, p);
+      });
+
+      const newProductsToInsert: any[] = [];
+      const matchedUpdates: Array<{
+        prodId: string;
+        slNo: number;
+        name: string;
+        qty: number;
+        estimateRate: number;
+        wholesaleRate: number;
+      }> = [];
+
+      for (const item of previewItems) {
+        const key = item.name.trim().toLowerCase();
+        const existing = existingByName.get(key);
+        if (existing) {
+          matchedUpdates.push({
+            prodId: String(existing._id || existing.id || ''),
+            slNo: Number(existing.slNo) || item.slNo,
+            name: String(existing.name || item.name).trim(),
+            qty: item.qty,
+            estimateRate: item.estimateRate,
+            wholesaleRate: item.wholesaleRate,
+          });
+        } else {
+          newProductsToInsert.push({
+            slNo: item.slNo,
+            name: item.name,
+            category: item.category,
+            unit: item.unit,
+            qty: item.qty,
+            rate: item.estimateRate,
+            mrp: Math.round(item.estimateRate * 1.25),
+            estimateRate: item.estimateRate,
+            wholesaleRate: item.wholesaleRate,
+            productType: 'Both',
+            year: Number(selectedYear),
+          });
+        }
+      }
+
+      if (newProductsToInsert.length > 0) {
+        await ProductsApi.bulkImport({
+          items: newProductsToInsert,
+          defaultType: 'Both',
+          replaceExisting: false,
+        });
+      }
+
+      if (updateExistingMatches && matchedUpdates.length > 0) {
+        await Promise.all(
+          matchedUpdates
+            .filter((u) => u.prodId && !u.prodId.startsWith('prod-'))
+            .map((u) =>
+              ProductsApi.update(u.prodId, {
+                qty: u.qty,
+                isOutOfStock: u.qty <= 0,
+              }).catch(() => null)
+            )
+        );
+      }
+
+      // Refresh latest products & price maps from DB, then apply rates to selected shop
+      const [freshMaps, freshProds] = await Promise.all([
+        fetchPriceMaps(selectedYear),
+        ProductsApi.getAll(undefined, selectedYear),
+      ]);
+
+      const normalizedFreshProds = (Array.isArray(freshProds) ? freshProds : []).map((p: any, idx: number) => ({
+        _id: String(p._id || p.id || `prod-${idx + 1}`),
+        id: String(p._id || p.id || `prod-${idx + 1}`),
+        slNo: Number(p.slNo) || idx + 1,
+        name: String(p.name || '').trim(),
+        qty: typeof p.qty === 'number' && p.qty >= 0 ? p.qty : 0,
+        rate: typeof p.rate === 'number' ? p.rate : parseFloat(p.rate) || 0,
+      }));
+
+      const prodLookup = new Map<string, any>();
+      normalizedFreshProds.forEach((p) => {
+        prodLookup.set(p.name.toLowerCase(), p);
+      });
+
+      const importByName = new Map<string, (typeof previewItems)[number]>();
+      previewItems.forEach((it) => {
+        importByName.set(it.name.trim().toLowerCase(), it);
+      });
+
+      const updatedMaps = freshMaps.map((m) => {
+        const isCurrentShop = selectedPriceMap && m.name.toLowerCase() === selectedPriceMap.toLowerCase();
+        const currentRates = [...(m.rates || [])];
+
+        if (isCurrentShop) {
+          importByName.forEach((item, key) => {
+            const matchedProd = prodLookup.get(key);
+            const pId = matchedProd ? String(matchedProd._id || matchedProd.id) : '';
+            const idx = currentRates.findIndex(
+              (r) =>
+                (pId && r.productId && String(r.productId) === pId) ||
+                (r.productName && r.productName.trim().toLowerCase() === key)
+            );
+            if (idx !== -1) {
+              if (updateExistingMatches) {
+                currentRates[idx] = {
+                  ...currentRates[idx],
+                  productId: pId || currentRates[idx].productId,
+                  quantity: item.qty,
+                  rate: item.estimateRate,
+                  estimateRate: item.estimateRate,
+                  wholesaleRate: item.wholesaleRate,
+                };
+              }
+            } else if (matchedProd) {
+              currentRates.push({
+                productId: pId,
+                code: matchedProd.slNo,
+                productName: matchedProd.name,
+                quantity: item.qty,
+                rate: item.estimateRate,
+                estimateRate: item.estimateRate,
+                wholesaleRate: item.wholesaleRate,
+              });
+            }
+          });
+        }
+
+        currentRates.sort((a, b) => Number(a.code) - Number(b.code));
+        return { ...m, rates: currentRates };
+      });
+
+      if (updatedMaps.length > 0) {
+        await syncPriceMaps(updatedMaps, selectedYear);
+      }
+
+      setBulkUploadOpen(false);
+      setPreviewItems([]);
+      setUploadFileName('');
+      await loadAllData(selectedYear);
+      window.dispatchEvent(new Event('thulasi_products_updated'));
+      setToast({
+        open: true,
+        message: `Bulk upload complete! Added ${newProductsToInsert.length} new product(s)${updateExistingMatches && matchedUpdates.length > 0 ? ` and updated ${matchedUpdates.length} existing` : ''}.`,
+        severity: 'success',
+      });
+    } catch (err: any) {
+      console.error('PriceMap bulk import failed:', err);
+      setToast({ open: true, message: err?.message || 'Failed to bulk import price map products.', severity: 'error' });
+    } finally {
+      setUploading(false);
+    }
+  };
+
+  const handleConfirmBulkImport = () => {
+    if (previewItems.length === 0) return;
+    const currentSystemYear = new Date().getFullYear();
+    if (Number(selectedYear) !== currentSystemYear) {
+      triggerYearRestrictionDialog({
+        selectedYear: String(selectedYear),
+        onProceed: () => executeBulkImport(),
+      });
+      return;
+    }
+    executeBulkImport();
   };
 
   // 2. User requirement: Delete shop with custom dialog instead of localhost alert
@@ -1241,6 +1621,29 @@ export const ProductPriceMapPage: FC<ProductPriceMapPageProps> = ({
                   <Typography sx={{ fontSize: '12px', fontWeight: 500, color: '#475569' }}>
                     Records count : <span style={{ fontWeight: 800, color: '#0F172A' }}>{filteredRows.length}</span>
                   </Typography>
+
+                  {/* Bulk Upload Button (matching Product - Retail sales) */}
+                  <Button
+                    size="small"
+                    variant="outlined"
+                    startIcon={<CloudUploadRoundedIcon sx={{ fontSize: 15, color: '#16A34A' }} />}
+                    onClick={handleOpenBulkUpload}
+                    sx={{
+                      height: '26px',
+                      fontSize: '11.5px',
+                      fontWeight: 700,
+                      px: 1.2,
+                      py: 0,
+                      color: '#15803D',
+                      bgcolor: '#F0FDF4',
+                      border: '1px solid #86EFAC',
+                      borderRadius: '3px',
+                      textTransform: 'none',
+                      '&:hover': { bgcolor: '#DCFCE7', borderColor: '#4ADE80' },
+                    }}
+                  >
+                    Bulk Upload
+                  </Button>
 
                   {/* Add New Product Button (matching maroon Customer Directory + Add Customer button) */}
                   <Button
@@ -1893,6 +2296,191 @@ export const ProductPriceMapPage: FC<ProductPriceMapPageProps> = ({
             }}
           >
             Yes, Delete
+          </Button>
+        </DialogActions>
+      </Dialog>
+
+      {/* Bulk Upload Modal (Product Price Map) */}
+      <Dialog
+        open={bulkUploadOpen}
+        onClose={() => !uploading && setBulkUploadOpen(false)}
+        maxWidth="md"
+        fullWidth
+        slotProps={{
+          paper: {
+            sx: {
+              border: '1px solid #9BB3CC',
+              borderRadius: '4px',
+              boxShadow: '0 4px 20px rgba(0,0,0,0.15)',
+            },
+          },
+        }}
+      >
+        <DialogTitle
+          sx={{
+            background: 'linear-gradient(180deg, #E6F0FA 0%, #D2E4F6 100%)',
+            borderBottom: '1px solid #A8C2DC',
+            py: 1,
+            px: 2,
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            flexWrap: 'wrap',
+            gap: 1,
+          }}
+        >
+          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+            <CloudUploadRoundedIcon sx={{ color: '#0284C7', fontSize: 20 }} />
+            <Typography sx={{ fontSize: '13.5px', fontWeight: 700, color: '#0F172A' }}>
+              Bulk Upload — Price Map ({selectedPriceMap || 'All Shops'})
+            </Typography>
+          </Box>
+          <Button
+            size="small"
+            onClick={handleDownloadSampleExcel}
+            startIcon={<FileDownloadRoundedIcon sx={{ fontSize: 14 }} />}
+            sx={{
+              fontSize: '11px',
+              fontWeight: 700,
+              textTransform: 'none',
+              color: '#0284C7',
+              bgcolor: '#E0F2FE',
+              '&:hover': { bgcolor: '#BAE6FD' },
+            }}
+          >
+            Download Price Map Excel Template
+          </Button>
+        </DialogTitle>
+
+        <DialogContent sx={{ p: 2, bgcolor: '#F8FAFC' }}>
+          {/* Upload Drop Zone */}
+          <Box
+            onDragOver={(e: DragEvent) => {
+              e.preventDefault();
+              setIsDragging(true);
+            }}
+            onDragLeave={() => setIsDragging(false)}
+            onDrop={(e: DragEvent) => {
+              e.preventDefault();
+              setIsDragging(false);
+              const file = e.dataTransfer.files?.[0];
+              if (file) handleFileChosen(file);
+            }}
+            sx={{
+              border: `2px dashed ${isDragging ? '#0284C7' : '#94A3B8'}`,
+              bgcolor: isDragging ? '#E0F2FE' : '#FFFFFF',
+              borderRadius: '4px',
+              p: 3,
+              textAlign: 'center',
+              cursor: 'pointer',
+              transition: 'all 0.2s',
+            }}
+          >
+            <input
+              type="file"
+              accept=".xlsx,.xls,.csv"
+              id="bulk-pricemap-file-input"
+              style={{ display: 'none' }}
+              onChange={(e: ChangeEvent<HTMLInputElement>) => {
+                const file = e.target.files?.[0];
+                if (file) handleFileChosen(file);
+                e.target.value = '';
+              }}
+            />
+            <label htmlFor="bulk-pricemap-file-input" style={{ cursor: 'pointer', display: 'block' }}>
+              <CloudUploadRoundedIcon sx={{ fontSize: 36, color: '#0284C7', mb: 1 }} />
+              <Typography sx={{ fontSize: '13px', fontWeight: 700, color: '#0F172A' }}>
+                {uploadFileName ? `Selected: ${uploadFileName}` : 'Click here or Drag & Drop Excel/CSV File'}
+              </Typography>
+              <Typography sx={{ fontSize: '11px', color: '#64748B', mt: 0.5 }}>
+                Supports .xlsx, .xls, .csv columns: S.No, Product Name, Quantity, Estimate Rate, Wholesale Rate
+              </Typography>
+            </label>
+          </Box>
+
+          {/* Preview Table */}
+          {previewItems.length > 0 && (
+            <Box sx={{ mt: 2 }}>
+              <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', mb: 0.8 }}>
+                <Typography sx={{ fontSize: '12px', fontWeight: 700, color: '#0F172A' }}>
+                  Parsed Price Map Preview ({previewItems.length} items ready):
+                </Typography>
+                <Chip
+                  label={`Target Shop: ${selectedPriceMap || 'All Maps'}`}
+                  size="small"
+                  sx={{ bgcolor: '#0284C7', color: '#FFFFFF', fontWeight: 700, fontSize: '11px' }}
+                />
+              </Box>
+
+              <TableContainer sx={{ maxHeight: '220px', border: '1px solid #CBD5E1', borderRadius: '3px', bgcolor: '#FFFFFF' }}>
+                <Table size="small" stickyHeader>
+                  <TableHead>
+                    <TableRow sx={{ bgcolor: '#F1F5F9' }}>
+                      <TableCell sx={{ fontSize: '11px', fontWeight: 700, width: '50px' }}>ID</TableCell>
+                      <TableCell sx={{ fontSize: '11px', fontWeight: 700 }}>Product Name</TableCell>
+                      <TableCell align="center" sx={{ fontSize: '11px', fontWeight: 700, width: '70px' }}>Qty</TableCell>
+                      <TableCell align="right" sx={{ fontSize: '11px', fontWeight: 700, width: '105px', color: '#15803D' }}>Estimate (₹)</TableCell>
+                      <TableCell align="right" sx={{ fontSize: '11px', fontWeight: 700, width: '115px', color: '#7C3AED' }}>Wholesale (₹)</TableCell>
+                    </TableRow>
+                  </TableHead>
+                  <TableBody>
+                    {previewItems.slice(0, 50).map((item, idx) => (
+                      <TableRow key={idx} sx={{ '& td': { py: 0.35, fontSize: '11px' } }}>
+                        <TableCell sx={{ fontWeight: 700, color: '#1E3A8A' }}>#{item.slNo}</TableCell>
+                        <TableCell sx={{ fontWeight: 600 }}>{item.name}</TableCell>
+                        <TableCell align="center" sx={{ fontWeight: 700 }}>{item.qty}</TableCell>
+                        <TableCell align="right" sx={{ fontWeight: 700, color: '#15803D' }}>₹{item.estimateRate}</TableCell>
+                        <TableCell align="right" sx={{ fontWeight: 700, color: '#7C3AED' }}>₹{item.wholesaleRate}</TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              </TableContainer>
+              {previewItems.length > 50 && (
+                <Typography sx={{ fontSize: '11px', color: '#64748B', mt: 0.5, textAlign: 'center' }}>
+                  Showing first 50 items of {previewItems.length} total products.
+                </Typography>
+              )}
+            </Box>
+          )}
+
+          {/* Update Existing Checkbox */}
+          <Box sx={{ mt: 1.5, display: 'flex', alignItems: 'center', gap: 1 }}>
+            <Checkbox
+              size="small"
+              checked={updateExistingMatches}
+              onChange={(e) => setUpdateExistingMatches(e.target.checked)}
+              sx={{ p: 0.2 }}
+            />
+            <Typography sx={{ fontSize: '11.5px', color: '#475569' }}>
+              Update Qty &amp; Rates for matching existing products (new products are also added to <b>Retail Sales</b>)
+            </Typography>
+          </Box>
+        </DialogContent>
+
+        <DialogActions sx={{ px: 2, pb: 1.5, pt: 0.8, bgcolor: '#EDF2F7', borderTop: '1px solid #CBD5E1' }}>
+          <Button
+            size="small"
+            onClick={() => setBulkUploadOpen(false)}
+            disabled={uploading}
+            sx={{ fontSize: '11.5px', textTransform: 'none', color: '#64748B' }}
+          >
+            Cancel
+          </Button>
+          <Button
+            size="small"
+            variant="contained"
+            onClick={handleConfirmBulkImport}
+            disabled={uploading || previewItems.length === 0}
+            sx={{
+              fontSize: '11.5px',
+              textTransform: 'none',
+              fontWeight: 700,
+              bgcolor: '#15803D',
+              '&:hover': { bgcolor: '#166534' },
+            }}
+          >
+            {uploading ? <CircularProgress size={16} color="inherit" /> : `Import ${previewItems.length || ''} Products`}
           </Button>
         </DialogActions>
       </Dialog>
