@@ -59,6 +59,7 @@ export interface BillPrintData {
   notes?: string;
   pdfData?: string;
   pdfUrl?: string;
+  priceMap?: string;
   isEstimate?: boolean;
   isWholesale?: boolean;
   title?: string;
@@ -218,14 +219,30 @@ export const paginateProducts = (products: BillPrintProduct[]): BillPrintProduct
 
 export const BillPrintTemplate: React.FC<BillPrintTemplateProps> = ({ bill }) => {
   const [storeSettings, setStoreSettings] = React.useState(() => getStoredSettings());
+  const [activeMasterPriceMap, setActiveMasterPriceMap] = React.useState<string>(() => {
+    try {
+      return localStorage.getItem('thulasi_selected_pricemap_name') || '';
+    } catch {
+      return '';
+    }
+  });
 
   React.useEffect(() => {
     const handleSettingsUpdate = () => {
       setStoreSettings(getStoredSettings());
     };
+    const handlePriceMapSelectionUpdate = () => {
+      try {
+        setActiveMasterPriceMap(localStorage.getItem('thulasi_selected_pricemap_name') || '');
+      } catch {}
+    };
     window.addEventListener('thulasi_settings_updated', handleSettingsUpdate);
+    window.addEventListener('thulasi_pricemaps_updated', handlePriceMapSelectionUpdate);
+    window.addEventListener('thulasi_selected_pricemap_changed', handlePriceMapSelectionUpdate);
     return () => {
       window.removeEventListener('thulasi_settings_updated', handleSettingsUpdate);
+      window.removeEventListener('thulasi_pricemaps_updated', handlePriceMapSelectionUpdate);
+      window.removeEventListener('thulasi_selected_pricemap_changed', handlePriceMapSelectionUpdate);
     };
   }, []);
 
@@ -237,7 +254,7 @@ export const BillPrintTemplate: React.FC<BillPrintTemplateProps> = ({ bill }) =>
       ? bill.companyName
       : 'THULASI CRACKERS').toUpperCase();
 
-  const companySubtitle = 'MANJULA TRADERS';
+  const companySubtitle = (bill.priceMap || activeMasterPriceMap || '').trim();
   const companyAddressLine1 = '2/A13-14, SIVAKASI-VIRUDHUNAGAR MAIN ROAD,';
   const companyAddressLine2 = 'THIRUTHANGAL, SIVAKASI - 626130.';
 
@@ -430,18 +447,20 @@ export const BillPrintTemplate: React.FC<BillPrintTemplateProps> = ({ bill }) =>
                       >
                         {companyNameLine1}
                       </div>
-                      <div
-                        style={{
-                          fontSize: '14.5px',
-                          fontWeight: 800,
-                          letterSpacing: '0.03em',
-                          lineHeight: 1.25,
-                          marginTop: '1px',
-                          color: '#000000',
-                        }}
-                      >
-                        {companySubtitle}
-                      </div>
+                      {companySubtitle && (
+                        <div
+                          style={{
+                            fontSize: '10.5px',
+                            fontWeight: 600,
+                            letterSpacing: '0.03em',
+                            lineHeight: 1.25,
+                            marginTop: '1px',
+                            color: '#000000',
+                          }}
+                        >
+                          {companySubtitle}
+                        </div>
+                      )}
                       <div
                         style={{
                           fontSize: '11.5px',

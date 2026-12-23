@@ -351,6 +351,7 @@ export const AllCustomersPage: FC<AllCustomersPageProps> = ({
       amount: String(bill.amount || bill.total || '0'),
       total: String(bill.total || '0'),
       isWholesale: bill.billType === 'WHOLESALE',
+      priceMap: bill.priceMap || '',
       invoiceTitle: bill.billType === 'WHOLESALE' ? 'WHOLESALE ESTIMATE' : undefined,
       pdfData: bill.pdfData || bill.pdfUrl || '',
       pdfUrl: bill.pdfUrl || '',

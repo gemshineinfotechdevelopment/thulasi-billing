@@ -73,7 +73,16 @@ export const generateBillHtml = (bill: BillPrintData): string => {
       ? bill.companyName
       : 'THULASI CRACKERS').toUpperCase();
 
-  const companySubtitle = 'MANJULA TRADERS';
+  const storedPriceMap = (() => {
+    try {
+      return typeof window !== 'undefined' && window.localStorage
+        ? window.localStorage.getItem('thulasi_selected_pricemap_name') || ''
+        : '';
+    } catch {
+      return '';
+    }
+  })();
+  const companySubtitle = (bill.priceMap || storedPriceMap || '').trim();
   const companyAddressLine1 = '2/A13-14, SIVAKASI-VIRUDHUNAGAR MAIN ROAD,';
   const companyAddressLine2 = 'THIRUTHANGAL, SIVAKASI - 626130.';
 
@@ -249,7 +258,7 @@ export const generateBillHtml = (bill: BillPrintData): string => {
           <div style="display: flex; align-items: stretch; border-bottom: 1px solid #000000; min-height: 76px;">
             <div style="width: 70%; border-right: 1px solid #000000; text-align: center; padding: 6px 8px; display: flex; flex-direction: column; justify-content: center;">
               <div style="font-size: 17px; font-weight: 800; letter-spacing: 0.04em; line-height: 1.2; color: #000000;">${companyNameLine1}</div>
-              <div style="font-size: 14.5px; font-weight: 800; letter-spacing: 0.03em; line-height: 1.25; margin-top: 1px; color: #000000;">${companySubtitle}</div>
+              ${companySubtitle ? `<div style="font-size: 10.5px; font-weight: 600; letter-spacing: 0.03em; line-height: 1.25; margin-top: 1px; color: #000000;">${companySubtitle}</div>` : ''}
               <div style="font-size: 11.5px; font-weight: 700; line-height: 1.25; margin-top: 2px; color: #000000;">${companyAddressLine1}</div>
               <div style="font-size: 11.5px; font-weight: 700; line-height: 1.25; color: #000000;">${companyAddressLine2}</div>
             </div>

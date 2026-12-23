@@ -114,7 +114,8 @@ export const updateProductInAllPriceMaps = (
     wholesaleRate?: number;
   },
   oldName?: string,
-  year?: number | string
+  year?: number | string,
+  overwriteRate: boolean = false
 ): PriceMapRecord[] => {
   const idStr = String(product._id || product.id || '');
   const cleanName = product.name.trim();
@@ -132,12 +133,13 @@ export const updateProductInAllPriceMaps = (
 
       if (isMatch) {
         found = true;
-        const estRate =
-          r.estimateRate !== undefined && r.estimateRate !== null && r.estimateRate > 0
-            ? r.estimateRate
-            : r.rate !== undefined && r.rate !== null && r.rate > 0
-            ? r.rate
-            : product.estimateRate || product.rate || 0;
+        const estRate = overwriteRate
+          ? (product.estimateRate ?? product.rate ?? 0)
+          : r.estimateRate !== undefined && r.estimateRate !== null && r.estimateRate > 0
+          ? r.estimateRate
+          : r.rate !== undefined && r.rate !== null && r.rate > 0
+          ? r.rate
+          : product.estimateRate || product.rate || 0;
         const whRate =
           r.wholesaleRate !== undefined && r.wholesaleRate !== null && r.wholesaleRate > 0
             ? r.wholesaleRate

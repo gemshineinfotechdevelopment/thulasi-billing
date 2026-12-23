@@ -37,8 +37,10 @@ import {
   CustomersApi,
   ProductsApi,
   ParticularsApi,
+  type PriceMapRecord,
 } from '../services/api';
 import { getNormalizedRetailProducts, findRetailProductByCode } from '../utils/productUtils';
+import { fetchPriceMaps, PRICEMAP_CHANGE_EVENT } from '../utils/priceMapStorage';
 import {
   sanitizeAadharInput,
   validateMobileNumber,
@@ -542,13 +544,71 @@ export const GstBillPage: FC = () => {
     }
   }, [calculations.autoCases, totalCasesManual]);
 
+  const buildGstProductOptions = (prodRes: any, priceMapsRes: PriceMapRecord[]): ProductCatalogOption[] => {
+    const normalizedRetail = getNormalizedRetailProducts(prodRes);
+    let storedMapName = '';
+    try {
+      storedMapName = localStorage.getItem('thulasi_selected_pricemap_name') || '';
+    } catch {}
+    const cleanMap = storedMapName.trim().toLowerCase().replace(/[\s\-_]/g, '');
+    const maps = Array.isArray(priceMapsRes) ? priceMapsRes : [];
+    const targetMap = cleanMap
+      ? maps.find((m) => {
+          const mClean = (m.name || '').trim().toLowerCase().replace(/[\s\-_]/g, '');
+          return mClean === cleanMap || cleanMap.startsWith(mClean) || mClean.startsWith(cleanMap);
+        })
+      : maps.find((m) => (m.name || '').trim().toLowerCase() === 'thulasi') || maps[0];
+
+    const idRateMap = new Map<string, number>();
+    const nameRateMap = new Map<string, number>();
+    const codeRateMap = new Map<string, number>();
+    if (targetMap && Array.isArray(targetMap.rates)) {
+      targetMap.rates.forEach((r) => {
+        const estRaw =
+          r.estimateRate !== undefined && r.estimateRate !== null ? Number(r.estimateRate) : Number(r.rate);
+        const estVal = !isNaN(estRaw) && estRaw >= 0 ? estRaw : 0;
+        if (r.productId) idRateMap.set(String(r.productId), estVal);
+        if (r.productName) nameRateMap.set(r.productName.trim().toLowerCase(), estVal);
+        if (r.code !== undefined && r.code !== null && String(r.code).trim() !== '') {
+          codeRateMap.set(String(r.code).trim().toLowerCase(), estVal);
+        }
+      });
+    }
+
+    return normalizedRetail.map((p) => {
+      const pId = p.id || (p as any)._id ? String(p.id || (p as any)._id) : '';
+      const lowerName = (p.name || '').trim().toLowerCase();
+      const slStr = p.slNo !== undefined ? String(p.slNo).trim().toLowerCase() : '';
+      const mappedRate =
+        (pId && idRateMap.has(pId) ? idRateMap.get(pId) : undefined) ??
+        (lowerName && nameRateMap.has(lowerName) ? nameRateMap.get(lowerName) : undefined) ??
+        (slStr && codeRateMap.has(slStr) ? codeRateMap.get(slStr) : undefined);
+
+      return {
+        id: p.id,
+        code: String(p.slNo),
+        slNo: p.slNo,
+        sku: String(p.slNo),
+        name: p.name,
+        rate: mappedRate !== undefined ? mappedRate : (p.rate || 0),
+        unit: p.unit || 'Case',
+        hsn: p.hsn || '3604',
+        category: p.category || 'General',
+        qty: typeof p.qty === 'number' ? p.qty : (Number(p.qty) || 0),
+        pcs: typeof p.pcs === 'number' ? p.pcs : (Number(p.pcs) || 0),
+        isOutOfStock: Boolean(p.isOutOfStock || (typeof p.qty === 'number' && p.qty <= 0)),
+      };
+    });
+  };
+
   // Load API options & next bill number
   const loadInitialData = async (targetYear: number | string = selectedYear) => {
     try {
       const effectiveYear = targetYear || getSelectedBillYear();
-      const [custRes, prodRes] = await Promise.all([
+      const [custRes, prodRes, priceMapsRes] = await Promise.all([
         CustomersApi.getAll(effectiveYear).catch(() => []),
         ProductsApi.getAll(undefined, effectiveYear).catch(() => []),
+        fetchPriceMaps(effectiveYear).catch(() => []),
       ]);
 
       if (Array.isArray(custRes)) {
@@ -565,24 +625,7 @@ export const GstBillPage: FC = () => {
         );
       }
 
-      // Strictly only Retail sales products from Product Master, with 100% unique slNos
-      const normalizedRetail = getNormalizedRetailProducts(prodRes);
-      const options: ProductCatalogOption[] = normalizedRetail.map((p) => ({
-        id: p.id,
-        code: String(p.slNo),
-        slNo: p.slNo,
-        sku: String(p.slNo),
-        name: p.name,
-        rate: p.rate || 0,
-        unit: p.unit || 'Case',
-        hsn: p.hsn || '3604',
-        category: p.category || 'General',
-        qty: typeof p.qty === 'number' ? p.qty : (Number(p.qty) || 0),
-        pcs: typeof p.pcs === 'number' ? p.pcs : (Number(p.pcs) || 0),
-        isOutOfStock: Boolean(p.isOutOfStock || (typeof p.qty === 'number' && p.qty <= 0)),
-      }));
-
-      setProductOptions(options);
+      setProductOptions(buildGstProductOptions(prodRes, priceMapsRes));
       await fetchNextGstBillNo(effectiveYear);
     } catch (e) {
       console.warn('Failed to load initial GST bill data', e);
@@ -662,11 +705,29 @@ export const GstBillPage: FC = () => {
       }
     };
 
+    const handleProductsOrPriceMapUpdated = () => {
+      const effectiveYear = selectedYear || getSelectedBillYear();
+      Promise.all([
+        ProductsApi.getAll(undefined, effectiveYear).catch(() => []),
+        fetchPriceMaps(effectiveYear).catch(() => []),
+      ])
+        .then(([prodRes, priceMapsRes]) => {
+          setProductOptions(buildGstProductOptions(prodRes, priceMapsRes));
+        })
+        .catch(() => {});
+    };
+
     window.addEventListener(YEAR_CHANGE_EVENT, handleGlobalYearChange);
     window.addEventListener('thulasi_bill_year_changed', handleGlobalYearChange);
+    window.addEventListener('thulasi_products_updated', handleProductsOrPriceMapUpdated);
+    window.addEventListener(PRICEMAP_CHANGE_EVENT, handleProductsOrPriceMapUpdated);
+    window.addEventListener('thulasi_selected_pricemap_changed', handleProductsOrPriceMapUpdated);
     return () => {
       window.removeEventListener(YEAR_CHANGE_EVENT, handleGlobalYearChange);
       window.removeEventListener('thulasi_bill_year_changed', handleGlobalYearChange);
+      window.removeEventListener('thulasi_products_updated', handleProductsOrPriceMapUpdated);
+      window.removeEventListener(PRICEMAP_CHANGE_EVENT, handleProductsOrPriceMapUpdated);
+      window.removeEventListener('thulasi_selected_pricemap_changed', handleProductsOrPriceMapUpdated);
     };
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -1432,26 +1493,13 @@ export const GstBillPage: FC = () => {
         await ParticularsApi.create(payload);
       }
 
-      // Refresh product stock list immediately after deduction
-      ProductsApi.getAll(undefined, selectedYear)
-        .then((prodRes) => {
-          const list = Array.isArray(prodRes) ? prodRes : [];
-          setProductOptions(
-            getNormalizedRetailProducts(list).map((p) => ({
-              id: p.id,
-              code: p.code,
-              slNo: p.slNo,
-              sku: p.sku,
-              name: p.name,
-              rate: p.rate,
-              unit: p.unit,
-              hsn: p.hsn || '3604',
-              category: p.category,
-              qty: typeof p.qty === 'number' ? p.qty : (Number(p.qty) || 0),
-              pcs: typeof p.pcs === 'number' ? p.pcs : (Number(p.pcs) || 0),
-              isOutOfStock: Boolean(p.isOutOfStock || (typeof p.qty === 'number' && p.qty <= 0)),
-            }))
-          );
+      // Refresh product stock and price map rates immediately after deduction
+      Promise.all([
+        ProductsApi.getAll(undefined, selectedYear).catch(() => []),
+        fetchPriceMaps(selectedYear).catch(() => []),
+      ])
+        .then(([prodRes, priceMapsRes]) => {
+          setProductOptions(buildGstProductOptions(prodRes, priceMapsRes));
         })
         .catch(() => {});
 

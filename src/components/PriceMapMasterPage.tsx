@@ -216,6 +216,7 @@ export const PriceMapMasterPage: FC<PriceMapMasterPageProps> = ({
   const handleOpenProductPriceMap = (mapName?: string) => {
     const targetName = mapName || priceMaps[selectedIndex]?.name || 'Thulasi';
     localStorage.setItem('thulasi_selected_pricemap_name', targetName);
+    window.dispatchEvent(new Event('thulasi_selected_pricemap_changed'));
     if (onSelectPriceMapForRate) {
       onSelectPriceMapForRate(targetName);
     }

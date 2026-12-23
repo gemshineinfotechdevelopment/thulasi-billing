@@ -450,9 +450,14 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
     setAgent(sess.agent || '');
     setCustomerMobile(sess.customerMobile || '');
     setCustomerAddress(sess.customerAddress || '');
-    setCompanyName(sess.companyName || storeSettings.companyName || 'Manjula Crackers');
+    setCompanyName(sess.companyName || storeSettings.companyName || 'THULASI CRACKERS');
     setActiveEditingBillId(sess.editingBillId || null);
-    const targetMap = sess.priceMap !== undefined ? sess.priceMap : (localStorage.getItem('thulasi_selected_pricemap_name') || 'Thulasi');
+    const hasDraftRows = Array.isArray(sess.productRows) && sess.productRows.length > 0;
+    const storedMap = localStorage.getItem('thulasi_selected_pricemap_name') || '';
+    const targetMap =
+      sess.editingBillId || sess.isEdit || hasDraftRows
+        ? (sess.priceMap !== undefined ? sess.priceMap : storedMap || 'Thulasi')
+        : (storedMap || sess.priceMap || 'Thulasi');
     setSelectedPriceMap(targetMap);
     selectedPriceMapRef.current = targetMap;
     setSelectedCustomer(null);
@@ -784,7 +789,7 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
           productRows: loadedRows,
           discountPercent: String(foundBill.discountPercent ?? '0'),
           discountRs: String(foundBill.discount ?? '0'),
-          packingRs: String(foundBill.packing ?? ''),
+          packingRs: (parseFloat(String(foundBill.packingPercent ?? '0')) || 0) > 0 ? '' : String(foundBill.packing ?? ''),
           packingPercent: String(foundBill.packingPercent ?? ''),
           taxType: (foundBill.taxType as any) || (parseFloat(String(foundBill.cgstTotal || 0)) > 0 ? 'CGST_SGST' : 'IGST'),
           taxPercent: String(foundBill.taxPercent ?? foundBill.gstRate ?? '18'),
@@ -1197,11 +1202,19 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
     };
 
     const handlePriceMapsUpdated = () => {
-      loadOptions(selectedYear, selectedPriceMapRef.current);
+      const latestMap = localStorage.getItem('thulasi_selected_pricemap_name') || '';
+      const mapToLoad = (!activeEditingBillId && latestMap) ? latestMap : selectedPriceMapRef.current;
+      if (!activeEditingBillId && latestMap && latestMap !== selectedPriceMapRef.current) {
+        setSelectedPriceMap(latestMap);
+        selectedPriceMapRef.current = latestMap;
+      }
+      loadOptions(selectedYear, mapToLoad);
     };
 
     window.addEventListener(YEAR_CHANGE_EVENT, handleGlobalYear);
     window.addEventListener(PRICEMAP_CHANGE_EVENT, handlePriceMapsUpdated);
+    window.addEventListener('thulasi_products_updated', handlePriceMapsUpdated);
+    window.addEventListener('thulasi_selected_pricemap_changed', handlePriceMapsUpdated);
     const handleWholesaleCustUpdate = () => {
       if (isWholesale) {
         WholesaleCustomersApi.getAll()
@@ -1225,6 +1238,8 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
     return () => {
       window.removeEventListener(YEAR_CHANGE_EVENT, handleGlobalYear);
       window.removeEventListener(PRICEMAP_CHANGE_EVENT, handlePriceMapsUpdated);
+      window.removeEventListener('thulasi_products_updated', handlePriceMapsUpdated);
+      window.removeEventListener('thulasi_selected_pricemap_changed', handlePriceMapsUpdated);
       window.removeEventListener('thulasi_wholesale_customers_updated', handleWholesaleCustUpdate);
       window.removeEventListener('thulasi_wholesale_ledger_updated', handleWholesaleCustUpdate);
     };
@@ -1271,7 +1286,14 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
       if (editBillData.priceMap) setSelectedPriceMap(editBillData.priceMap);
       setDiscountRs(String(editBillData.discount ?? '0'));
       setDiscountPercent(String(editBillData.discountPercent ?? '0'));
-      setPackingRs(String(editBillData.packing ?? ''));
+      const editPackPct = parseFloat(String(editBillData.packingPercent ?? '0')) || 0;
+      if (editPackPct > 0) {
+        setPackingPercent(String(editBillData.packingPercent));
+        setPackingRs('');
+      } else {
+        setPackingPercent('');
+        setPackingRs(String(editBillData.packing ?? ''));
+      }
       setTaxType((editBillData.taxType as any) || (parseFloat(String(editBillData.cgstTotal || 0)) > 0 ? 'CGST_SGST' : 'IGST'));
       setTaxPercent(String(editBillData.taxPercent ?? editBillData.gstRate ?? '18'));
       setCompanyName(editBillData.companyName || storeSettings.companyName || 'THULASI CRACKERS');
@@ -1363,6 +1385,8 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
 
   const hasDiscountRs = (parseFloat(discountRs) || 0) > 0;
   const hasDiscountPercent = !hasDiscountRs && (parseFloat(discountPercent) || 0) > 0;
+  const hasPackingRs = (parseFloat(packingRs) || 0) > 0;
+  const hasPackingPercent = !hasPackingRs && (parseFloat(packingPercent) || 0) > 0;
 
   const discountAmount = useMemo(() => {
     const dVal = parseFloat(discountRs) || 0;
@@ -1450,7 +1474,7 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
       customerPhone: customerMobile.trim(),
       customerAddress: customerAddress.trim(),
       customerGst: customerGst.trim(),
-      companyName: companyName || storeSettings.companyName || 'Manjula Crackers',
+      companyName: companyName || storeSettings.companyName || 'THULASI CRACKERS',
       discount: String(discountAmount),
       packing: String(packingAmount),
       transport: '0',
@@ -2047,7 +2071,7 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
         discountPercent: hasDiscountPercent ? discountPercent : '',
         packing: packingAmount,
         packingCharges: packingAmount,
-        packingPercent: packingPercent,
+        packingPercent: hasPackingPercent ? packingPercent : '',
         ...(isWholesale
           ? {
               taxType,
@@ -2063,6 +2087,7 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
             }
           : {}),
         total: netPayment,
+        priceMap: selectedPriceMap || localStorage.getItem('thulasi_selected_pricemap_name') || '',
         isWholesale,
         invoiceTitle: isQuotation ? 'QUOTATION' : isWholesale ? 'WHOLESALE ESTIMATE' : 'ESTIMATE',
         products: validRows.map((r) => ({
@@ -2136,7 +2161,7 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
           customerPhone: customerMobile.trim(),
           customerAddress: customerAddress.trim(),
           customerGst: customerGst.trim(),
-          companyName: companyName || storeSettings.companyName || 'Manjula Crackers',
+          companyName: companyName || storeSettings.companyName || 'THULASI CRACKERS',
           date: billDate,
           rateType: rateType,
           year: selectedYear,
@@ -2233,7 +2258,7 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
       discountPercent: hasDiscountPercent ? discountPercent : '',
       packing: packingAmount,
       packingCharges: packingAmount,
-      packingPercent: packingPercent,
+      packingPercent: hasPackingPercent ? packingPercent : '',
       ...(isWholesale
         ? {
             taxType,
@@ -2249,6 +2274,7 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
           }
         : {}),
       total: netPayment,
+      priceMap: selectedPriceMap || localStorage.getItem('thulasi_selected_pricemap_name') || '',
       isWholesale,
       invoiceTitle: isQuotation ? 'QUOTATION' : isWholesale ? 'WHOLESALE ESTIMATE' : 'ESTIMATE',
       products: validRows.map((r) => ({
@@ -2299,6 +2325,16 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
     setRemarks('');
     setPaymentMode('Cash');
     setBillDate(getInitialDateStr());
+    const freshMap = localStorage.getItem('thulasi_selected_pricemap_name') || selectedPriceMapRef.current;
+    if (freshMap && freshMap !== selectedPriceMapRef.current) {
+      setSelectedPriceMap(freshMap);
+      selectedPriceMapRef.current = freshMap;
+      if (rawProductsRef.current.length > 0 && priceMapsRef.current.length > 0) {
+        const rebuilt = buildProductOptions(rawProductsRef.current, priceMapsRef.current, freshMap);
+        setProductOptions(rebuilt);
+        productOptionsRef.current = rebuilt;
+      }
+    }
 
     // Synchronously clear active draft session in localStorage before async billNo fetch
     if (activeSessionId) {
@@ -3728,10 +3764,24 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
                 <input
                   type="number"
                   value={packingRs}
-                  onChange={(e) => setPackingRs(e.target.value)}
+                  disabled={hasPackingPercent}
+                  placeholder="0"
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    setPackingRs(val);
+                    if ((parseFloat(val) || 0) > 0) {
+                      setPackingPercent('');
+                    }
+                  }}
                   onWheel={(e) => (e.target as HTMLElement).blur()}
                   className="erp-input"
-                  style={{ width: '150px', textAlign: 'right' }}
+                  style={{
+                    width: '150px',
+                    textAlign: 'right',
+                    backgroundColor: hasPackingPercent ? '#E2E8F0' : undefined,
+                    color: hasPackingPercent ? '#94A3B8' : undefined,
+                    cursor: hasPackingPercent ? 'not-allowed' : undefined,
+                  }}
                 />
               </Box>
 
@@ -3743,10 +3793,24 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
                 <input
                   type="number"
                   value={packingPercent}
-                  onChange={(e) => setPackingPercent(e.target.value)}
+                  disabled={hasPackingRs}
+                  placeholder="0"
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    setPackingPercent(val);
+                    if ((parseFloat(val) || 0) > 0) {
+                      setPackingRs('');
+                    }
+                  }}
                   onWheel={(e) => (e.target as HTMLElement).blur()}
                   className="erp-input"
-                  style={{ width: '150px', textAlign: 'right' }}
+                  style={{
+                    width: '150px',
+                    textAlign: 'right',
+                    backgroundColor: hasPackingRs ? '#E2E8F0' : undefined,
+                    color: hasPackingRs ? '#94A3B8' : undefined,
+                    cursor: hasPackingRs ? 'not-allowed' : undefined,
+                  }}
                 />
               </Box>
 

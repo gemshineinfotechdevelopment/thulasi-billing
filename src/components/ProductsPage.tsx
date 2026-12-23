@@ -49,6 +49,7 @@ import {
   addProductToAllPriceMaps,
   updateProductInAllPriceMaps,
   removeProductFromAllPriceMaps,
+  syncPriceMaps,
 } from '../utils/priceMapStorage';
 
 export type ProductType = 'Retail' | 'Wholesale' | 'Both';
@@ -500,8 +501,9 @@ export const ProductsPage: FC<ProductsPageProps> = ({
 
       if (editingProduct) {
         const id = editingProduct._id || editingProduct.id || '';
+        const rateChanged = Number(editingProduct.rate) !== payload.rate;
         await ProductsApi.update(id, payload);
-        updateProductInAllPriceMaps(
+        const updatedMaps = updateProductInAllPriceMaps(
           {
             id,
             _id: id,
@@ -511,8 +513,12 @@ export const ProductsPage: FC<ProductsPageProps> = ({
             rate: payload.rate,
           },
           editingProduct.name,
-          selectedYear
+          selectedYear,
+          rateChanged
         );
+        if (rateChanged && updatedMaps.length > 0) {
+          syncPriceMaps(updatedMaps, selectedYear).catch(() => {});
+        }
         setToast({
           open: true,
           message: `Product "${payload.name}" updated successfully for ${productType}!`,

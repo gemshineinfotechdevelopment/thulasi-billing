@@ -305,6 +305,7 @@ export const ProductPriceMapPage: FC<ProductPriceMapPageProps> = ({
   const handleSelectShop = (shopName: string) => {
     setSelectedPriceMap(shopName);
     localStorage.setItem('thulasi_selected_pricemap_name', shopName);
+    window.dispatchEvent(new Event('thulasi_selected_pricemap_changed'));
     buildRowsForPriceMap(shopName, priceMaps, retailProducts);
     setViewMode('products');
     setToast({
