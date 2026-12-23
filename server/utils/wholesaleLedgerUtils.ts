@@ -46,6 +46,12 @@ export const normalizeToIsoDate = (dateInput?: string | Date | null): string => 
 export const runWithOptionalTransaction = async <T>(
   work: (session: ClientSession | null) => Promise<T>
 ): Promise<T> => {
+  // Standalone MongoDB deployments (non-replica-set) do not support transactions or retryable writes.
+  const topoType = (mongoose.connection as any)?.client?.topology?.description?.type;
+  if (topoType === 'Single') {
+    return work(null);
+  }
+
   let session: ClientSession | null = null;
   try {
     session = await mongoose.startSession();
@@ -60,12 +66,14 @@ export const runWithOptionalTransaction = async <T>(
     });
     return result;
   } catch (err: any) {
-    const msg = String(err?.message || '');
+    const msg = String(err?.message || '').toLowerCase();
     const isTxnUnsupported =
       err?.code === 20 ||
       err?.codeName === 'IllegalOperation' ||
-      msg.includes('Transaction numbers are only allowed') ||
-      msg.includes('replica set');
+      msg.includes('transaction numbers are only allowed') ||
+      msg.includes('replica set') ||
+      msg.includes('retryable writes') ||
+      msg.includes('sessions are not supported');
 
     if (isTxnUnsupported) {
       await session.endSession().catch(() => {});

@@ -29,6 +29,7 @@ export const connectDB = async (retryCount = 0): Promise<void> => {
     const conn = await mongoose.connect(uri, {
       serverSelectionTimeoutMS: 15000,
       socketTimeoutMS: 45000,
+      retryWrites: false,
     });
     console.log(`=============================================`);
     console.log(`[Database] MongoDB Connected Successfully!`);
