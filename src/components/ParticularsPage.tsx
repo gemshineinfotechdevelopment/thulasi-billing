@@ -51,7 +51,9 @@ import {
   fetchPriceMaps,
   getLocalPriceMaps,
   PRICEMAP_CHANGE_EVENT,
+  quickAddProductStock,
 } from '../utils/priceMapStorage';
+import { StockWarningAddQtyDialog, type StockWarningItem } from './StockWarningAddQtyDialog';
 import { getNormalizedRetailProducts, getNormalizedWholesaleProducts } from '../utils/productUtils';
 import { sanitizeMobileInput, validateMobileNumber } from '../utils/inputValidation';
 import { getStoredSettings } from './SettingsPage';
@@ -94,14 +96,7 @@ interface CustomerOptionItem {
   gst?: string;
 }
 
-interface QtyWarningItem {
-  slNo?: number | string;
-  name: string;
-  requestedQty: number | string;
-  availableStock?: number;
-  unit?: string;
-  issue: 'MISSING_QTY' | 'OUT_OF_STOCK' | 'INSUFFICIENT_STOCK';
-}
+type QtyWarningItem = StockWarningItem;
 
 interface ProductCatalogOption {
   id: string;
@@ -1524,6 +1519,32 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
 
   // Row Management
   const handleRowChange = (id: string, field: keyof ProductRowItem, val: string) => {
+    let inlineStockWarning: QtyWarningItem | null = null;
+    if (field === 'quantity' && mode !== 'QUOTATION') {
+      const targetRow = productRows.find((r) => r.id === id);
+      if (targetRow) {
+        const qAttempt = parseFloat(val) || 0;
+        const currentOptions = productOptionsRef.current.length > 0 ? productOptionsRef.current : productOptions;
+        const match =
+          currentOptions.find((p) => p.name.trim().toLowerCase() === targetRow.particular.trim().toLowerCase()) ||
+          findProductByCode(targetRow.code, currentOptions);
+        if (match) {
+          const maxAllowed = getMaxAllowedStock(match);
+          if (qAttempt > maxAllowed) {
+            inlineStockWarning = {
+              productId: match.id,
+              slNo: match.slNo || targetRow.code,
+              name: match.name,
+              requestedQty: qAttempt,
+              availableStock: maxAllowed,
+              unit: targetRow.pktUnit || match.unit,
+              issue: maxAllowed <= 0 ? 'OUT_OF_STOCK' : 'INSUFFICIENT_STOCK',
+            };
+          }
+        }
+      }
+    }
+
     setProductRows((prev) =>
       prev.map((row) => {
         if (row.id !== id) return row;
@@ -1562,24 +1583,8 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
             currentOptions.find((p) => p.name.trim().toLowerCase() === updated.particular.trim().toLowerCase()) ||
             findProductByCode(updated.code, currentOptions);
           if (match) {
-            const origQty =
-              activeEditingBillId && editBillData && Array.isArray(editBillData.products)
-                ? editBillData.products.reduce((s: number, ep: any) => {
-                    const epName = String(ep.particular || ep.name || '').trim().toLowerCase();
-                    const epCode = String(ep.code || '').trim().toLowerCase();
-                    const mName = match.name.trim().toLowerCase();
-                    const mCode = String(match.slNo || match.sku || '').trim().toLowerCase();
-                    return epName === mName || (mCode && epCode === mCode) ? s + (parseFloat(ep.quantity) || 0) : s;
-                  }, 0)
-                : 0;
-            const maxAllowed = (typeof match.qty === 'number' ? match.qty : 0) + origQty;
+            const maxAllowed = getMaxAllowedStock(match);
             if (q > maxAllowed) {
-              setSnackbarMessage(
-                maxAllowed <= 0
-                  ? `"${match.name}" is Out of Stock (0 qty available).`
-                  : `Only ${maxAllowed} qty available for "${match.name}"!`
-              );
-              setSnackbarOpen(true);
               q = maxAllowed;
               updated.quantity = String(maxAllowed);
             }
@@ -1602,6 +1607,9 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
         return updated;
       })
     );
+    if (inlineStockWarning) {
+      showQuantityWarningDialog([inlineStockWarning]);
+    }
   };
 
   const handleDeleteRow = (id: string) => {
@@ -1669,7 +1677,8 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
         const maxAllowed = getMaxAllowedStock(matchedProd);
         if (matchedProd.isOutOfStock || maxAllowed <= 0) {
           problematic.push({
-            slNo: idx + 1,
+            productId: matchedProd.id,
+            slNo: matchedProd.slNo || idx + 1,
             name: r.particular,
             requestedQty: r.quantity || '0',
             availableStock: 0,
@@ -1680,7 +1689,8 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
         }
         if (!isNaN(q) && q > maxAllowed) {
           problematic.push({
-            slNo: idx + 1,
+            productId: matchedProd.id,
+            slNo: matchedProd.slNo || idx + 1,
             name: r.particular,
             requestedQty: q,
             availableStock: maxAllowed,
@@ -1730,6 +1740,88 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
     });
   };
 
+  const handleQuickAddStockFromDialog = async (
+    item: QtyWarningItem,
+    addQty: number
+  ): Promise<{ ok: boolean; newAvailable?: number; error?: string }> => {
+    try {
+      const currentOptions = productOptionsRef.current.length > 0 ? productOptionsRef.current : productOptions;
+      const matched =
+        (item.productId && currentOptions.find((p) => String(p.id) === String(item.productId))) ||
+        currentOptions.find((p) => p.name.trim().toLowerCase() === item.name.trim().toLowerCase()) ||
+        (item.slNo !== undefined ? findProductByCode(String(item.slNo), currentOptions) : null);
+
+      const currentDbQty = matched && typeof matched.qty === 'number' ? matched.qty : 0;
+      const newDbQty = await quickAddProductStock({
+        productId: matched?.id || item.productId,
+        name: matched?.name || item.name,
+        slNo: matched?.slNo ?? item.slNo,
+        rate: matched?.rate,
+        currentDbQty,
+        addQty,
+        year: selectedYear,
+      });
+
+      const cleanMatchName = (matched?.name || item.name).trim().toLowerCase();
+      const applyStockUpdate = (list: ProductCatalogOption[]) =>
+        list.map((p) => {
+          const isTarget =
+            (matched?.id && String(p.id) === String(matched.id)) ||
+            p.name.trim().toLowerCase() === cleanMatchName;
+          return isTarget ? { ...p, qty: newDbQty, isOutOfStock: newDbQty <= 0 } : p;
+        });
+
+      const updatedOpts = applyStockUpdate(currentOptions);
+      setProductOptions(updatedOpts);
+      productOptionsRef.current = updatedOpts;
+      setSelectedCatalogProduct((prev) =>
+        prev && ((matched?.id && String(prev.id) === String(matched.id)) || prev.name.trim().toLowerCase() === cleanMatchName)
+          ? { ...prev, qty: newDbQty, isOutOfStock: newDbQty <= 0 }
+          : prev
+      );
+      setRawProducts((prev) =>
+        prev.map((rp) => {
+          const rpId = String(rp._id || rp.id || '');
+          const isTarget =
+            (matched?.id && rpId === String(matched.id)) ||
+            String(rp.name || '').trim().toLowerCase() === cleanMatchName;
+          return isTarget ? { ...rp, qty: newDbQty, isOutOfStock: newDbQty <= 0 } : rp;
+        })
+      );
+
+      const alreadyOnBill = productRows.reduce((sum, r) => {
+        const rName = (r.particular || '').trim().toLowerCase();
+        if (!rName) return sum;
+        const rCode = (r.code || '').trim().toLowerCase();
+        const mCode = String(matched?.slNo || matched?.sku || item.slNo || '').trim().toLowerCase();
+        if (rName === cleanMatchName || (mCode !== '' && rCode === mCode)) {
+          return sum + (parseFloat(r.quantity) || 0);
+        }
+        return sum;
+      }, 0);
+
+      const origQty =
+        activeEditingBillId && editBillData && Array.isArray(editBillData.products) && mode !== 'QUOTATION'
+          ? editBillData.products.reduce((s: number, ep: any) => {
+              const epName = String(ep.particular || ep.name || '').trim().toLowerCase();
+              return epName === cleanMatchName ? s + (parseFloat(ep.quantity) || 0) : s;
+            }, 0)
+          : 0;
+
+      const updatedItemAvail =
+        item.issue === 'INSUFFICIENT_STOCK'
+          ? Math.max(0, newDbQty + origQty)
+          : Math.max(0, newDbQty + origQty - alreadyOnBill);
+
+      setSnackbarMessage(`Added +${addQty} qty to "${matched?.name || item.name}". Total stock: ${newDbQty}.`);
+      setSnackbarOpen(true);
+
+      return { ok: true, newAvailable: updatedItemAvail };
+    } catch (err: any) {
+      return { ok: false, error: err?.message || 'Failed to update stock.' };
+    }
+  };
+
   // Add selected product from top product bar
   const handleAddProductFromBar = (prod: ProductCatalogOption | null, qtyVal: string = quickQty) => {
     if (!prod) return;
@@ -1752,6 +1844,8 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
       const maxAllowed = getMaxAllowedStock(freshProd);
       showQuantityWarningDialog([
         {
+          productId: freshProd.id,
+          slNo: freshProd.slNo,
           name: freshProd.name,
           requestedQty: qtyVal || '1',
           availableStock: maxAllowed > 0 ? rem : 0,
@@ -1801,6 +1895,7 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
       if (alreadyOnBill + validQ > maxAllowed) {
         showQuantityWarningDialog([
           {
+            productId: freshProd.id,
             slNo: freshProd.slNo,
             name: freshProd.name,
             requestedQty: alreadyOnBill + validQ,
@@ -3305,10 +3400,9 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
               size="small"
               sx={{ flex: 1, minWidth: '220px' }}
               options={productOptions}
-              getOptionDisabled={(opt) => isOptionOutOfStock(opt)}
               getOptionLabel={(opt) => {
                 const isOut = isOptionOutOfStock(opt);
-                return `${opt.name} - ₹${getRateForType(opt, rateType, Boolean(selectedPriceMap))}${isOut ? ' [OUT OF STOCK - CANNOT BILL]' : ''}`;
+                return `${opt.name} - ₹${getRateForType(opt, rateType, Boolean(selectedPriceMap))}${isOut ? ' [OUT OF STOCK - ADD QTY]' : ''}`;
               }}
               renderOption={(props, opt) => {
                 const isOut = isOptionOutOfStock(opt);
@@ -3320,9 +3414,8 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
                       display: 'flex',
                       justifyContent: 'space-between',
                       alignItems: 'center',
-                      opacity: isOut ? 0.6 : 1,
                       backgroundColor: isOut ? '#FEF2F2' : undefined,
-                      cursor: isOut ? 'not-allowed' : 'pointer',
+                      cursor: 'pointer',
                     }}
                   >
                     <span style={{ color: isOut ? '#DC2626' : 'inherit', textDecoration: isOut ? 'line-through' : 'none' }}>
@@ -3330,7 +3423,7 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
                     </span>
                     {isOut && (
                       <span style={{ fontSize: '10px', color: '#B91C1C', fontWeight: 800, backgroundColor: '#FEE2E2', border: '1px solid #FCA5A5', padding: '1px 6px', borderRadius: '3px', marginLeft: '6px' }}>
-                        OUT OF STOCK (CANNOT BILL)
+                        OUT OF STOCK • + ADD QTY
                       </span>
                     )}
                   </li>
@@ -3347,6 +3440,22 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
               }}
               value={selectedCatalogProduct}
               onChange={(_, opt) => {
+                if (opt && isOptionOutOfStock(opt)) {
+                  const rem = getRemainingStock(opt);
+                  const maxAllowed = getMaxAllowedStock(opt);
+                  showQuantityWarningDialog([
+                    {
+                      productId: opt.id,
+                      slNo: opt.slNo,
+                      name: opt.name,
+                      requestedQty: quickQty || '1',
+                      availableStock: maxAllowed > 0 ? rem : 0,
+                      unit: opt.unit || quickUnit || unitDefault,
+                      issue: maxAllowed <= 0 ? 'OUT_OF_STOCK' : 'INSUFFICIENT_STOCK',
+                    },
+                  ]);
+                  return;
+                }
                 setSelectedCatalogProduct(opt);
                 if (opt) {
                   if (opt.slNo) setQuickCode(String(opt.slNo));
@@ -3421,30 +3530,38 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
                 }
               }}
               disabled={
-                (!selectedCatalogProduct && !findProductByCode(quickCode, productOptionsRef.current.length > 0 ? productOptionsRef.current : productOptions)) ||
-                Boolean(
+                !selectedCatalogProduct &&
+                !findProductByCode(quickCode, productOptionsRef.current.length > 0 ? productOptionsRef.current : productOptions)
+              }
+              size="small"
+              sx={{
+                height: '26px',
+                bgcolor: Boolean(
                   (selectedCatalogProduct && isOptionOutOfStock(selectedCatalogProduct)) ||
                   (() => {
                     const currentOptions = productOptionsRef.current.length > 0 ? productOptionsRef.current : productOptions;
                     const m = findProductByCode(quickCode, currentOptions);
                     return m && isOptionOutOfStock(m);
                   })()
-                )
-              }
-              size="small"
-              sx={{
-                height: '26px',
-                bgcolor: '#1E40AF',
+                ) ? '#DC2626' : '#1E40AF',
                 color: '#FFFFFF',
                 fontSize: '11.5px',
                 fontWeight: 700,
                 px: 1.5,
                 textTransform: 'none',
-                '&:hover': { bgcolor: '#1E3A8A' },
+                '&:hover': {
+                  bgcolor: Boolean(
+                    (selectedCatalogProduct && isOptionOutOfStock(selectedCatalogProduct)) ||
+                    (() => {
+                      const currentOptions = productOptionsRef.current.length > 0 ? productOptionsRef.current : productOptions;
+                      const m = findProductByCode(quickCode, currentOptions);
+                      return m && isOptionOutOfStock(m);
+                    })()
+                  ) ? '#B91C1C' : '#1E3A8A',
+                },
                 '&:disabled': {
-                  bgcolor: (isOptionOutOfStock(selectedCatalogProduct) || isOptionOutOfStock(findProductByCode(quickCode, productOptions))) ? '#FEE2E2' : '#E2E8F0',
-                  color: (isOptionOutOfStock(selectedCatalogProduct) || isOptionOutOfStock(findProductByCode(quickCode, productOptions))) ? '#DC2626' : '#94A3B8',
-                  border: (isOptionOutOfStock(selectedCatalogProduct) || isOptionOutOfStock(findProductByCode(quickCode, productOptions))) ? '1px solid #FCA5A5' : undefined,
+                  bgcolor: '#E2E8F0',
+                  color: '#94A3B8',
                 },
               }}
             >
@@ -3454,7 +3571,7 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
                   const m = findProductByCode(quickCode, productOptions);
                   return m && isOptionOutOfStock(m);
                 })()
-              ) ? 'Out of Stock' : 'Add Product ↵'}
+              ) ? 'Out of Stock (Add Qty)' : 'Add Product ↵'}
             </Button>
           </Box>
         </Box>
@@ -4188,19 +4305,43 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
                       ₹ {getRateForType(prod, rateType, Boolean(selectedPriceMap))}
                     </TableCell>
                     <TableCell sx={{ textAlign: 'center' }}>
-                      {prod.isOutOfStock || (typeof prod.qty === 'number' && prod.qty <= 0) ? (
-                        <Chip
-                          size="small"
-                          label="Out of Stock"
-                          sx={{
-                            fontSize: '10.5px',
-                            fontWeight: 800,
-                            bgcolor: '#FEE2E2',
-                            color: '#DC2626',
-                            border: '1px solid #FCA5A5',
-                            height: '22px',
-                          }}
-                        />
+                      {isOptionOutOfStock(prod) ? (
+                        <Box sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.6 }}>
+                          <Chip
+                            size="small"
+                            label="Out of Stock"
+                            sx={{
+                              fontSize: '10.5px',
+                              fontWeight: 800,
+                              bgcolor: '#FEE2E2',
+                              color: '#DC2626',
+                              border: '1px solid #FCA5A5',
+                              height: '22px',
+                            }}
+                          />
+                          <Button
+                            size="small"
+                            variant="contained"
+                            onClick={() => {
+                              const rem = getRemainingStock(prod);
+                              const maxAllowed = getMaxAllowedStock(prod);
+                              showQuantityWarningDialog([
+                                {
+                                  productId: prod.id,
+                                  slNo: prod.slNo,
+                                  name: prod.name,
+                                  requestedQty: quickQty || '1',
+                                  availableStock: maxAllowed > 0 ? rem : 0,
+                                  unit: prod.unit || quickUnit || unitDefault,
+                                  issue: maxAllowed <= 0 ? 'OUT_OF_STOCK' : 'INSUFFICIENT_STOCK',
+                                },
+                              ]);
+                            }}
+                            sx={{ fontSize: '10.5px', py: 0.2, px: 0.9, bgcolor: '#16A34A', textTransform: 'none', fontWeight: 700, '&:hover': { bgcolor: '#15803D' } }}
+                          >
+                            + Add Qty
+                          </Button>
+                        </Box>
                       ) : (
                         <Button
                           size="small"
@@ -4350,164 +4491,22 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
       )}
 
       {/* ========================================================= */}
-      {/* PRODUCT QUANTITY WARNING DIALOG (ESTIMATE BILLING) */}
+      {/* PRODUCT QUANTITY WARNING + DIRECT ADD STOCK DIALOG        */}
       {/* ========================================================= */}
-      <Dialog
+      <StockWarningAddQtyDialog
         open={qtyWarningDialog.open}
         onClose={() => setQtyWarningDialog((prev) => ({ ...prev, open: false }))}
-        maxWidth="sm"
-        fullWidth
-        slotProps={{
-          paper: {
-            sx: {
-              borderRadius: '8px',
-              border: '2px solid #EF4444',
-              boxShadow: '0 10px 40px rgba(239, 68, 68, 0.25)',
-              overflow: 'hidden',
-            },
-          },
-        }}
-      >
-        <DialogTitle
-          sx={{
-            bgcolor: '#FEF2F2',
-            borderBottom: '1px solid #FEE2E2',
-            py: 1.5,
-            px: 2.5,
-            display: 'flex',
-            alignItems: 'center',
-            gap: 1.5,
-          }}
-        >
-          <Box
-            sx={{
-              width: 36,
-              height: 36,
-              borderRadius: '50%',
-              bgcolor: '#FEE2E2',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              fontSize: '20px',
-              flexShrink: 0,
-            }}
-          >
-            ⚠️
-          </Box>
-          <Box sx={{ flexGrow: 1 }}>
-            <Typography sx={{ fontWeight: 800, fontSize: '15px', color: '#991B1B' }}>
-              {qtyWarningDialog.title || (isWholesale ? 'Product Case Missing' : 'Product Quantity Missing')}
-            </Typography>
-            <Typography sx={{ fontSize: '11.5px', color: '#B91C1C', fontWeight: 500 }}>
-              {isWholesale
-                ? 'Wholesale Bill Restriction • Product Case count must be entered (minimum 1)'
-                : 'Estimate Bill Restriction • Product quantity must be entered (minimum 1)'}
-            </Typography>
-          </Box>
-        </DialogTitle>
-
-        <DialogContent sx={{ p: 2.5 }}>
-          <Typography sx={{ fontSize: '13px', color: '#374151', mb: 2, fontWeight: 500 }}>
-            {qtyWarningDialog.message}
-          </Typography>
-
-          <TableContainer
-            sx={{
-              border: '1px solid #FECACA',
-              borderRadius: '6px',
-              maxHeight: '260px',
-              bgcolor: '#FFFFFF',
-            }}
-          >
-            <Table size="small">
-              <TableHead>
-                <TableRow sx={{ bgcolor: '#FEF2F2' }}>
-                  <TableCell sx={{ width: '50px', fontWeight: 700, fontSize: '11.5px', color: '#991B1B', py: 0.8, textAlign: 'center' }}>
-                    S.No
-                  </TableCell>
-                  <TableCell sx={{ fontWeight: 700, fontSize: '11.5px', color: '#991B1B', py: 0.8 }}>
-                    Product Name
-                  </TableCell>
-                  <TableCell sx={{ width: '90px', fontWeight: 700, fontSize: '11.5px', color: '#991B1B', py: 0.8, textAlign: 'center' }}>
-                    Unit
-                  </TableCell>
-                  <TableCell sx={{ width: '100px', fontWeight: 700, fontSize: '11.5px', color: '#991B1B', py: 0.8, textAlign: 'center' }}>
-                    {isWholesale ? 'Case' : 'Quantity'}
-                  </TableCell>
-                  <TableCell sx={{ width: '140px', fontWeight: 700, fontSize: '11.5px', color: '#991B1B', py: 0.8, textAlign: 'center' }}>
-                    Status
-                  </TableCell>
-                </TableRow>
-              </TableHead>
-              <TableBody>
-                {qtyWarningDialog.items.map((item, idx) => (
-                  <TableRow key={idx} sx={{ '&:last-child td': { borderBottom: 0 } }}>
-                    <TableCell sx={{ textAlign: 'center', fontSize: '12px', fontWeight: 600, color: '#64748B', py: 1 }}>
-                      {item.slNo || idx + 1}
-                    </TableCell>
-                    <TableCell sx={{ fontSize: '12.5px', fontWeight: 600, color: '#1F2937', py: 1 }}>
-                      {item.name}
-                    </TableCell>
-                    <TableCell sx={{ textAlign: 'center', fontSize: '12px', color: '#4B5563', py: 1 }}>
-                      {item.unit || '-'}
-                    </TableCell>
-                    <TableCell sx={{ fontSize: '13px', fontWeight: 800, color: '#DC2626', textAlign: 'center', py: 1 }}>
-                      {item.requestedQty || '0'}
-                    </TableCell>
-                    <TableCell sx={{ textAlign: 'center', py: 1 }}>
-                      <Box
-                        sx={{
-                          display: 'inline-block',
-                          px: 1,
-                          py: 0.3,
-                          borderRadius: '12px',
-                          fontSize: '11px',
-                          fontWeight: 700,
-                          bgcolor: '#FEE2E2',
-                          color: '#DC2626',
-                          border: '1px solid #FECACA',
-                        }}
-                      >
-                        {item.issue === 'INSUFFICIENT_STOCK'
-                          ? `Only ${item.availableStock ?? 0} Qty Available`
-                          : item.issue === 'OUT_OF_STOCK'
-                          ? 'Out of Stock (Cannot Bill)'
-                          : isWholesale
-                          ? 'Case Missing / 0'
-                          : 'Quantity Missing / 0'}
-                      </Box>
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          </TableContainer>
-
-          <Box sx={{ mt: 2, p: 1.2, bgcolor: '#FFFBEB', border: '1px solid #FDE68A', borderRadius: '6px' }}>
-            <Typography sx={{ fontSize: '11.5px', color: '#92400E', fontWeight: 500 }}>
-              💡 <strong>Note:</strong> Out of Stock products cannot be billed. Please update stock in Product Master or remove them from the bill to proceed.
-            </Typography>
-          </Box>
-        </DialogContent>
-
-        <DialogActions sx={{ px: 2.5, py: 1.5, bgcolor: '#F9FAFB', borderTop: '1px solid #E5E7EB' }}>
-          <Button
-            onClick={() => setQtyWarningDialog((prev) => ({ ...prev, open: false }))}
-            variant="contained"
-            sx={{
-              bgcolor: '#DC2626',
-              color: '#FFFFFF',
-              fontWeight: 700,
-              fontSize: '12.5px',
-              textTransform: 'none',
-              px: 3,
-              '&:hover': { bgcolor: '#B91C1C' },
-            }}
-          >
-            {isWholesale ? 'Close & Enter Case' : 'Close & Enter Quantity'}
-          </Button>
-        </DialogActions>
-      </Dialog>
+        title={qtyWarningDialog.title || (isWholesale ? 'Product Case Missing' : 'Product Quantity Missing')}
+        subtitle={
+          isWholesale
+            ? 'Wholesale Bill Restriction • Add stock qty directly or adjust Case count'
+            : 'Estimate Bill Restriction • Add stock qty directly or adjust quantity'
+        }
+        message={qtyWarningDialog.message}
+        items={qtyWarningDialog.items}
+        isWholesale={isWholesale}
+        onAddStock={handleQuickAddStockFromDialog}
+      />
 
       {/* Wholesale Print Settings Dialog */}
       <Dialog

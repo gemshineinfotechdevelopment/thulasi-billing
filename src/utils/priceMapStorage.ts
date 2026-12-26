@@ -1,4 +1,4 @@
-import { PriceMapsApi, type PriceMapRecord, type PriceMapRateItem } from '../services/api';
+import { PriceMapsApi, ProductsApi, type PriceMapRecord, type PriceMapRateItem } from '../services/api';
 
 export const DEFAULT_PRICE_MAP_NAMES: string[] = [];
 
@@ -180,6 +180,60 @@ export const updateProductInAllPriceMaps = (
 
   saveLocalPriceMaps(updated, year);
   return updated;
+};
+
+/**
+ * Adds stock quantity directly from billing screens (Wholesale / Estimate / Sales Invoice)
+ * to Product Master DB, updates Price Maps, and broadcasts refresh event.
+ */
+export const quickAddProductStock = async (params: {
+  productId?: string;
+  name: string;
+  slNo?: number | string;
+  rate?: number;
+  currentDbQty: number;
+  addQty: number;
+  year?: number | string;
+}): Promise<number> => {
+  const newDbQty = Math.max(0, Math.round((Number(params.currentDbQty) || 0) + params.addQty));
+  let resolvedId = params.productId ? String(params.productId) : '';
+
+  if (!resolvedId || resolvedId.startsWith('prod-')) {
+    const allProds = await ProductsApi.getAll(undefined, params.year).catch(() => []);
+    const cleanName = params.name.trim().toLowerCase();
+    const match = (Array.isArray(allProds) ? allProds : []).find(
+      (p: any) =>
+        (p.name && String(p.name).trim().toLowerCase() === cleanName) ||
+        (params.slNo !== undefined && Number(p.slNo) === Number(params.slNo))
+    );
+    if (match) {
+      resolvedId = String(match._id || match.id || '');
+    }
+  }
+
+  if (resolvedId && !resolvedId.startsWith('prod-')) {
+    await ProductsApi.update(resolvedId, {
+      qty: newDbQty,
+      isOutOfStock: newDbQty <= 0,
+    });
+  } else {
+    throw new Error(`Could not locate "${params.name}" in Product Master.`);
+  }
+
+  updateProductInAllPriceMaps(
+    {
+      id: resolvedId,
+      _id: resolvedId,
+      name: params.name,
+      slNo: Number(params.slNo) || 0,
+      qty: newDbQty,
+      rate: params.rate,
+    },
+    params.name,
+    params.year
+  );
+  window.dispatchEvent(new Event('thulasi_products_updated'));
+  return newDbQty;
 };
 
 /**

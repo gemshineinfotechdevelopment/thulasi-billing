@@ -1,14 +1,10 @@
 // Thulasi Crackers Service Worker
-const CACHE_NAME = 'thulasi-crackers-v1';
+const CACHE_NAME = 'thulasi-crackers-v2';
 const PRECACHE_ASSETS = [
   '/',
   '/index.html',
   '/manifest.webmanifest',
-  '/favicon.svg',
-  '/favicon.png',
-  '/pwa-192x192.png',
-  '/pwa-512x512.png',
-  '/apple-touch-icon.png'
+  '/pwa-icon.svg'
 ];
 
 self.addEventListener('install', (event) => {

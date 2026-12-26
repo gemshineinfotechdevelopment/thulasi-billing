@@ -40,7 +40,8 @@ import {
   type PriceMapRecord,
 } from '../services/api';
 import { getNormalizedRetailProducts, findRetailProductByCode } from '../utils/productUtils';
-import { fetchPriceMaps, PRICEMAP_CHANGE_EVENT } from '../utils/priceMapStorage';
+import { fetchPriceMaps, PRICEMAP_CHANGE_EVENT, quickAddProductStock } from '../utils/priceMapStorage';
+import { StockWarningAddQtyDialog, type StockWarningItem } from './StockWarningAddQtyDialog';
 import {
   sanitizeAadharInput,
   validateMobileNumber,
@@ -450,6 +451,102 @@ export const GstBillPage: FC = () => {
   const [snackbarOpen, setSnackbarOpen] = useState<boolean>(false);
   const [printModalOpen, setPrintModalOpen] = useState<boolean>(false);
   const [selectedBillForPrint, setSelectedBillForPrint] = useState<GstBillPrintData | null>(null);
+  const [qtyWarningDialog, setQtyWarningDialog] = useState<{
+    open: boolean;
+    title: string;
+    message: string;
+    items: StockWarningItem[];
+  }>({
+    open: false,
+    title: '',
+    message: '',
+    items: [],
+  });
+
+  const showGstStockWarning = (items: StockWarningItem[]) => {
+    const hasInsufficient = items.some((i) => i.issue === 'INSUFFICIENT_STOCK');
+    setQtyWarningDialog({
+      open: true,
+      title: hasInsufficient ? '⚠️ Insufficient Stock' : '⚠️ Cannot Bill - Product Out of Stock',
+      message: hasInsufficient
+        ? items.length === 1
+          ? `Only ${items[0].availableStock ?? 0} qty available for "${items[0].name}" (Requested: ${items[0].requestedQty}). Reduce quantity or add stock below.`
+          : 'Some products exceed available stock in Product Master. Reduce quantities or add stock below:'
+        : 'The following product(s) are OUT OF STOCK and cannot be billed until stock quantity is added:',
+      items,
+    });
+  };
+
+  const handleQuickAddStockFromDialog = async (
+    item: StockWarningItem,
+    addQty: number
+  ): Promise<{ ok: boolean; newAvailable?: number; error?: string }> => {
+    try {
+      const matched =
+        (item.productId && productOptions.find((p) => String(p.id) === String(item.productId))) ||
+        productOptions.find((p) => p.name.trim().toLowerCase() === item.name.trim().toLowerCase()) ||
+        (item.slNo !== undefined ? findProductByCode(String(item.slNo)) : undefined);
+
+      const currentDbQty = matched && typeof matched.qty === 'number' ? matched.qty : 0;
+      const newDbQty = await quickAddProductStock({
+        productId: matched?.id || item.productId,
+        name: matched?.name || item.name,
+        slNo: matched?.slNo ?? item.slNo,
+        rate: matched?.rate,
+        currentDbQty,
+        addQty,
+        year: selectedYear,
+      });
+
+      const cleanMatchName = (matched?.name || item.name).trim().toLowerCase();
+      setProductOptions((prev) =>
+        prev.map((p) => {
+          const isTarget =
+            (matched?.id && String(p.id) === String(matched.id)) ||
+            p.name.trim().toLowerCase() === cleanMatchName;
+          return isTarget ? { ...p, qty: newDbQty, isOutOfStock: newDbQty <= 0 } : p;
+        })
+      );
+      setSelectedCatalogProduct((prev) =>
+        prev && ((matched?.id && String(prev.id) === String(matched.id)) || prev.name.trim().toLowerCase() === cleanMatchName)
+          ? { ...prev, qty: newDbQty, isOutOfStock: newDbQty <= 0 }
+          : prev
+      );
+
+      const origEditBill = editingBillId
+        ? historyList.find((b) => (b._id || b.id) === editingBillId)
+        : null;
+      const origQty =
+        origEditBill && Array.isArray(origEditBill.products)
+          ? origEditBill.products.reduce((s: number, ep: any) => {
+              const epName = String(ep.particular || ep.name || '').trim().toLowerCase();
+              return epName === cleanMatchName ? s + (parseFloat(ep.quantity) || 0) : s;
+            }, 0)
+          : 0;
+
+      const codeClean = String(matched?.code || matched?.slNo || item.slNo || '').trim().toLowerCase();
+      const alreadyOnBill = productRows.reduce((sum, r) => {
+        const rName = (r.particular || '').trim().toLowerCase();
+        if (!rName) return sum;
+        const rCode = (r.code || '').trim().toLowerCase();
+        if (rName === cleanMatchName || (codeClean !== '' && rCode !== '' && rCode === codeClean)) {
+          return sum + (parseFloat(r.quantity) || 0);
+        }
+        return sum;
+      }, 0);
+
+      const updatedAvail =
+        item.issue === 'INSUFFICIENT_STOCK'
+          ? Math.max(0, newDbQty + origQty)
+          : Math.max(0, newDbQty + origQty - alreadyOnBill);
+
+      setSnackbarMessage(`Added +${addQty} qty to "${matched?.name || item.name}". Total stock: ${newDbQty}.`);
+      setSnackbarOpen(true);
+      return { ok: true, newAvailable: updatedAvail };
+    } catch (err: any) {
+      return { ok: false, error: err?.message || 'Failed to update stock.' };
+    }
+  };
 
   // History State
   const [historyList, setHistoryList] = useState<any[]>([]);
@@ -889,6 +986,33 @@ export const GstBillPage: FC = () => {
 
   // Inline table row modification
   const handleRowChange = (id: string, field: keyof GstRowItem, val: string) => {
+    let inlineStockWarning: StockWarningItem | null = null;
+    if (field === 'quantity') {
+      const targetRow = productRows.find((r) => r.id === id);
+      if (targetRow) {
+        const qAttempt = parseFloat(val) || 0;
+        const matched = productOptions.find(
+          (p) =>
+            p.name.toLowerCase().trim() === targetRow.particular.toLowerCase().trim() ||
+            (targetRow.code && String(p.code || p.slNo || '').toLowerCase().trim() === targetRow.code.toLowerCase().trim())
+        );
+        if (matched) {
+          const maxAllowed = getMaxAllowedStockForProd(matched);
+          if (qAttempt > maxAllowed) {
+            inlineStockWarning = {
+              productId: matched.id,
+              slNo: matched.slNo || targetRow.code,
+              name: matched.name,
+              requestedQty: qAttempt,
+              availableStock: maxAllowed,
+              unit: targetRow.unit || matched.unit || 'Case',
+              issue: maxAllowed <= 0 ? 'OUT_OF_STOCK' : 'INSUFFICIENT_STOCK',
+            };
+          }
+        }
+      }
+    }
+
     setProductRows((prev) =>
       prev.map((r) => {
         if (r.id === id) {
@@ -940,25 +1064,8 @@ export const GstBillPage: FC = () => {
             );
 
             if (field === 'quantity' && matched) {
-              const dbQty = typeof matched.qty === 'number' ? matched.qty : 0;
-              const origEditBill = editingBillId
-                ? historyList.find((b) => (b._id || b.id) === editingBillId)
-                : null;
-              const origQty =
-                origEditBill && Array.isArray(origEditBill.products)
-                  ? origEditBill.products.reduce((s: number, ep: any) => {
-                      const epName = String(ep.particular || ep.name || '').trim().toLowerCase();
-                      return epName === matched.name.toLowerCase().trim() ? s + (parseFloat(ep.quantity) || 0) : s;
-                    }, 0)
-                  : 0;
-              const maxAllowed = dbQty + origQty;
+              const maxAllowed = getMaxAllowedStockForProd(matched);
               if (q > maxAllowed) {
-                setSnackbarMessage(
-                  maxAllowed <= 0
-                    ? `⚠️ "${matched.name}" is Out of Stock (0 qty available).`
-                    : `⚠️ Only ${maxAllowed} qty available for "${matched.name}"!`
-                );
-                setSnackbarOpen(true);
                 q = maxAllowed;
                 updated.quantity = String(maxAllowed);
               }
@@ -978,6 +1085,9 @@ export const GstBillPage: FC = () => {
         return r;
       })
     );
+    if (inlineStockWarning) {
+      showGstStockWarning([inlineStockWarning]);
+    }
   };
 
   const upsertGstProductRow = (newItem: Omit<GstRowItem, 'id'>) => {
@@ -1068,16 +1178,21 @@ export const GstBillPage: FC = () => {
   // Add product from top quick bar
   const handleAddProductFromBar = (prod: ProductCatalogOption) => {
     const maxAllowed = getMaxAllowedStockForProd(prod);
+    const rem = getRemainingStockForProd(prod);
 
-    // Block adding Out of Stock product
-    if (prod.isOutOfStock && maxAllowed <= 0) {
-      setSnackbarMessage(`⚠️ Cannot Bill: "${prod.name}" is OUT OF STOCK! Please update stock in Product Master before billing.`);
-      setSnackbarOpen(true);
-      return;
-    }
-    if (maxAllowed <= 0 || getRemainingStockForProd(prod) <= 0) {
-      setSnackbarMessage(`⚠️ "${prod.name}" is Out of Stock (0 qty remaining).`);
-      setSnackbarOpen(true);
+    // Block adding Out of Stock product and offer inline Add Qty dialog
+    if ((prod.isOutOfStock && maxAllowed <= 0) || maxAllowed <= 0 || rem <= 0) {
+      showGstStockWarning([
+        {
+          productId: prod.id,
+          slNo: prod.slNo || prod.code,
+          name: prod.name,
+          requestedQty: quickQty || '1',
+          availableStock: maxAllowed > 0 ? rem : 0,
+          unit: prod.unit || quickUnit || 'Case',
+          issue: maxAllowed <= 0 ? 'OUT_OF_STOCK' : 'INSUFFICIENT_STOCK',
+        },
+      ]);
       return;
     }
 
@@ -1092,10 +1207,17 @@ export const GstBillPage: FC = () => {
     });
     const alreadyOnBill = existingRow ? parseFloat(existingRow.quantity) || 0 : 0;
     if (alreadyOnBill + qNum > maxAllowed) {
-      setSnackbarMessage(
-        `⚠️ Only ${maxAllowed} qty available for "${prod.name}" (Requested: ${alreadyOnBill + qNum}).`
-      );
-      setSnackbarOpen(true);
+      showGstStockWarning([
+        {
+          productId: prod.id,
+          slNo: prod.slNo || prod.code,
+          name: prod.name,
+          requestedQty: alreadyOnBill + qNum,
+          availableStock: maxAllowed,
+          unit: prod.unit || quickUnit || 'Case',
+          issue: 'INSUFFICIENT_STOCK',
+        },
+      ]);
       return;
     }
 
@@ -1131,18 +1253,11 @@ export const GstBillPage: FC = () => {
   const handleTriggerAddProduct = (specificProd?: ProductCatalogOption) => {
     const prod = specificProd || selectedCatalogProduct || findProductByCode(quickCode);
     if (prod) {
-      const isOut = Boolean(prod.isOutOfStock || (typeof prod.qty === 'number' && prod.qty <= 0));
-      if (isOut) {
-        setSnackbarMessage(`⚠️ Cannot Bill: "${prod.name}" is OUT OF STOCK! Please update stock in Product Master before billing.`);
-        setSnackbarOpen(true);
-        return;
-      }
       handleAddProductFromBar(prod);
     } else if (quickCode.trim() || parseFloat(quickRate) > 0) {
       const matched = findProductByCode(quickCode.trim());
-      if (matched && (matched.isOutOfStock || (typeof matched.qty === 'number' && matched.qty <= 0))) {
-        setSnackbarMessage(`⚠️ Cannot Bill: "${matched.name}" is OUT OF STOCK! Please update stock in Product Master before billing.`);
-        setSnackbarOpen(true);
+      if (matched && isOptionOutOfStock(matched)) {
+        handleAddProductFromBar(matched);
         return;
       }
       const qNum = parseFloat(quickQty) || 1;
@@ -1392,17 +1507,16 @@ export const GstBillPage: FC = () => {
     }
 
     // Block saving if any product is Out of Stock or exceeds available Qty
-    const outOfStockItems: string[] = [];
-    const insufficientItems: string[] = [];
+    const stockIssues: StockWarningItem[] = [];
     const origEditBill = editingBillId
       ? historyList.find((b) => (b._id || b.id) === editingBillId)
       : null;
 
-    for (const r of validProducts) {
+    validProducts.forEach((r, idx) => {
       const match =
         productOptions.find((p) => p.name.toLowerCase().trim() === r.particular.toLowerCase().trim()) ||
         (r.code ? findProductByCode(r.code) : null);
-      if (!match) continue;
+      if (!match) return;
       const dbQty = typeof match.qty === 'number' ? match.qty : 0;
       const origQty =
         origEditBill && Array.isArray(origEditBill.products)
@@ -1415,23 +1529,30 @@ export const GstBillPage: FC = () => {
       const reqQty = parseFloat(r.quantity) || 0;
 
       if (match.isOutOfStock || maxAllowed <= 0) {
-        outOfStockItems.push(r.particular);
+        stockIssues.push({
+          productId: match.id,
+          slNo: match.slNo || r.code || idx + 1,
+          name: r.particular,
+          requestedQty: reqQty || '1',
+          availableStock: 0,
+          unit: r.unit || match.unit || 'Case',
+          issue: 'OUT_OF_STOCK',
+        });
       } else if (reqQty > maxAllowed) {
-        insufficientItems.push(`${r.particular} (Available: ${maxAllowed}, Requested: ${reqQty})`);
+        stockIssues.push({
+          productId: match.id,
+          slNo: match.slNo || r.code || idx + 1,
+          name: r.particular,
+          requestedQty: reqQty,
+          availableStock: maxAllowed,
+          unit: r.unit || match.unit || 'Case',
+          issue: 'INSUFFICIENT_STOCK',
+        });
       }
-    }
+    });
 
-    if (outOfStockItems.length > 0) {
-      setSnackbarMessage(
-        `⚠️ Cannot Bill: Product(s) [${outOfStockItems.join(', ')}] are OUT OF STOCK! Please remove them or update stock.`
-      );
-      setSnackbarOpen(true);
-      return;
-    }
-
-    if (insufficientItems.length > 0) {
-      setSnackbarMessage(`⚠️ Insufficient Stock: ${insufficientItems.join(', ')}`);
-      setSnackbarOpen(true);
+    if (stockIssues.length > 0) {
+      showGstStockWarning(stockIssues);
       return;
     }
 
@@ -2349,10 +2470,9 @@ export const GstBillPage: FC = () => {
                     return cleanName.startsWith(input) || strippedName.startsWith(input);
                   });
                 }}
-                getOptionDisabled={(opt) => isOptionOutOfStock(opt)}
                 getOptionLabel={(opt) => {
                   const isOut = isOptionOutOfStock(opt);
-                  return `${opt.name} - ₹${opt.rate || 0}${isOut ? ' [OUT OF STOCK - CANNOT BILL]' : ''}`;
+                  return `${opt.name} - ₹${opt.rate || 0}${isOut ? ' [OUT OF STOCK - ADD QTY]' : ''}`;
                 }}
                 renderOption={(props, opt) => {
                   const isOut = isOptionOutOfStock(opt);
@@ -2364,9 +2484,8 @@ export const GstBillPage: FC = () => {
                         display: 'flex',
                         justifyContent: 'space-between',
                         alignItems: 'center',
-                        opacity: isOut ? 0.6 : 1,
                         backgroundColor: isOut ? '#FEF2F2' : undefined,
-                        cursor: isOut ? 'not-allowed' : 'pointer',
+                        cursor: 'pointer',
                       }}
                     >
                       <span style={{ color: isOut ? '#DC2626' : 'inherit', textDecoration: isOut ? 'line-through' : 'none' }}>
@@ -2374,7 +2493,7 @@ export const GstBillPage: FC = () => {
                       </span>
                       {isOut && (
                         <span style={{ fontSize: '10px', color: '#B91C1C', fontWeight: 800, backgroundColor: '#FEE2E2', border: '1px solid #FCA5A5', padding: '1px 6px', borderRadius: '3px', marginLeft: '6px' }}>
-                          OUT OF STOCK (CANNOT BILL)
+                          OUT OF STOCK • + ADD QTY
                         </span>
                       )}
                     </li>
@@ -2382,6 +2501,22 @@ export const GstBillPage: FC = () => {
                 }}
                 value={selectedCatalogProduct}
                 onChange={(_, opt) => {
+                  if (opt && isOptionOutOfStock(opt)) {
+                    const rem = getRemainingStockForProd(opt);
+                    const maxAllowed = getMaxAllowedStockForProd(opt);
+                    showGstStockWarning([
+                      {
+                        productId: opt.id,
+                        slNo: opt.slNo || opt.code,
+                        name: opt.name,
+                        requestedQty: quickQty || '1',
+                        availableStock: maxAllowed > 0 ? rem : 0,
+                        unit: opt.unit || quickUnit || 'Case',
+                        issue: maxAllowed <= 0 ? 'OUT_OF_STOCK' : 'INSUFFICIENT_STOCK',
+                      },
+                    ]);
+                    return;
+                  }
                   setSelectedCatalogProduct(opt);
                   if (opt) {
                     setQuickCode(opt.code || (opt.slNo !== undefined ? String(opt.slNo) : ''));
@@ -2501,29 +2636,35 @@ export const GstBillPage: FC = () => {
 
               <Button
                 onClick={() => handleTriggerAddProduct()}
-                disabled={Boolean(
-                  (selectedCatalogProduct && isOptionOutOfStock(selectedCatalogProduct)) ||
-                  (() => {
-                    const matched = findProductByCode(quickCode);
-                    return matched && isOptionOutOfStock(matched);
-                  })()
-                )}
                 startIcon={<AddRoundedIcon sx={{ fontSize: 14 }} />}
                 size="small"
                 sx={{
                   height: '26px',
-                  bgcolor: '#EDF4FB',
-                  border: '1px solid #94A3B8',
-                  color: '#1E40AF',
+                  bgcolor: Boolean(
+                    (selectedCatalogProduct && isOptionOutOfStock(selectedCatalogProduct)) ||
+                    (() => {
+                      const matched = findProductByCode(quickCode);
+                      return matched && isOptionOutOfStock(matched);
+                    })()
+                  ) ? '#FEE2E2' : '#EDF4FB',
+                  border: Boolean(
+                    (selectedCatalogProduct && isOptionOutOfStock(selectedCatalogProduct)) ||
+                    (() => {
+                      const matched = findProductByCode(quickCode);
+                      return matched && isOptionOutOfStock(matched);
+                    })()
+                  ) ? '1px solid #FCA5A5' : '1px solid #94A3B8',
+                  color: Boolean(
+                    (selectedCatalogProduct && isOptionOutOfStock(selectedCatalogProduct)) ||
+                    (() => {
+                      const matched = findProductByCode(quickCode);
+                      return matched && isOptionOutOfStock(matched);
+                    })()
+                  ) ? '#DC2626' : '#1E40AF',
                   fontSize: '11.5px',
                   fontWeight: 700,
                   ml: 'auto',
                   '&:hover': { bgcolor: '#DCE7F5' },
-                  '&:disabled': {
-                    bgcolor: '#FEE2E2',
-                    color: '#DC2626',
-                    borderColor: '#FCA5A5',
-                  },
                 }}
               >
                 {Boolean(
@@ -2533,7 +2674,7 @@ export const GstBillPage: FC = () => {
                     return matched && isOptionOutOfStock(matched);
                   })()
                 )
-                  ? 'Out of Stock'
+                  ? 'Out of Stock (Add Qty)'
                   : 'Add Product'}
               </Button>
             </Box>
@@ -3348,18 +3489,42 @@ export const GstBillPage: FC = () => {
                     </TableCell>
                     <TableCell sx={{ textAlign: 'center' }}>
                       {isOptionOutOfStock(prod) ? (
-                        <Chip
-                          size="small"
-                          label="Out of Stock"
-                          sx={{
-                            fontSize: '10.5px',
-                            fontWeight: 800,
-                            bgcolor: '#FEE2E2',
-                            color: '#DC2626',
-                            border: '1px solid #FCA5A5',
-                            height: '22px',
-                          }}
-                        />
+                        <Box sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.6 }}>
+                          <Chip
+                            size="small"
+                            label="Out of Stock"
+                            sx={{
+                              fontSize: '10.5px',
+                              fontWeight: 800,
+                              bgcolor: '#FEE2E2',
+                              color: '#DC2626',
+                              border: '1px solid #FCA5A5',
+                              height: '22px',
+                            }}
+                          />
+                          <Button
+                            size="small"
+                            variant="contained"
+                            onClick={() => {
+                              const rem = getRemainingStockForProd(prod);
+                              const maxAllowed = getMaxAllowedStockForProd(prod);
+                              showGstStockWarning([
+                                {
+                                  productId: prod.id,
+                                  slNo: prod.slNo || prod.code,
+                                  name: prod.name,
+                                  requestedQty: quickQty || '1',
+                                  availableStock: maxAllowed > 0 ? rem : 0,
+                                  unit: prod.unit || quickUnit || 'Case',
+                                  issue: maxAllowed <= 0 ? 'OUT_OF_STOCK' : 'INSUFFICIENT_STOCK',
+                                },
+                              ]);
+                            }}
+                            sx={{ fontSize: '10.5px', py: 0.2, px: 0.9, bgcolor: '#16A34A', textTransform: 'none', fontWeight: 700, '&:hover': { bgcolor: '#15803D' } }}
+                          >
+                            + Add Qty
+                          </Button>
+                        </Box>
                       ) : (
                         <Button
                           size="small"
@@ -3504,6 +3669,17 @@ export const GstBillPage: FC = () => {
           }}
         />
       )}
+
+      <StockWarningAddQtyDialog
+        open={qtyWarningDialog.open}
+        onClose={() => setQtyWarningDialog((prev) => ({ ...prev, open: false }))}
+        title={qtyWarningDialog.title}
+        subtitle="Sales Invoice Restriction • Add stock qty directly or adjust quantity"
+        message={qtyWarningDialog.message}
+        items={qtyWarningDialog.items}
+        isWholesale={false}
+        onAddStock={handleQuickAddStockFromDialog}
+      />
 
       <Snackbar
         open={snackbarOpen}

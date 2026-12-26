@@ -79,7 +79,7 @@ export const InstallAppModal: FC<InstallAppModalProps> = ({ open, onClose, onIns
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.2 }}>
           <Box
             component="img"
-            src="/pwa-192x192.png"
+            src="/pwa-icon.svg"
             alt="Thulasi Crackers"
             sx={{ width: 32, height: 32, borderRadius: '6px', border: '1px solid #F59E0B' }}
           />
