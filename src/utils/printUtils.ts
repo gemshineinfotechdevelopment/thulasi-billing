@@ -1841,7 +1841,13 @@ export const printProductsListDirectly = (products: any[], categoryTitle?: strin
 /**
  * Reusable hidden-iframe print helper with image loading support
  */
-const triggerBrowserPrint = (htmlContent: string) => {
+let lastTriggerBrowserPrintMs = 0;
+
+export const triggerBrowserPrint = (htmlContent: string) => {
+  const now = Date.now();
+  if (now - lastTriggerBrowserPrintMs < 400) return;
+  lastTriggerBrowserPrintMs = now;
+
   // Clean up any existing iframe to avoid stale listeners or stacked frames
   const existingIframe = document.getElementById('Thulasi-print-iframe');
   if (existingIframe) {

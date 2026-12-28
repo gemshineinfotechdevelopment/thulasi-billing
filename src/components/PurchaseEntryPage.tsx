@@ -50,6 +50,13 @@ export const PurchaseEntryPage: FC = () => {
 
   // Form states
   const formRef = useRef<HTMLFieldSetElement | null>(null);
+  const dateInputRef = useRef<HTMLInputElement | null>(null);
+  const supplierInputRef = useRef<HTMLInputElement | null>(null);
+  const invoiceInputRef = useRef<HTMLInputElement | null>(null);
+  const destinationSelectRef = useRef<HTMLSelectElement | null>(null);
+  const productNameInputRef = useRef<HTMLInputElement | null>(null);
+  const itemCaseInputRef = useRef<HTMLInputElement | null>(null);
+  const itemRateInputRef = useRef<HTMLInputElement | null>(null);
   const [editingPurchaseId, setEditingPurchaseId] = useState<string | null>(null);
   const [purchaseNo, setPurchaseNo] = useState<string>('');
   const [date, setDate] = useState<string>(getTodayIso);
@@ -156,6 +163,9 @@ export const PurchaseEntryPage: FC = () => {
     setProductNameInput('');
     setItemCase('1');
     setItemRate('0');
+    setTimeout(() => {
+      productNameInputRef.current?.focus();
+    }, 30);
   };
 
   const handleRemoveItem = (idx: number) => {
@@ -458,6 +468,12 @@ export const PurchaseEntryPage: FC = () => {
                   placeholder="e.g. PUR-1001"
                   value={purchaseNo}
                   onChange={(e) => setPurchaseNo(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                      dateInputRef.current?.focus();
+                    }
+                  }}
                   style={{ width: '100%' }}
                 />
               </Box>
@@ -466,10 +482,18 @@ export const PurchaseEntryPage: FC = () => {
                   Date <span style={{ color: '#DC2626' }}>*</span>
                 </Typography>
                 <input
+                  ref={dateInputRef}
                   type="date"
                   className="erp-input"
                   value={date}
                   onChange={(e) => setDate(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                      supplierInputRef.current?.focus();
+                      supplierInputRef.current?.select();
+                    }
+                  }}
                   style={{ width: '100%' }}
                 />
               </Box>
@@ -478,11 +502,19 @@ export const PurchaseEntryPage: FC = () => {
                   Supplier Name <span style={{ color: '#DC2626' }}>*</span>
                 </Typography>
                 <input
+                  ref={supplierInputRef}
                   type="text"
                   className="erp-input"
                   placeholder="Enter supplier / factory name"
                   value={supplierName}
                   onChange={(e) => setSupplierName(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                      invoiceInputRef.current?.focus();
+                      invoiceInputRef.current?.select();
+                    }
+                  }}
                   style={{ width: '100%' }}
                 />
               </Box>
@@ -491,11 +523,18 @@ export const PurchaseEntryPage: FC = () => {
                   Supplier Invoice No
                 </Typography>
                 <input
+                  ref={invoiceInputRef}
                   type="text"
                   className="erp-input"
                   placeholder="Invoice #"
                   value={invoiceNo}
                   onChange={(e) => setInvoiceNo(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                      destinationSelectRef.current?.focus();
+                    }
+                  }}
                   style={{ width: '100%' }}
                 />
               </Box>
@@ -504,9 +543,16 @@ export const PurchaseEntryPage: FC = () => {
                   Receive Into Location
                 </Typography>
                 <select
+                  ref={destinationSelectRef}
                   className="erp-input"
                   value={destination}
                   onChange={(e) => setDestination(e.target.value as 'Godown' | 'Shop')}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                      productNameInputRef.current?.focus();
+                    }
+                  }}
                   style={{ width: '100%', fontWeight: 700 }}
                 >
                   <option value="Godown">Godown Stock</option>
@@ -534,6 +580,7 @@ export const PurchaseEntryPage: FC = () => {
                   Add Product
                 </Typography>
                 <input
+                  ref={productNameInputRef}
                   type="text"
                   className="erp-input"
                   placeholder="Enter product name to purchase..."
@@ -542,7 +589,8 @@ export const PurchaseEntryPage: FC = () => {
                   onKeyDown={(e) => {
                     if (e.key === 'Enter') {
                       e.preventDefault();
-                      handleAddItem();
+                      itemCaseInputRef.current?.focus();
+                      itemCaseInputRef.current?.select();
                     }
                   }}
                   style={{ width: '100%', height: '30px' }}
@@ -554,15 +602,18 @@ export const PurchaseEntryPage: FC = () => {
                   Case
                 </Typography>
                 <input
+                  ref={itemCaseInputRef}
                   type="number"
                   className="erp-input"
                   min={1}
                   value={itemCase}
                   onChange={(e) => setItemCase(e.target.value)}
+                  onWheel={(e) => (e.target as HTMLElement).blur()}
                   onKeyDown={(e) => {
                     if (e.key === 'Enter') {
                       e.preventDefault();
-                      handleAddItem();
+                      itemRateInputRef.current?.focus();
+                      itemRateInputRef.current?.select();
                     }
                   }}
                   style={{ width: '100%' }}
@@ -574,11 +625,13 @@ export const PurchaseEntryPage: FC = () => {
                   Purchase Rate (₹)
                 </Typography>
                 <input
+                  ref={itemRateInputRef}
                   type="number"
                   className="erp-input"
                   min={0}
                   value={itemRate}
                   onChange={(e) => setItemRate(e.target.value)}
+                  onWheel={(e) => (e.target as HTMLElement).blur()}
                   onKeyDown={(e) => {
                     if (e.key === 'Enter') {
                       e.preventDefault();

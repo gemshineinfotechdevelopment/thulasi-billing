@@ -15,6 +15,10 @@ import {
   TextField,
   Chip,
   Tooltip,
+  Dialog,
+  DialogTitle,
+  DialogContent,
+  DialogActions,
   Snackbar,
   Alert,
 } from '@mui/material';
@@ -24,6 +28,11 @@ import EditRoundedIcon from '@mui/icons-material/EditRounded';
 import DeleteOutlineRoundedIcon from '@mui/icons-material/DeleteOutlineRounded';
 import ClearRoundedIcon from '@mui/icons-material/ClearRounded';
 import RefreshRoundedIcon from '@mui/icons-material/RefreshRounded';
+import VisibilityRoundedIcon from '@mui/icons-material/VisibilityRounded';
+import FileDownloadRoundedIcon from '@mui/icons-material/FileDownloadRounded';
+import PrintOutlinedIcon from '@mui/icons-material/PrintOutlined';
+import PictureAsPdfRoundedIcon from '@mui/icons-material/PictureAsPdfRounded';
+import html2pdf from 'html2pdf.js';
 import {
   InventoryApi,
   PurchasePaymentsApi,
@@ -31,6 +40,8 @@ import {
   type PurchasePaymentMode,
   type PurchasePaymentRecord,
 } from '../services/api';
+import { getStoredSettings } from './SettingsPage';
+import { triggerBrowserPrint } from '../utils/printUtils';
 import { getActiveBillingYear, YEAR_CHANGE_EVENT } from '../utils/yearContext';
 import { formatDisplayDate, formatInr, getTodayIsoDate } from './wholesale/wholesaleFormatters';
 
@@ -46,6 +57,7 @@ interface EnrichedPurchase extends PurchaseEntryRecord {
   paidAmount: number;
   balanceAmount: number;
   status: 'PAID' | 'PARTIAL' | 'PENDING';
+  linkedPayments: PurchasePaymentRecord[];
 }
 
 export const PurchasePaymentsPage: FC = () => {
@@ -69,6 +81,7 @@ export const PurchasePaymentsPage: FC = () => {
   // Right panel filters
   const [searchTerm, setSearchTerm] = useState<string>('');
   const [statusFilter, setStatusFilter] = useState<'ALL' | 'UNPAID' | 'PAID'>('ALL');
+  const [viewPurchase, setViewPurchase] = useState<EnrichedPurchase | null>(null);
 
   const [toast, setToast] = useState<{ open: boolean; message: string; severity: 'success' | 'error' }>({
     open: false,
@@ -123,12 +136,14 @@ export const PurchasePaymentsPage: FC = () => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const paidByPurchaseId = useMemo(() => {
-    const map = new Map<string, number>();
+  const paymentsByPurchaseId = useMemo(() => {
+    const map = new Map<string, PurchasePaymentRecord[]>();
     for (const pay of payments) {
       const pid = String(pay.purchaseId || '');
       if (!pid) continue;
-      map.set(pid, (map.get(pid) || 0) + (Number(pay.paymentAmount) || 0));
+      const arr = map.get(pid) || [];
+      arr.push(pay);
+      map.set(pid, arr);
     }
     return map;
   }, [payments]);
@@ -136,8 +151,11 @@ export const PurchasePaymentsPage: FC = () => {
   const enrichedPurchases = useMemo<EnrichedPurchase[]>(() => {
     return purchases.map((p) => {
       const pid = String(p._id || '');
+      const linked = paymentsByPurchaseId.get(pid) || [];
       const total = Math.round((Number(p.totalAmount) || 0) * 100) / 100;
-      const paid = Math.round((paidByPurchaseId.get(pid) || 0) * 100) / 100;
+      const paid = Math.round(
+        linked.reduce((s, pay) => s + (Number(pay.paymentAmount) || 0), 0) * 100
+      ) / 100;
       const balance = Math.round(Math.max(0, total - paid) * 100) / 100;
       const status: EnrichedPurchase['status'] =
         total > 0 && balance <= 0.01 ? 'PAID' : paid > 0 ? 'PARTIAL' : 'PENDING';
@@ -146,9 +164,10 @@ export const PurchasePaymentsPage: FC = () => {
         paidAmount: paid,
         balanceAmount: balance,
         status,
+        linkedPayments: linked,
       };
     });
-  }, [purchases, paidByPurchaseId]);
+  }, [purchases, paymentsByPurchaseId]);
 
   const selectedPurchase = useMemo(
     () => enrichedPurchases.find((p) => String(p._id) === selectedPurchaseId) || null,
@@ -341,6 +360,170 @@ export const PurchasePaymentsPage: FC = () => {
   const remainingBeforeThisPay = Math.max(0, currentTotal - effectiveAlreadyPaid);
   const enteredAmt = parseFloat(paymentAmount) || 0;
   const projectedBalanceAfter = Math.max(0, remainingBeforeThisPay - enteredAmt);
+
+  const buildPurchaseStatementHtml = (p: EnrichedPurchase): string => {
+    const settings = getStoredSettings();
+    const esc = (s: any) =>
+      String(s ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;');
+    const totalCases = (p.items || []).reduce((s, it) => s + (Number(it.quantity) || 0), 0);
+
+    const itemRows = (p.items || [])
+      .map(
+        (it, idx) => `
+          <tr>
+            <td style="text-align:center;padding:5px;border:1px solid #CBD5E1;">${idx + 1}</td>
+            <td style="padding:5px;border:1px solid #CBD5E1;font-weight:600;">${esc(it.productName)}</td>
+            <td style="text-align:center;padding:5px;border:1px solid #CBD5E1;">${esc(it.unit || 'Case')}</td>
+            <td style="text-align:right;padding:5px;border:1px solid #CBD5E1;">${Number(it.quantity || 0)}</td>
+            <td style="text-align:right;padding:5px;border:1px solid #CBD5E1;">₹${Number(it.rate || 0).toFixed(2)}</td>
+            <td style="text-align:right;padding:5px;border:1px solid #CBD5E1;font-weight:700;">${esc(formatInr(it.amount || 0))}</td>
+          </tr>
+        `
+      )
+      .join('');
+
+    const sortedPays = [...(p.linkedPayments || [])].sort((a, b) => {
+      const da = String(a.paymentDate || '');
+      const db = String(b.paymentDate || '');
+      if (da !== db) return da.localeCompare(db);
+      return new Date(a.createdAt || 0).getTime() - new Date(b.createdAt || 0).getTime();
+    });
+
+    let runningBal = Number(p.totalAmount) || 0;
+    const payRows = sortedPays
+      .map((pay, idx) => {
+        const amt = Number(pay.paymentAmount) || 0;
+        runningBal = Math.max(0, Math.round((runningBal - amt) * 100) / 100);
+        return `
+          <tr>
+            <td style="text-align:center;padding:5px;border:1px solid #CBD5E1;">${idx + 1}</td>
+            <td style="padding:5px;border:1px solid #CBD5E1;font-weight:700;color:#1E40AF;">${esc(pay.paymentNumber)}</td>
+            <td style="padding:5px;border:1px solid #CBD5E1;font-weight:600;">${esc(formatDisplayDate(pay.paymentDate))}</td>
+            <td style="padding:5px;border:1px solid #CBD5E1;">${esc(pay.paymentMode)}</td>
+            <td style="padding:5px;border:1px solid #CBD5E1;">${esc([pay.transactionReferenceNumber, pay.notes].filter(Boolean).join(' • ') || '-')}</td>
+            <td style="text-align:right;padding:5px;border:1px solid #CBD5E1;font-weight:700;color:#15803D;">${esc(formatInr(amt))}</td>
+            <td style="text-align:right;padding:5px;border:1px solid #CBD5E1;font-weight:800;color:${runningBal <= 0.01 ? '#15803D' : '#B91C1C'};">${esc(formatInr(runningBal))}</td>
+          </tr>
+        `;
+      })
+      .join('');
+
+    return `
+      <div style="font-family:Arial,sans-serif;font-size:11px;color:#0F172A;">
+        <div style="border-bottom:2px solid #1E3A8A;padding-bottom:8px;margin-bottom:10px;display:flex;justify-content:space-between;align-items:flex-end;">
+          <div>
+            <h2 style="margin:0;color:#1E3A8A;font-size:16px;">${esc(settings.companyName || 'THULASI CRACKERS')}</h2>
+            <div style="font-size:11px;color:#475569;margin-top:2px;">PURCHASE &amp; PAYMENT STATEMENT</div>
+          </div>
+          <div style="text-align:right;font-size:11px;">
+            <div><strong>Purchase #:</strong> ${esc(p.purchaseNo)}</div>
+            <div><strong>Purchase Date:</strong> ${esc(formatDisplayDate(p.date))}</div>
+          </div>
+        </div>
+
+        <div style="display:flex;justify-content:space-between;background:#F8FAFC;border:1px solid #CBD5E1;border-radius:4px;padding:8px 10px;margin-bottom:12px;">
+          <div>
+            <div><strong>Supplier Name:</strong> ${esc(p.supplierName)}</div>
+            <div><strong>Invoice #:</strong> ${esc(p.invoiceNo || '-')} | <strong>Destination:</strong> ${esc(p.destination || 'Godown')}</div>
+          </div>
+          <div style="text-align:right;">
+            <div><strong>Purchase Total:</strong> ${esc(formatInr(p.totalAmount || 0))}</div>
+            <div><strong>Paid Amount:</strong> <span style="color:#15803D;font-weight:700;">${esc(formatInr(p.paidAmount))}</span></div>
+            <div><strong>Balance Payable:</strong> <span style="color:#B91C1C;font-weight:800;">${esc(formatInr(p.balanceAmount))}</span></div>
+          </div>
+        </div>
+
+        <div style="font-weight:800;margin-bottom:5px;color:#1E3A8A;">Purchased Product Details</div>
+        <table style="width:100%;border-collapse:collapse;font-size:10.5px;margin-bottom:14px;">
+          <thead>
+            <tr style="background:#1E3A8A;color:#FFFFFF;">
+              <th style="padding:5px;border:1px solid #1E3A8A;width:30px;">#</th>
+              <th style="padding:5px;border:1px solid #1E3A8A;text-align:left;">Product Name</th>
+              <th style="padding:5px;border:1px solid #1E3A8A;">Unit</th>
+              <th style="padding:5px;border:1px solid #1E3A8A;text-align:right;">Case</th>
+              <th style="padding:5px;border:1px solid #1E3A8A;text-align:right;">Rate (₹)</th>
+              <th style="padding:5px;border:1px solid #1E3A8A;text-align:right;">Amount (₹)</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${itemRows || '<tr><td colspan="6" style="text-align:center;padding:10px;border:1px solid #CBD5E1;">No products</td></tr>'}
+            <tr style="background:#F1F5F9;font-weight:800;">
+              <td colspan="3" style="text-align:right;padding:5px;border:1px solid #CBD5E1;">Total:</td>
+              <td style="text-align:right;padding:5px;border:1px solid #CBD5E1;">${totalCases}</td>
+              <td style="padding:5px;border:1px solid #CBD5E1;"></td>
+              <td style="text-align:right;padding:5px;border:1px solid #CBD5E1;">${esc(formatInr(p.totalAmount || 0))}</td>
+            </tr>
+          </tbody>
+        </table>
+
+        <div style="font-weight:800;margin-bottom:5px;color:#15803D;">Payment History (Paid Dates &amp; Balance)</div>
+        <table style="width:100%;border-collapse:collapse;font-size:10.5px;">
+          <thead>
+            <tr style="background:#E2E8F0;color:#0F172A;">
+              <th style="padding:5px;border:1px solid #CBD5E1;width:30px;">#</th>
+              <th style="padding:5px;border:1px solid #CBD5E1;text-align:left;">Pay #</th>
+              <th style="padding:5px;border:1px solid #CBD5E1;text-align:left;">Payment Date</th>
+              <th style="padding:5px;border:1px solid #CBD5E1;text-align:left;">Mode</th>
+              <th style="padding:5px;border:1px solid #CBD5E1;text-align:left;">Ref / Notes</th>
+              <th style="padding:5px;border:1px solid #CBD5E1;text-align:right;">Paid Amount (₹)</th>
+              <th style="padding:5px;border:1px solid #CBD5E1;text-align:right;">Balance (₹)</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${payRows || '<tr><td colspan="7" style="text-align:center;padding:10px;border:1px solid #CBD5E1;">No payments recorded yet.</td></tr>'}
+          </tbody>
+        </table>
+      </div>
+    `;
+  };
+
+  const handlePrintPurchaseStatement = (p: EnrichedPurchase) => {
+    triggerBrowserPrint(`
+      <!doctype html>
+      <html>
+        <head>
+          <title>Purchase Payment - ${p.purchaseNo}</title>
+          <style>
+            @page { size: A4 portrait; margin: 10mm; }
+            * { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
+            body { margin: 0; font-family: Arial, sans-serif; color: #0F172A; }
+          </style>
+        </head>
+        <body>${buildPurchaseStatementHtml(p)}</body>
+      </html>
+    `);
+  };
+
+  const handleDownloadPurchaseStatement = async (p: EnrichedPurchase) => {
+    try {
+      const container = document.createElement('div');
+      container.style.width = '760px';
+      container.style.padding = '14px';
+      container.style.backgroundColor = '#FFFFFF';
+      container.innerHTML = buildPurchaseStatementHtml(p);
+
+      const safeSupplier = (p.supplierName || 'Supplier').replace(/[^a-zA-Z0-9_-]/g, '_');
+      const safePurch = (p.purchaseNo || 'PUR').replace(/[^a-zA-Z0-9_-]/g, '_');
+
+      await html2pdf()
+        .set({
+          margin: [8, 8, 8, 8],
+          filename: `Purchase_Payment_${safePurch}_${safeSupplier}.pdf`,
+          image: { type: 'jpeg', quality: 0.98 },
+          html2canvas: { scale: 2, backgroundColor: '#FFFFFF' },
+          jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' },
+        })
+        .from(container)
+        .save();
+
+      setToast({ open: true, message: `Downloaded ${p.purchaseNo} statement PDF.`, severity: 'success' });
+    } catch (err: any) {
+      setToast({ open: true, message: err?.message || 'Failed to download PDF.', severity: 'error' });
+    }
+  };
 
   return (
     <Box sx={{ width: '100%', p: { xs: 1, sm: 1.5 }, bgcolor: '#D9E4F2', minHeight: 'calc(100vh - 70px)' }}>
@@ -763,7 +946,6 @@ export const PurchasePaymentsPage: FC = () => {
                     <TableCell sx={{ bgcolor: '#E2E8F0', fontWeight: 800, fontSize: '11.5px' }}>Purchase #</TableCell>
                     <TableCell sx={{ bgcolor: '#E2E8F0', fontWeight: 800, fontSize: '11.5px' }}>Date</TableCell>
                     <TableCell sx={{ bgcolor: '#E2E8F0', fontWeight: 800, fontSize: '11.5px' }}>Supplier</TableCell>
-                    <TableCell sx={{ bgcolor: '#E2E8F0', fontWeight: 800, fontSize: '11.5px' }}>Products & Amount</TableCell>
                     <TableCell align="right" sx={{ bgcolor: '#E2E8F0', fontWeight: 800, fontSize: '11.5px' }}>Total</TableCell>
                     <TableCell align="right" sx={{ bgcolor: '#E2E8F0', fontWeight: 800, fontSize: '11.5px' }}>Paid</TableCell>
                     <TableCell align="right" sx={{ bgcolor: '#E2E8F0', fontWeight: 800, fontSize: '11.5px' }}>Balance</TableCell>
@@ -774,13 +956,13 @@ export const PurchasePaymentsPage: FC = () => {
                 <TableBody>
                   {loading ? (
                     <TableRow>
-                      <TableCell colSpan={9} align="center" sx={{ py: 4 }}>
+                      <TableCell colSpan={8} align="center" sx={{ py: 4 }}>
                         <CircularProgress size={24} />
                       </TableCell>
                     </TableRow>
                   ) : filteredPurchases.length === 0 ? (
                     <TableRow>
-                      <TableCell colSpan={9} align="center" sx={{ py: 4, color: '#64748B', fontSize: '12px' }}>
+                      <TableCell colSpan={8} align="center" sx={{ py: 4, color: '#64748B', fontSize: '12px' }}>
                         No purchase entries found for {selectedYear}.
                       </TableCell>
                     </TableRow>
@@ -793,7 +975,7 @@ export const PurchasePaymentsPage: FC = () => {
                           hover
                           sx={{
                             bgcolor: isSelected ? '#EFF6FF' : undefined,
-                            '& td': { fontSize: '11.5px', py: 0.7, verticalAlign: 'top' },
+                            '& td': { fontSize: '11.5px', py: 0.7 },
                           }}
                         >
                           <TableCell sx={{ fontWeight: 800, color: '#1E40AF', whiteSpace: 'nowrap' }}>
@@ -807,16 +989,6 @@ export const PurchasePaymentsPage: FC = () => {
                                 Inv: {p.invoiceNo}
                               </Typography>
                             )}
-                          </TableCell>
-                          <TableCell>
-                            <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.25 }}>
-                              {(p.items || []).map((it, idx) => (
-                                <Typography key={`${it.productName}-${idx}`} sx={{ fontSize: '11px', color: '#0F172A' }}>
-                                  <b>{it.productName}</b> ({it.quantity} × ₹{Number(it.rate || 0).toFixed(2)}) ={' '}
-                                  <b style={{ color: '#1E40AF' }}>{formatInr(it.amount || 0)}</b>
-                                </Typography>
-                              ))}
-                            </Box>
                           </TableCell>
                           <TableCell align="right" sx={{ fontWeight: 800, whiteSpace: 'nowrap' }}>
                             {formatInr(p.totalAmount || 0)}
@@ -857,23 +1029,73 @@ export const PurchasePaymentsPage: FC = () => {
                               }}
                             />
                           </TableCell>
-                          <TableCell align="center">
-                            <Tooltip title="Add Payment Amount" arrow>
-                              <IconButton
-                                size="small"
-                                onClick={() => handleSelectForPayment(p)}
-                                sx={{
-                                  p: 0.45,
-                                  borderRadius: '3px',
-                                  bgcolor: '#F0FDF4',
-                                  border: '1px solid #BBF7D0',
-                                  color: '#15803D',
-                                  '&:hover': { bgcolor: '#DCFCE7' },
-                                }}
-                              >
-                                <PaymentsRoundedIcon sx={{ fontSize: 15 }} />
-                              </IconButton>
-                            </Tooltip>
+                          <TableCell align="center" sx={{ whiteSpace: 'nowrap' }}>
+                            <Box sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.45 }}>
+                              <Tooltip title="View Product & Payment Details" arrow>
+                                <IconButton
+                                  size="small"
+                                  onClick={() => setViewPurchase(p)}
+                                  sx={{
+                                    p: 0.4,
+                                    borderRadius: '3px',
+                                    bgcolor: '#FEF3C7',
+                                    border: '1px solid #F59E0B',
+                                    color: '#92400E',
+                                    '&:hover': { bgcolor: '#FDE68A' },
+                                  }}
+                                >
+                                  <VisibilityRoundedIcon sx={{ fontSize: 15 }} />
+                                </IconButton>
+                              </Tooltip>
+                              <Tooltip title="Download PDF" arrow>
+                                <IconButton
+                                  size="small"
+                                  onClick={() => handleDownloadPurchaseStatement(p)}
+                                  sx={{
+                                    p: 0.4,
+                                    borderRadius: '3px',
+                                    bgcolor: '#F3E8FF',
+                                    border: '1px solid #C4B5FD',
+                                    color: '#6D28D9',
+                                    '&:hover': { bgcolor: '#E9D5FF' },
+                                  }}
+                                >
+                                  <FileDownloadRoundedIcon sx={{ fontSize: 15 }} />
+                                </IconButton>
+                              </Tooltip>
+                              <Tooltip title="Print Statement" arrow>
+                                <IconButton
+                                  size="small"
+                                  onClick={() => handlePrintPurchaseStatement(p)}
+                                  sx={{
+                                    p: 0.4,
+                                    borderRadius: '3px',
+                                    bgcolor: '#EFF6FF',
+                                    border: '1px solid #BFDBFE',
+                                    color: '#1E40AF',
+                                    '&:hover': { bgcolor: '#DBEAFE' },
+                                  }}
+                                >
+                                  <PrintOutlinedIcon sx={{ fontSize: 15 }} />
+                                </IconButton>
+                              </Tooltip>
+                              <Tooltip title="Add Payment Amount" arrow>
+                                <IconButton
+                                  size="small"
+                                  onClick={() => handleSelectForPayment(p)}
+                                  sx={{
+                                    p: 0.4,
+                                    borderRadius: '3px',
+                                    bgcolor: '#F0FDF4',
+                                    border: '1px solid #BBF7D0',
+                                    color: '#15803D',
+                                    '&:hover': { bgcolor: '#DCFCE7' },
+                                  }}
+                                >
+                                  <PaymentsRoundedIcon sx={{ fontSize: 15 }} />
+                                </IconButton>
+                              </Tooltip>
+                            </Box>
                           </TableCell>
                         </TableRow>
                       );
@@ -970,6 +1192,205 @@ export const PurchasePaymentsPage: FC = () => {
           </Box>
         </Box>
       </Box>
+
+      {/* View Purchase Products & Payment History Modal */}
+      <Dialog open={Boolean(viewPurchase)} onClose={() => setViewPurchase(null)} maxWidth="md" fullWidth>
+        <DialogTitle
+          sx={{
+            background: 'linear-gradient(180deg, #E6F0FA 0%, #D2E4F6 100%)',
+            borderBottom: '1px solid #A8C2DC',
+            py: 1,
+            fontSize: '13.5px',
+            fontWeight: 800,
+            display: 'flex',
+            justifyContent: 'space-between',
+            alignItems: 'center',
+          }}
+        >
+          <span>
+            Purchase &amp; Payment Details — {viewPurchase?.purchaseNo} ({viewPurchase?.supplierName})
+          </span>
+          {viewPurchase && (
+            <Chip
+              size="small"
+              label={viewPurchase.status === 'PAID' ? 'Paid' : viewPurchase.status === 'PARTIAL' ? 'Partial' : 'Pending'}
+              sx={{
+                fontWeight: 800,
+                bgcolor:
+                  viewPurchase.status === 'PAID'
+                    ? '#DCFCE7'
+                    : viewPurchase.status === 'PARTIAL'
+                    ? '#FEF3C7'
+                    : '#FEE2E2',
+                color:
+                  viewPurchase.status === 'PAID'
+                    ? '#166534'
+                    : viewPurchase.status === 'PARTIAL'
+                    ? '#92400E'
+                    : '#B91C1C',
+              }}
+            />
+          )}
+        </DialogTitle>
+        <DialogContent sx={{ p: 2, bgcolor: '#F8FAFC' }}>
+          {viewPurchase && (
+            <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.5 }}>
+              <Box
+                sx={{
+                  display: 'grid',
+                  gridTemplateColumns: { xs: 'repeat(2, 1fr)', sm: 'repeat(5, 1fr)' },
+                  gap: 1,
+                  p: 1,
+                  bgcolor: '#FFFFFF',
+                  border: '1px solid #CBD5E1',
+                  borderRadius: '4px',
+                }}
+              >
+                <Box>
+                  <Typography sx={{ fontSize: '10.5px', color: '#64748B', fontWeight: 700 }}>Supplier Name</Typography>
+                  <Typography sx={{ fontSize: '12.5px', fontWeight: 800, color: '#0F172A' }}>
+                    {viewPurchase.supplierName}
+                  </Typography>
+                </Box>
+                <Box>
+                  <Typography sx={{ fontSize: '10.5px', color: '#64748B', fontWeight: 700 }}>Purchase Date</Typography>
+                  <Typography sx={{ fontSize: '12.5px', fontWeight: 800 }}>
+                    {formatDisplayDate(viewPurchase.date)}
+                  </Typography>
+                </Box>
+                <Box>
+                  <Typography sx={{ fontSize: '10.5px', color: '#64748B', fontWeight: 700 }}>Purchased Total</Typography>
+                  <Typography sx={{ fontSize: '12.5px', fontWeight: 800, color: '#1E40AF' }}>
+                    {formatInr(viewPurchase.totalAmount || 0)}
+                  </Typography>
+                </Box>
+                <Box>
+                  <Typography sx={{ fontSize: '10.5px', color: '#15803D', fontWeight: 700 }}>Amount Paid</Typography>
+                  <Typography sx={{ fontSize: '12.5px', fontWeight: 800, color: '#15803D' }}>
+                    {formatInr(viewPurchase.paidAmount)}
+                  </Typography>
+                </Box>
+                <Box>
+                  <Typography sx={{ fontSize: '10.5px', color: '#B91C1C', fontWeight: 700 }}>Balance Due</Typography>
+                  <Typography sx={{ fontSize: '12.5px', fontWeight: 900, color: '#B91C1C' }}>
+                    {formatInr(viewPurchase.balanceAmount)}
+                  </Typography>
+                </Box>
+              </Box>
+
+              <Typography sx={{ fontSize: '12px', fontWeight: 800, color: '#1E3A8A' }}>
+                Purchased Product Details ({(viewPurchase.items || []).length} items)
+              </Typography>
+              <TableContainer sx={{ bgcolor: '#FFFFFF', border: '1px solid #CBD5E1', borderRadius: '4px' }}>
+                <Table size="small">
+                  <TableHead>
+                    <TableRow sx={{ bgcolor: '#DCE7F5' }}>
+                      <TableCell sx={{ fontWeight: 800 }}>#</TableCell>
+                      <TableCell sx={{ fontWeight: 800 }}>Product Name</TableCell>
+                      <TableCell align="center" sx={{ fontWeight: 800 }}>Unit</TableCell>
+                      <TableCell align="right" sx={{ fontWeight: 800 }}>Case</TableCell>
+                      <TableCell align="right" sx={{ fontWeight: 800 }}>Rate (₹)</TableCell>
+                      <TableCell align="right" sx={{ fontWeight: 800 }}>Amount (₹)</TableCell>
+                    </TableRow>
+                  </TableHead>
+                  <TableBody>
+                    {(viewPurchase.items || []).map((it, idx) => (
+                      <TableRow key={`${it.productName}-${idx}`} hover>
+                        <TableCell>{idx + 1}</TableCell>
+                        <TableCell sx={{ fontWeight: 700 }}>{it.productName}</TableCell>
+                        <TableCell align="center">{it.unit || 'Case'}</TableCell>
+                        <TableCell align="right" sx={{ fontWeight: 700 }}>{it.quantity}</TableCell>
+                        <TableCell align="right">₹{Number(it.rate || 0).toFixed(2)}</TableCell>
+                        <TableCell align="right" sx={{ fontWeight: 800 }}>{formatInr(it.amount || 0)}</TableCell>
+                      </TableRow>
+                    ))}
+                    <TableRow sx={{ bgcolor: '#F1F5F9' }}>
+                      <TableCell colSpan={3} align="right" sx={{ fontWeight: 800 }}>Total:</TableCell>
+                      <TableCell align="right" sx={{ fontWeight: 800 }}>
+                        {(viewPurchase.items || []).reduce((s, it) => s + (Number(it.quantity) || 0), 0)}
+                      </TableCell>
+                      <TableCell />
+                      <TableCell align="right" sx={{ fontWeight: 900, color: '#0F172A' }}>
+                        {formatInr(viewPurchase.totalAmount || 0)}
+                      </TableCell>
+                    </TableRow>
+                  </TableBody>
+                </Table>
+              </TableContainer>
+
+              <Typography sx={{ fontSize: '12px', fontWeight: 800, color: '#15803D' }}>
+                Payments Made ({viewPurchase.linkedPayments.length})
+              </Typography>
+              <TableContainer sx={{ bgcolor: '#FFFFFF', border: '1px solid #CBD5E1', borderRadius: '4px' }}>
+                <Table size="small">
+                  <TableHead>
+                    <TableRow sx={{ bgcolor: '#E2E8F0' }}>
+                      <TableCell sx={{ fontWeight: 800 }}>Pay #</TableCell>
+                      <TableCell sx={{ fontWeight: 800 }}>Paid Date</TableCell>
+                      <TableCell sx={{ fontWeight: 800 }}>Mode</TableCell>
+                      <TableCell sx={{ fontWeight: 800 }}>Ref / Notes</TableCell>
+                      <TableCell align="right" sx={{ fontWeight: 800 }}>Paid Amount (₹)</TableCell>
+                    </TableRow>
+                  </TableHead>
+                  <TableBody>
+                    {viewPurchase.linkedPayments.length === 0 ? (
+                      <TableRow>
+                        <TableCell colSpan={5} align="center" sx={{ py: 2, color: '#64748B' }}>
+                          No payments recorded yet.
+                        </TableCell>
+                      </TableRow>
+                    ) : (
+                      viewPurchase.linkedPayments.map((pay) => (
+                        <TableRow key={pay._id} hover>
+                          <TableCell sx={{ fontWeight: 700, color: '#1E40AF' }}>{pay.paymentNumber}</TableCell>
+                          <TableCell sx={{ fontWeight: 700 }}>{formatDisplayDate(pay.paymentDate)}</TableCell>
+                          <TableCell>{pay.paymentMode}</TableCell>
+                          <TableCell>{[pay.transactionReferenceNumber, pay.notes].filter(Boolean).join(' • ') || '-'}</TableCell>
+                          <TableCell align="right" sx={{ fontWeight: 900, color: '#15803D' }}>
+                            {formatInr(pay.paymentAmount)}
+                          </TableCell>
+                        </TableRow>
+                      ))
+                    )}
+                  </TableBody>
+                </Table>
+              </TableContainer>
+            </Box>
+          )}
+        </DialogContent>
+        <DialogActions sx={{ px: 2, py: 1, bgcolor: '#EDF2F7', borderTop: '1px solid #CBD5E1' }}>
+          {viewPurchase && (
+            <>
+              <Button
+                size="small"
+                variant="outlined"
+                startIcon={<PictureAsPdfRoundedIcon sx={{ fontSize: 15 }} />}
+                onClick={() => handleDownloadPurchaseStatement(viewPurchase)}
+                sx={{ textTransform: 'none', fontWeight: 700, borderColor: '#B91C1C', color: '#B91C1C' }}
+              >
+                Download PDF
+              </Button>
+              <Button
+                size="small"
+                variant="outlined"
+                startIcon={<PrintOutlinedIcon sx={{ fontSize: 15 }} />}
+                onClick={() => handlePrintPurchaseStatement(viewPurchase)}
+                sx={{ textTransform: 'none', fontWeight: 700, borderColor: '#1E40AF', color: '#1E40AF' }}
+              >
+                Print
+              </Button>
+            </>
+          )}
+          <Button
+            size="small"
+            variant="contained"
+            onClick={() => setViewPurchase(null)}
+            sx={{ textTransform: 'none', fontWeight: 700, bgcolor: '#1E40AF' }}
+          >
+            Close
+          </Button>
+        </DialogActions>
+      </Dialog>
 
       <Snackbar open={toast.open} autoHideDuration={3500} onClose={() => setToast((p) => ({ ...p, open: false }))}>
         <Alert severity={toast.severity} onClose={() => setToast((p) => ({ ...p, open: false }))}>

@@ -35,10 +35,6 @@ import ArrowUpwardRoundedIcon from '@mui/icons-material/ArrowUpwardRounded';
 import ArrowDownwardRoundedIcon from '@mui/icons-material/ArrowDownwardRounded';
 import SortRoundedIcon from '@mui/icons-material/SortRounded';
 import CloseRoundedIcon from '@mui/icons-material/CloseRounded';
-import AnalyticsRoundedIcon from '@mui/icons-material/AnalyticsRounded';
-import MenuBookRoundedIcon from '@mui/icons-material/MenuBookRounded';
-import AccountBalanceRoundedIcon from '@mui/icons-material/AccountBalanceRounded';
-import AddShoppingCartRoundedIcon from '@mui/icons-material/AddShoppingCartRounded';
 import { ParticularsApi } from '../services/api';
 import { AnalyticsReportView } from './AnalyticsReportView';
 import { DayBookView } from './DayBookView';
@@ -78,7 +74,6 @@ type SortOrder = 'asc' | 'desc';
 export const SalesPage: FC<SalesPageProps> = ({
   initialSubTab,
   initialWholesaleCustomerId,
-  onSelectReportNavTab,
   onViewWholesaleLedger,
   onReceiveWholesalePayment,
   onNewEstimate,
@@ -112,22 +107,13 @@ export const SalesPage: FC<SalesPageProps> = ({
     }
   }, [initialSubTab]);
 
-  const handleReportTabSwitch = (tab: ReportSubTab) => {
-    setActiveReportTab(tab);
-    try {
-      localStorage.setItem('thulasi_reports_subtab', tab);
-    } catch {}
-    if (onSelectReportNavTab) {
-      const navMap: Record<ReportSubTab, 'Day Book' | 'Reports' | 'Wholesale Ledger' | 'Wholesale Outstanding' | 'Purchase Report' | 'Analytics Report'> = {
-        'day-book': 'Day Book',
-        'sales-bill': 'Reports',
-        'wholesale-ledger': 'Wholesale Ledger',
-        'wholesale-outstanding': 'Wholesale Outstanding',
-        'purchase-report': 'Purchase Report',
-        analytics: 'Analytics Report',
-      };
-      onSelectReportNavTab(navMap[tab]);
-    }
+  const reportPageTitleMap: Record<ReportSubTab, string> = {
+    'day-book': 'Reports — Day Book',
+    'sales-bill': 'Reports — Sales Bill',
+    'wholesale-ledger': 'Reports — Customer Ledger',
+    'wholesale-outstanding': 'Reports — Outstanding Summary',
+    'purchase-report': 'Reports — Purchase Report',
+    analytics: 'Reports — Analytics Report',
   };
 
   const [storeSettings, setStoreSettings] = useState(() => getStoredSettings());
@@ -572,7 +558,7 @@ export const SalesPage: FC<SalesPageProps> = ({
                 letterSpacing: '0.01em',
               }}
             >
-              Reports
+              {reportPageTitleMap[activeReportTab]}
             </Typography>
             {activeReportTab === 'sales-bill' && (
               <Box
@@ -743,154 +729,6 @@ export const SalesPage: FC<SalesPageProps> = ({
             )}
           </Box>
           )}
-        </Box>
-
-        {/* Sub-Tabs Strip inside Reports: Day Book | Sales Bill | Analytics Report */}
-        <Box
-          sx={{
-            display: 'flex',
-            alignItems: 'center',
-            gap: 0.8,
-            px: { xs: 1, sm: 1.5 },
-            py: 0.7,
-            bgcolor: '#F8FAFC',
-            borderBottom: '1px solid #CBD5E1',
-            overflowX: 'auto',
-            scrollbarWidth: 'none',
-            '&::-webkit-scrollbar': { display: 'none' },
-          }}
-        >
-          <Button
-            size="small"
-            startIcon={<MenuBookRoundedIcon sx={{ fontSize: 15 }} />}
-            onClick={() => handleReportTabSwitch('day-book')}
-            sx={{
-              height: '28px',
-              px: 1.5,
-              fontSize: '12px',
-              fontWeight: activeReportTab === 'day-book' ? 800 : 600,
-              textTransform: 'none',
-              borderRadius: '4px',
-              whiteSpace: 'nowrap',
-              flexShrink: 0,
-              bgcolor: activeReportTab === 'day-book' ? '#1E40AF' : '#FFFFFF',
-              color: activeReportTab === 'day-book' ? '#FFFFFF' : '#334155',
-              border: `1px solid ${activeReportTab === 'day-book' ? '#1E40AF' : '#CBD5E1'}`,
-              '&:hover': { bgcolor: activeReportTab === 'day-book' ? '#1E3A8A' : '#EFF6FF' },
-            }}
-          >
-            Day Book
-          </Button>
-
-          <Button
-            size="small"
-            startIcon={<ReceiptLongRoundedIcon sx={{ fontSize: 15 }} />}
-            onClick={() => handleReportTabSwitch('sales-bill')}
-            sx={{
-              height: '28px',
-              px: 1.5,
-              fontSize: '12px',
-              fontWeight: activeReportTab === 'sales-bill' ? 800 : 600,
-              textTransform: 'none',
-              borderRadius: '4px',
-              whiteSpace: 'nowrap',
-              flexShrink: 0,
-              bgcolor: activeReportTab === 'sales-bill' ? '#1E40AF' : '#FFFFFF',
-              color: activeReportTab === 'sales-bill' ? '#FFFFFF' : '#334155',
-              border: `1px solid ${activeReportTab === 'sales-bill' ? '#1E40AF' : '#CBD5E1'}`,
-              '&:hover': { bgcolor: activeReportTab === 'sales-bill' ? '#1E3A8A' : '#EFF6FF' },
-            }}
-          >
-            Sales Bill
-          </Button>
-
-          <Button
-            size="small"
-            startIcon={<ReceiptLongRoundedIcon sx={{ fontSize: 15 }} />}
-            onClick={() => handleReportTabSwitch('wholesale-ledger')}
-            sx={{
-              height: '28px',
-              px: 1.5,
-              fontSize: '12px',
-              fontWeight: activeReportTab === 'wholesale-ledger' ? 800 : 600,
-              textTransform: 'none',
-              borderRadius: '4px',
-              whiteSpace: 'nowrap',
-              flexShrink: 0,
-              bgcolor: activeReportTab === 'wholesale-ledger' ? '#1E40AF' : '#FFFFFF',
-              color: activeReportTab === 'wholesale-ledger' ? '#FFFFFF' : '#334155',
-              border: `1px solid ${activeReportTab === 'wholesale-ledger' ? '#1E40AF' : '#CBD5E1'}`,
-              '&:hover': { bgcolor: activeReportTab === 'wholesale-ledger' ? '#1E3A8A' : '#EFF6FF' },
-            }}
-          >
-            Customer Ledger
-          </Button>
-
-          <Button
-            size="small"
-            startIcon={<AccountBalanceRoundedIcon sx={{ fontSize: 15 }} />}
-            onClick={() => handleReportTabSwitch('wholesale-outstanding')}
-            sx={{
-              height: '28px',
-              px: 1.5,
-              fontSize: '12px',
-              fontWeight: activeReportTab === 'wholesale-outstanding' ? 800 : 600,
-              textTransform: 'none',
-              borderRadius: '4px',
-              whiteSpace: 'nowrap',
-              flexShrink: 0,
-              bgcolor: activeReportTab === 'wholesale-outstanding' ? '#1E40AF' : '#FFFFFF',
-              color: activeReportTab === 'wholesale-outstanding' ? '#FFFFFF' : '#334155',
-              border: `1px solid ${activeReportTab === 'wholesale-outstanding' ? '#1E40AF' : '#CBD5E1'}`,
-              '&:hover': { bgcolor: activeReportTab === 'wholesale-outstanding' ? '#1E3A8A' : '#EFF6FF' },
-            }}
-          >
-            Outstanding Summary
-          </Button>
-
-          <Button
-            size="small"
-            startIcon={<AddShoppingCartRoundedIcon sx={{ fontSize: 15 }} />}
-            onClick={() => handleReportTabSwitch('purchase-report')}
-            sx={{
-              height: '28px',
-              px: 1.5,
-              fontSize: '12px',
-              fontWeight: activeReportTab === 'purchase-report' ? 800 : 600,
-              textTransform: 'none',
-              borderRadius: '4px',
-              whiteSpace: 'nowrap',
-              flexShrink: 0,
-              bgcolor: activeReportTab === 'purchase-report' ? '#1E40AF' : '#FFFFFF',
-              color: activeReportTab === 'purchase-report' ? '#FFFFFF' : '#334155',
-              border: `1px solid ${activeReportTab === 'purchase-report' ? '#1E40AF' : '#CBD5E1'}`,
-              '&:hover': { bgcolor: activeReportTab === 'purchase-report' ? '#1E3A8A' : '#EFF6FF' },
-            }}
-          >
-            Purchase Report
-          </Button>
-
-          <Button
-            size="small"
-            startIcon={<AnalyticsRoundedIcon sx={{ fontSize: 15 }} />}
-            onClick={() => handleReportTabSwitch('analytics')}
-            sx={{
-              height: '28px',
-              px: 1.5,
-              fontSize: '12px',
-              fontWeight: activeReportTab === 'analytics' ? 800 : 600,
-              textTransform: 'none',
-              borderRadius: '4px',
-              whiteSpace: 'nowrap',
-              flexShrink: 0,
-              bgcolor: activeReportTab === 'analytics' ? '#1E40AF' : '#FFFFFF',
-              color: activeReportTab === 'analytics' ? '#FFFFFF' : '#334155',
-              border: `1px solid ${activeReportTab === 'analytics' ? '#1E40AF' : '#CBD5E1'}`,
-              '&:hover': { bgcolor: activeReportTab === 'analytics' ? '#1E3A8A' : '#EFF6FF' },
-            }}
-          >
-            Analytics Report
-          </Button>
         </Box>
 
         {/* Content Body */}

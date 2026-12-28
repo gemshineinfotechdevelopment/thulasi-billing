@@ -33,6 +33,7 @@ import {
   type PurchasePaymentRecord,
 } from '../services/api';
 import { getStoredSettings } from './SettingsPage';
+import { triggerBrowserPrint } from '../utils/printUtils';
 import {
   getActiveBillingYear,
   getStandardYearOptions,
@@ -212,21 +213,68 @@ export const PurchaseReportView: FC = () => {
     );
   }, [filteredRows]);
 
+  const buildPaymentLedgerLines = (rowsToUse: PurchaseReportRow[]) => {
+    interface PaymentLedgerLine {
+      paymentNumber: string;
+      paymentDate: string;
+      purchaseNo: string;
+      supplierName: string;
+      paymentMode: string;
+      refOrNotes: string;
+      paymentAmount: number;
+      balanceAfter: number;
+      sortTime: number;
+    }
+
+    const paymentLines: PaymentLedgerLine[] = [];
+    for (const row of rowsToUse) {
+      const sortedLinked = [...(row.linkedPayments || [])].sort((a, b) => {
+        const da = toIsoDate(a.paymentDate);
+        const db = toIsoDate(b.paymentDate);
+        if (da !== db) return da.localeCompare(db);
+        return new Date(a.createdAt || 0).getTime() - new Date(b.createdAt || 0).getTime();
+      });
+
+      let runningBal = Number(row.totalAmount) || 0;
+      for (const pay of sortedLinked) {
+        const amt = Number(pay.paymentAmount) || 0;
+        runningBal = Math.max(0, Math.round((runningBal - amt) * 100) / 100);
+        paymentLines.push({
+          paymentNumber: pay.paymentNumber,
+          paymentDate: pay.paymentDate,
+          purchaseNo: row.purchaseNo,
+          supplierName: row.supplierName,
+          paymentMode: pay.paymentMode,
+          refOrNotes: [pay.transactionReferenceNumber, pay.notes].filter(Boolean).join(' • ') || '-',
+          paymentAmount: amt,
+          balanceAfter: runningBal,
+          sortTime: new Date(pay.createdAt || 0).getTime(),
+        });
+      }
+    }
+
+    paymentLines.sort((a, b) => {
+      const da = toIsoDate(a.paymentDate);
+      const db = toIsoDate(b.paymentDate);
+      if (da !== db) return da.localeCompare(db);
+      return a.sortTime - b.sortTime;
+    });
+
+    return paymentLines;
+  };
+
   const handleExportExcel = () => {
-    const rows = [
+    const summaryRows = [
       [
         'S.No',
         'Purchase #',
         'Date',
         'Supplier Name',
         'Invoice #',
-        'Destination',
-        'Products & Amounts',
-        'Total Cases',
-        'Total Amount (Rs.)',
-        'Paid Amount (Rs.)',
+        'Cases',
+        'Total (Rs.)',
+        'Paid (Rs.)',
         'Balance (Rs.)',
-        'Status',
       ],
       ...filteredRows.map((r, idx) => [
         idx + 1,
@@ -234,21 +282,38 @@ export const PurchaseReportView: FC = () => {
         formatDisplayDate(r.date),
         r.supplierName,
         r.invoiceNo || '-',
-        r.destination,
-        (r.items || [])
-          .map((it) => `${it.productName} (${it.quantity} x ${it.rate} = ${it.amount})`)
-          .join('; '),
         r.totalCases,
         Number(r.totalAmount || 0),
         r.paidAmount,
         r.balanceAmount,
-        r.status,
       ]),
     ];
 
-    const ws = XLSX.utils.aoa_to_sheet(rows);
+    const paymentLines = buildPaymentLedgerLines(filteredRows);
+    const txRows = [
+      [
+        'S.No',
+        'Pay #',
+        'Transaction Date',
+        'Purchase # & Supplier',
+        'Mode / Ref',
+        'Paid Amount (Rs.)',
+        'Balance (Rs.)',
+      ],
+      ...paymentLines.map((pl, idx) => [
+        idx + 1,
+        pl.paymentNumber,
+        formatDisplayDate(pl.paymentDate),
+        `${pl.purchaseNo} — ${pl.supplierName}`,
+        `${pl.paymentMode}${pl.refOrNotes !== '-' ? ` (${pl.refOrNotes})` : ''}`,
+        pl.paymentAmount,
+        pl.balanceAfter,
+      ]),
+    ];
+
     const wb = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(wb, ws, 'Purchase Report');
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(summaryRows), 'Purchase Summary');
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(txRows), 'Payment Transactions');
     XLSX.writeFile(wb, `Purchase_Report_${selectedYear}_${getTodayIsoDate()}.xlsx`);
   };
 
@@ -264,21 +329,15 @@ export const PurchaseReportView: FC = () => {
       .map(
         (r, idx) => `
           <tr>
-            <td style="text-align:center;">${idx + 1}</td>
-            <td style="font-weight:700;">${esc(r.purchaseNo)}</td>
-            <td style="white-space:nowrap;">${esc(formatDisplayDate(r.date))}</td>
-            <td style="font-weight:700;">${esc(r.supplierName)}</td>
-            <td>${(r.items || [])
-              .map(
-                (it) =>
-                  `<div>${esc(it.productName)} (${it.quantity} × ₹${Number(it.rate || 0).toFixed(2)} = <b>₹${Number(it.amount || 0).toFixed(2)}</b>)</div>`
-              )
-              .join('')}</td>
-            <td style="text-align:center;">${r.totalCases}</td>
-            <td style="text-align:right;font-weight:700;">${esc(formatInr(r.totalAmount || 0))}</td>
-            <td style="text-align:right;color:#15803D;font-weight:700;">${esc(formatInr(r.paidAmount))}</td>
-            <td style="text-align:right;color:#B91C1C;font-weight:700;">${esc(formatInr(r.balanceAmount))}</td>
-            <td style="text-align:center;">${esc(r.status)}</td>
+            <td style="text-align:center;padding:5px;border:1px solid #CBD5E1;">${idx + 1}</td>
+            <td style="font-weight:700;color:#1E40AF;padding:5px;border:1px solid #CBD5E1;">${esc(r.purchaseNo)}</td>
+            <td style="white-space:nowrap;padding:5px;border:1px solid #CBD5E1;">${esc(formatDisplayDate(r.date))}</td>
+            <td style="font-weight:700;padding:5px;border:1px solid #CBD5E1;">${esc(r.supplierName)}</td>
+            <td style="padding:5px;border:1px solid #CBD5E1;">${esc(r.invoiceNo || '-')}</td>
+            <td style="text-align:center;padding:5px;border:1px solid #CBD5E1;">${r.totalCases}</td>
+            <td style="text-align:right;font-weight:700;padding:5px;border:1px solid #CBD5E1;">${esc(formatInr(r.totalAmount || 0))}</td>
+            <td style="text-align:right;color:#15803D;font-weight:700;padding:5px;border:1px solid #CBD5E1;">${esc(formatInr(r.paidAmount))}</td>
+            <td style="text-align:right;color:#B91C1C;font-weight:800;padding:5px;border:1px solid #CBD5E1;">${esc(formatInr(r.balanceAmount))}</td>
           </tr>
         `
       )
@@ -289,42 +348,83 @@ export const PurchaseReportView: FC = () => {
     const sumPaid = rowsToPrint.reduce((s, r) => s + r.paidAmount, 0);
     const sumBal = rowsToPrint.reduce((s, r) => s + r.balanceAmount, 0);
 
+    const paymentLines = buildPaymentLedgerLines(rowsToPrint);
+
+    const paymentRowsHtml = paymentLines
+      .map(
+        (pl, idx) => `
+          <tr>
+            <td style="text-align:center;padding:5px;border:1px solid #CBD5E1;">${idx + 1}</td>
+            <td style="font-weight:700;color:#1E40AF;padding:5px;border:1px solid #CBD5E1;">${esc(pl.paymentNumber)}</td>
+            <td style="white-space:nowrap;font-weight:600;padding:5px;border:1px solid #CBD5E1;">${esc(formatDisplayDate(pl.paymentDate))}</td>
+            <td style="font-weight:700;padding:5px;border:1px solid #CBD5E1;">${esc(pl.purchaseNo)} — ${esc(pl.supplierName)}</td>
+            <td style="padding:5px;border:1px solid #CBD5E1;">${esc(pl.paymentMode)}${pl.refOrNotes !== '-' ? ` (${esc(pl.refOrNotes)})` : ''}</td>
+            <td style="text-align:right;color:#15803D;font-weight:700;padding:5px;border:1px solid #CBD5E1;">${esc(formatInr(pl.paymentAmount))}</td>
+            <td style="text-align:right;color:${pl.balanceAfter <= 0.01 ? '#15803D' : '#B91C1C'};font-weight:800;padding:5px;border:1px solid #CBD5E1;">${esc(formatInr(pl.balanceAfter))}</td>
+          </tr>
+        `
+      )
+      .join('');
+
     return `
       <div style="font-family:Arial,sans-serif;font-size:10.5px;color:#0F172A;">
-        <div style="border-bottom:2px solid #1E3A8A;padding-bottom:6px;margin-bottom:10px;display:flex;justify-content:space-between;align-items:flex-end;">
+        <div style="border:1.5px solid #1E3A8A;border-radius:4px;padding:10px 12px;margin-bottom:10px;display:flex;justify-content:space-between;align-items:center;">
           <div>
-            <h2 style="margin:0;color:#1E3A8A;font-size:15px;">${esc(settings.companyName || 'THULASI CRACKERS')} — PURCHASE REPORT${esc(titleSuffix)}</h2>
-            <div style="font-size:10px;color:#475569;">Year: ${esc(selectedYear)} | Generated: ${esc(formatDisplayDate(getTodayIsoDate()))}</div>
+            <h2 style="margin:0;color:#1E3A8A;font-size:16px;letter-spacing:0.3px;">${esc(settings.companyName || 'THULASI CRACKERS')}</h2>
+            ${settings.phone ? `<div style="font-size:10px;color:#475569;margin-top:2px;">Phone: ${esc(settings.phone)}</div>` : ''}
           </div>
-          <div style="font-size:10px;text-align:right;">
-            <div><strong>Entries:</strong> ${rowsToPrint.length} | <strong>Cases:</strong> ${sumCases}</div>
-            <div><strong>Total:</strong> ${esc(formatInr(sumTotal))} | <strong>Paid:</strong> ${esc(formatInr(sumPaid))} | <strong>Balance:</strong> ${esc(formatInr(sumBal))}</div>
+          <div style="text-align:right;">
+            <div style="font-size:13px;font-weight:800;color:#0F172A;">PURCHASE REPORT${esc(titleSuffix)}</div>
+            <div style="font-size:10px;color:#475569;margin-top:2px;">Financial Year: <b>${esc(selectedYear)}</b> | Printed: ${esc(formatDisplayDate(getTodayIsoDate()))}</div>
           </div>
         </div>
-        <table style="width:100%;border-collapse:collapse;font-size:10px;">
+
+        <div style="font-weight:800;font-size:11px;color:#1E3A8A;margin-bottom:4px;">Purchase Summary</div>
+        <table style="width:100%;border-collapse:collapse;font-size:10.5px;margin-bottom:14px;">
           <thead>
             <tr style="background:#1E3A8A;color:#FFFFFF;">
-              <th style="padding:4px;border:1px solid #1E3A8A;">#</th>
-              <th style="padding:4px;border:1px solid #1E3A8A;">Purchase #</th>
-              <th style="padding:4px;border:1px solid #1E3A8A;">Date</th>
-              <th style="padding:4px;border:1px solid #1E3A8A;">Supplier</th>
-              <th style="padding:4px;border:1px solid #1E3A8A;">Products & Amount</th>
-              <th style="padding:4px;border:1px solid #1E3A8A;">Cases</th>
-              <th style="padding:4px;border:1px solid #1E3A8A;text-align:right;">Total</th>
-              <th style="padding:4px;border:1px solid #1E3A8A;text-align:right;">Paid</th>
-              <th style="padding:4px;border:1px solid #1E3A8A;text-align:right;">Balance</th>
-              <th style="padding:4px;border:1px solid #1E3A8A;">Status</th>
+              <th style="padding:6px 5px;border:1px solid #1E3A8A;width:28px;text-align:center;">#</th>
+              <th style="padding:6px 5px;border:1px solid #1E3A8A;text-align:left;">Purchase #</th>
+              <th style="padding:6px 5px;border:1px solid #1E3A8A;text-align:left;">Date</th>
+              <th style="padding:6px 5px;border:1px solid #1E3A8A;text-align:left;">Supplier Name</th>
+              <th style="padding:6px 5px;border:1px solid #1E3A8A;text-align:left;">Invoice #</th>
+              <th style="padding:6px 5px;border:1px solid #1E3A8A;text-align:center;">Cases</th>
+              <th style="padding:6px 5px;border:1px solid #1E3A8A;text-align:right;">Total (₹)</th>
+              <th style="padding:6px 5px;border:1px solid #1E3A8A;text-align:right;">Paid (₹)</th>
+              <th style="padding:6px 5px;border:1px solid #1E3A8A;text-align:right;">Balance (₹)</th>
             </tr>
           </thead>
           <tbody>
-            ${bodyRows || '<tr><td colspan="10" style="text-align:center;padding:12px;">No purchase entries found.</td></tr>'}
-            <tr style="background:#F1F5F9;font-weight:800;">
-              <td colspan="5" style="text-align:right;padding:5px;border:1px solid #CBD5E1;">Grand Total:</td>
-              <td style="text-align:center;padding:5px;border:1px solid #CBD5E1;">${sumCases}</td>
-              <td style="text-align:right;padding:5px;border:1px solid #CBD5E1;">${esc(formatInr(sumTotal))}</td>
-              <td style="text-align:right;padding:5px;border:1px solid #CBD5E1;color:#15803D;">${esc(formatInr(sumPaid))}</td>
-              <td style="text-align:right;padding:5px;border:1px solid #CBD5E1;color:#B91C1C;">${esc(formatInr(sumBal))}</td>
-              <td style="padding:5px;border:1px solid #CBD5E1;"></td>
+            ${bodyRows || '<tr><td colspan="9" style="text-align:center;padding:12px;border:1px solid #CBD5E1;">No purchase entries found.</td></tr>'}
+            <tr style="background:#EFF6FF;font-weight:800;">
+              <td colspan="5" style="text-align:right;padding:6px 5px;border:1px solid #CBD5E1;">Grand Total (${rowsToPrint.length} Entries):</td>
+              <td style="text-align:center;padding:6px 5px;border:1px solid #CBD5E1;">${sumCases}</td>
+              <td style="text-align:right;padding:6px 5px;border:1px solid #CBD5E1;">${esc(formatInr(sumTotal))}</td>
+              <td style="text-align:right;padding:6px 5px;border:1px solid #CBD5E1;color:#15803D;">${esc(formatInr(sumPaid))}</td>
+              <td style="text-align:right;padding:6px 5px;border:1px solid #CBD5E1;color:#B91C1C;">${esc(formatInr(sumBal))}</td>
+            </tr>
+          </tbody>
+        </table>
+
+        <div style="font-weight:800;font-size:11px;color:#15803D;margin-bottom:4px;">Payment Transaction Record (Date-wise Paid &amp; Balance)</div>
+        <table style="width:100%;border-collapse:collapse;font-size:10.5px;">
+          <thead>
+            <tr style="background:#0F172A;color:#FFFFFF;">
+              <th style="padding:6px 5px;border:1px solid #0F172A;width:28px;text-align:center;">#</th>
+              <th style="padding:6px 5px;border:1px solid #0F172A;text-align:left;">Pay #</th>
+              <th style="padding:6px 5px;border:1px solid #0F172A;text-align:left;">Transaction Date</th>
+              <th style="padding:6px 5px;border:1px solid #0F172A;text-align:left;">Purchase # &amp; Supplier</th>
+              <th style="padding:6px 5px;border:1px solid #0F172A;text-align:left;">Mode / Ref</th>
+              <th style="padding:6px 5px;border:1px solid #0F172A;text-align:right;">Paid Amount (₹)</th>
+              <th style="padding:6px 5px;border:1px solid #0F172A;text-align:right;">Balance (₹)</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${paymentRowsHtml || '<tr><td colspan="7" style="text-align:center;padding:12px;border:1px solid #CBD5E1;">No payment transactions recorded yet.</td></tr>'}
+            <tr style="background:#F0FDF4;font-weight:800;">
+              <td colspan="5" style="text-align:right;padding:6px 5px;border:1px solid #CBD5E1;">Total Paid / Remaining Balance:</td>
+              <td style="text-align:right;padding:6px 5px;border:1px solid #CBD5E1;color:#15803D;">${esc(formatInr(sumPaid))}</td>
+              <td style="text-align:right;padding:6px 5px;border:1px solid #CBD5E1;color:#B91C1C;">${esc(formatInr(sumBal))}</td>
             </tr>
           </tbody>
         </table>
@@ -332,41 +432,38 @@ export const PurchaseReportView: FC = () => {
     `;
   };
 
-  const handlePrintReport = () => {
-    const win = window.open('', '_blank', 'width=900,height=700');
-    if (!win) return;
-    win.document.write(`
+  const handlePrintReport = (rowsToPrint: PurchaseReportRow[] = filteredRows, titleSuffix = '') => {
+    triggerBrowserPrint(`
+      <!doctype html>
       <html>
         <head>
           <title>Purchase Report - ${selectedYear}</title>
           <style>
             @page { size: A4 portrait; margin: 10mm; }
-            body { margin: 0; font-family: Arial, sans-serif; }
+            * { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
+            body { margin: 0; font-family: Arial, sans-serif; color: #0F172A; }
             table { width: 100%; border-collapse: collapse; }
-            th, td { border: 1px solid #CBD5E1; padding: 4px; vertical-align: top; }
+            th, td { border: 1px solid #CBD5E1; padding: 5px; }
           </style>
         </head>
-        <body>${buildPrintableHtml(filteredRows)}</body>
+        <body>${buildPrintableHtml(rowsToPrint, titleSuffix)}</body>
       </html>
     `);
-    win.document.close();
-    win.focus();
-    setTimeout(() => win.print(), 250);
   };
 
   const handleDownloadPdf = async (rowsToExport: PurchaseReportRow[] = filteredRows, fileLabel?: string) => {
     const container = document.createElement('div');
-    container.style.width = '760px';
-    container.style.padding = '12px';
+    container.style.width = '715px';
+    container.style.padding = '0';
     container.style.backgroundColor = '#FFFFFF';
     container.innerHTML = buildPrintableHtml(rowsToExport, fileLabel ? ` (${fileLabel})` : '');
 
     await html2pdf()
       .set({
-        margin: [8, 8, 8, 8],
+        margin: [10, 10, 10, 10],
         filename: `${fileLabel || `Purchase_Report_${selectedYear}`}_${getTodayIsoDate()}.pdf`,
         image: { type: 'jpeg', quality: 0.98 },
-        html2canvas: { scale: 2, backgroundColor: '#FFFFFF' },
+        html2canvas: { scale: 2, backgroundColor: '#FFFFFF', windowWidth: 715 },
         jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' },
       })
       .from(container)
@@ -518,7 +615,7 @@ export const PurchaseReportView: FC = () => {
             </Button>
             <Button
               size="small"
-              onClick={handlePrintReport}
+              onClick={() => handlePrintReport()}
               startIcon={<PrintOutlinedIcon sx={{ fontSize: 15 }} />}
               sx={{
                 height: '28px',
@@ -664,32 +761,30 @@ export const PurchaseReportView: FC = () => {
                   <TableCell sx={{ bgcolor: '#E2E8F0', fontWeight: 800, fontSize: '11.5px' }}>Purchase #</TableCell>
                   <TableCell sx={{ bgcolor: '#E2E8F0', fontWeight: 800, fontSize: '11.5px' }}>Date</TableCell>
                   <TableCell sx={{ bgcolor: '#E2E8F0', fontWeight: 800, fontSize: '11.5px' }}>Supplier Name</TableCell>
-                  <TableCell sx={{ bgcolor: '#E2E8F0', fontWeight: 800, fontSize: '11.5px' }}>Products & Amounts</TableCell>
                   <TableCell align="center" sx={{ bgcolor: '#E2E8F0', fontWeight: 800, fontSize: '11.5px' }}>Cases</TableCell>
                   <TableCell align="right" sx={{ bgcolor: '#E2E8F0', fontWeight: 800, fontSize: '11.5px' }}>Total (₹)</TableCell>
                   <TableCell align="right" sx={{ bgcolor: '#E2E8F0', fontWeight: 800, fontSize: '11.5px' }}>Paid (₹)</TableCell>
                   <TableCell align="right" sx={{ bgcolor: '#E2E8F0', fontWeight: 800, fontSize: '11.5px' }}>Balance (₹)</TableCell>
-                  <TableCell align="center" sx={{ bgcolor: '#E2E8F0', fontWeight: 800, fontSize: '11.5px' }}>Status</TableCell>
                   <TableCell align="center" sx={{ bgcolor: '#E2E8F0', fontWeight: 800, fontSize: '11.5px' }}>Actions</TableCell>
                 </TableRow>
               </TableHead>
               <TableBody>
                 {loading ? (
                   <TableRow>
-                    <TableCell colSpan={11} align="center" sx={{ py: 5 }}>
+                    <TableCell colSpan={9} align="center" sx={{ py: 5 }}>
                       <CircularProgress size={26} />
                     </TableCell>
                   </TableRow>
                 ) : filteredRows.length === 0 ? (
                   <TableRow>
-                    <TableCell colSpan={11} align="center" sx={{ py: 5, color: '#64748B', fontSize: '12.5px' }}>
+                    <TableCell colSpan={9} align="center" sx={{ py: 5, color: '#64748B', fontSize: '12.5px' }}>
                       No purchase records found for selected filters.
                     </TableCell>
                   </TableRow>
                 ) : (
                   <>
                     {filteredRows.map((row, idx) => (
-                      <TableRow key={row._id || row.purchaseNo} hover sx={{ '& td': { fontSize: '11.5px', py: 0.7, verticalAlign: 'top' } }}>
+                      <TableRow key={row._id || row.purchaseNo} hover sx={{ '& td': { fontSize: '11.5px', py: 0.7 } }}>
                         <TableCell align="center">{idx + 1}</TableCell>
                         <TableCell sx={{ fontWeight: 800, color: '#1E40AF', whiteSpace: 'nowrap' }}>
                           {row.purchaseNo}
@@ -702,16 +797,6 @@ export const PurchaseReportView: FC = () => {
                               Inv: {row.invoiceNo} • {row.destination}
                             </Typography>
                           )}
-                        </TableCell>
-                        <TableCell>
-                          <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.2 }}>
-                            {(row.items || []).map((it, i) => (
-                              <Typography key={`${it.productName}-${i}`} sx={{ fontSize: '11px' }}>
-                                <b>{it.productName}</b> ({it.quantity} × ₹{Number(it.rate || 0).toFixed(2)}) ={' '}
-                                <b style={{ color: '#1E40AF' }}>{formatInr(it.amount || 0)}</b>
-                              </Typography>
-                            ))}
-                          </Box>
                         </TableCell>
                         <TableCell align="center" sx={{ fontWeight: 700 }}>{row.totalCases}</TableCell>
                         <TableCell align="right" sx={{ fontWeight: 800, whiteSpace: 'nowrap' }}>
@@ -729,29 +814,6 @@ export const PurchaseReportView: FC = () => {
                           }}
                         >
                           {formatInr(row.balanceAmount)}
-                        </TableCell>
-                        <TableCell align="center">
-                          <Chip
-                            size="small"
-                            label={row.status === 'PAID' ? 'Paid' : row.status === 'PARTIAL' ? 'Partial' : 'Pending'}
-                            sx={{
-                              height: '20px',
-                              fontSize: '10.5px',
-                              fontWeight: 800,
-                              bgcolor:
-                                row.status === 'PAID'
-                                  ? '#DCFCE7'
-                                  : row.status === 'PARTIAL'
-                                  ? '#FEF3C7'
-                                  : '#FEE2E2',
-                              color:
-                                row.status === 'PAID'
-                                  ? '#166534'
-                                  : row.status === 'PARTIAL'
-                                  ? '#92400E'
-                                  : '#B91C1C',
-                            }}
-                          />
                         </TableCell>
                         <TableCell align="center" sx={{ whiteSpace: 'nowrap' }}>
                           <Box sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.5 }}>
@@ -785,12 +847,27 @@ export const PurchaseReportView: FC = () => {
                                 <FileDownloadRoundedIcon sx={{ fontSize: 15 }} />
                               </IconButton>
                             </Tooltip>
+                            <Tooltip title="Print Statement" arrow>
+                              <IconButton
+                                size="small"
+                                onClick={() => handlePrintReport([row], ` (${row.purchaseNo})`)}
+                                sx={{
+                                  p: 0.4,
+                                  borderRadius: '3px',
+                                  bgcolor: '#EFF6FF',
+                                  border: '1px solid #BFDBFE',
+                                  color: '#1E40AF',
+                                }}
+                              >
+                                <PrintOutlinedIcon sx={{ fontSize: 15 }} />
+                              </IconButton>
+                            </Tooltip>
                           </Box>
                         </TableCell>
                       </TableRow>
                     ))}
                     <TableRow sx={{ bgcolor: '#EFF6FF' }}>
-                      <TableCell colSpan={5} align="right" sx={{ fontWeight: 900, fontSize: '12px' }}>
+                      <TableCell colSpan={4} align="right" sx={{ fontWeight: 900, fontSize: '12px' }}>
                         Grand Total ({totals.count} Entries):
                       </TableCell>
                       <TableCell align="center" sx={{ fontWeight: 900, fontSize: '12px' }}>
@@ -805,7 +882,7 @@ export const PurchaseReportView: FC = () => {
                       <TableCell align="right" sx={{ fontWeight: 900, fontSize: '12px', color: '#B91C1C' }}>
                         {formatInr(totals.balanceAmount)}
                       </TableCell>
-                      <TableCell colSpan={2} />
+                      <TableCell />
                     </TableRow>
                   </>
                 )}
@@ -943,15 +1020,26 @@ export const PurchaseReportView: FC = () => {
         </DialogContent>
         <DialogActions sx={{ px: 2, py: 1, bgcolor: '#EDF2F7', borderTop: '1px solid #CBD5E1' }}>
           {detailsRow && (
-            <Button
-              size="small"
-              variant="outlined"
-              startIcon={<PictureAsPdfRoundedIcon sx={{ fontSize: 15 }} />}
-              onClick={() => handleDownloadPdf([detailsRow], detailsRow.purchaseNo)}
-              sx={{ textTransform: 'none', fontWeight: 700, borderColor: '#B91C1C', color: '#B91C1C' }}
-            >
-              Download PDF
-            </Button>
+            <>
+              <Button
+                size="small"
+                variant="outlined"
+                startIcon={<PictureAsPdfRoundedIcon sx={{ fontSize: 15 }} />}
+                onClick={() => handleDownloadPdf([detailsRow], detailsRow.purchaseNo)}
+                sx={{ textTransform: 'none', fontWeight: 700, borderColor: '#B91C1C', color: '#B91C1C' }}
+              >
+                Download PDF
+              </Button>
+              <Button
+                size="small"
+                variant="outlined"
+                startIcon={<PrintOutlinedIcon sx={{ fontSize: 15 }} />}
+                onClick={() => handlePrintReport([detailsRow], ` (${detailsRow.purchaseNo})`)}
+                sx={{ textTransform: 'none', fontWeight: 700, borderColor: '#1E40AF', color: '#1E40AF' }}
+              >
+                Print
+              </Button>
+            </>
           )}
           <Button
             size="small"
