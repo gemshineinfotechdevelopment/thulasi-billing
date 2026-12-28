@@ -405,6 +405,69 @@ export const InventoryApi = {
     request<any>(`/inventory/purchases/${id}`, { method: 'DELETE' }),
 };
 
+// Purchase Payments API
+export type PurchasePaymentMode = 'Cash' | 'Bank Transfer' | 'UPI' | 'Cheque' | 'Other';
+
+export interface PurchasePaymentRecord {
+  _id: string;
+  paymentNumber: string;
+  purchaseId: string;
+  purchaseNo: string;
+  supplierName: string;
+  paymentDate: string;
+  paymentAmount: number;
+  paymentMode: PurchasePaymentMode;
+  transactionReferenceNumber?: string;
+  notes?: string;
+  year: number;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+export const PurchasePaymentsApi = {
+  getAll: (year?: number | string, purchaseId?: string) => {
+    const params = new URLSearchParams();
+    if (year !== undefined && year !== null && String(year).toUpperCase() !== 'ALL') {
+      params.append('year', String(year));
+    }
+    if (purchaseId) params.append('purchaseId', purchaseId);
+    const qs = params.toString();
+    return request<PurchasePaymentRecord[]>(`/inventory/purchase-payments${qs ? `?${qs}` : ''}`);
+  },
+  getNextPaymentNumber: () =>
+    request<{ nextPaymentNumber: string }>('/inventory/purchase-payments/next-number'),
+  create: (data: {
+    purchaseId: string;
+    paymentDate: string;
+    paymentAmount: number;
+    paymentMode: PurchasePaymentMode;
+    transactionReferenceNumber?: string;
+    notes?: string;
+    paymentNumber?: string;
+  }) =>
+    request<PurchasePaymentRecord>('/inventory/purchase-payments', {
+      method: 'POST',
+      body: JSON.stringify(data),
+    }),
+  update: (
+    id: string,
+    data: Partial<{
+      purchaseId: string;
+      paymentDate: string;
+      paymentAmount: number;
+      paymentMode: PurchasePaymentMode;
+      transactionReferenceNumber: string;
+      notes: string;
+    }>
+  ) =>
+    request<PurchasePaymentRecord>(`/inventory/purchase-payments/${id}`, {
+      method: 'PUT',
+      body: JSON.stringify(data),
+    }),
+  delete: (id: string) =>
+    request<any>(`/inventory/purchase-payments/${id}`, { method: 'DELETE' }),
+};
+
 // Transactions API (Cash Entry & Journal Entry)
 export interface TransactionRecord {
   _id?: string;

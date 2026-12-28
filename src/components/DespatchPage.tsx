@@ -205,6 +205,40 @@ export const DespatchPage: React.FC = () => {
       }));
   }, [despatches, billsList]);
 
+  // Normalized set of bill numbers that have already been despatched (excluding the currently edited entry)
+  const despatchedBillNoSet = useMemo(() => {
+    const set = new Set<string>();
+    const editingId = editingItem ? (editingItem._id || editingItem.id) : null;
+    despatches.forEach((d) => {
+      const dId = d._id || d.id;
+      if (editingId && dId && String(dId) === String(editingId)) return;
+      const bNo = String(d.billNo || '').replace(/^#+/, '').trim().toLowerCase();
+      if (bNo) set.add(bNo);
+    });
+    return set;
+  }, [despatches, editingItem]);
+
+  // Available (not-yet-despatched) bills for the New / Edit Despatch modal dropdown
+  const undespatchedBillOptions = useMemo(() => {
+    const map = new Map<string, { partyName: string; date: string }>();
+    billsList.forEach((b) => {
+      if (String(b.billType || '').toUpperCase() === 'QUOTATION') return;
+      const bNo = String(b.billNo || '').trim();
+      const norm = bNo.replace(/^#+/, '').toLowerCase();
+      if (bNo && !despatchedBillNoSet.has(norm) && !map.has(bNo)) {
+        map.set(bNo, { partyName: b.customerName || 'Customer', date: b.date || '' });
+      }
+    });
+    return Array.from(map.entries())
+      .sort((a, b) => extractNumeric(b[0]) - extractNumeric(a[0]))
+      .map(([billNo, info]) => ({
+        billNo,
+        label: `#${billNo} - ${info.partyName}`,
+        partyName: info.partyName,
+        date: info.date,
+      }));
+  }, [billsList, despatchedBillNoSet]);
+
   // Handle column header clicks for sorting
   const handleSortToggle = (field: DespatchSortField) => {
     if (sortBy === field) {
@@ -256,8 +290,12 @@ export const DespatchPage: React.FC = () => {
   // When selecting a bill in the Add/Edit form, auto-fill party, destination, bundles, transport
   const handleBillSelectForForm = (billNumber: string) => {
     setFormBillNo(billNumber);
+    const norm = billNumber.replace(/^#+/, '').trim().toLowerCase();
+    if (norm && despatchedBillNoSet.has(norm)) {
+      return;
+    }
     const matchedBill = billsList.find(
-      (b) => String(b.billNo || '').trim().toLowerCase() === billNumber.trim().toLowerCase()
+      (b) => String(b.billNo || '').replace(/^#+/, '').trim().toLowerCase() === norm
     );
     if (matchedBill) {
       if (matchedBill.customerName) setFormPartyName(matchedBill.customerName);
@@ -303,11 +341,19 @@ export const DespatchPage: React.FC = () => {
       return;
     }
 
+    const cleanBillNo = formBillNo.replace(/^#+/, '').trim();
+    if (cleanBillNo && despatchedBillNoSet.has(cleanBillNo.toLowerCase())) {
+      setSnackbarMessage(`Bill #${cleanBillNo} has already been despatched.`);
+      setSnackbarSeverity('error');
+      setSnackbarOpen(true);
+      return;
+    }
+
     setSaving(true);
     try {
       const payload: any = {
         sNo: formSNo.trim() || undefined,
-        billNo: formBillNo.trim() || undefined,
+        billNo: cleanBillNo || undefined,
         date: formDate.trim() || new Date().toISOString().split('T')[0],
         partyName: formPartyName.trim(),
         place: formPlace.trim(),
@@ -1553,9 +1599,10 @@ export const DespatchPage: React.FC = () => {
               <Autocomplete
                 freeSolo
                 size="small"
-                options={distinctBillOptions.map((b) => b.billNo)}
+                options={undespatchedBillOptions.map((b) => b.billNo)}
                 value={formBillNo}
                 onInputChange={(_, val) => handleBillSelectForForm(val)}
+                noOptionsText="All bills already despatched"
                 renderInput={(params) => (
                   <TextField
                     {...params}

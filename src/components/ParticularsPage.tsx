@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo, useRef, type FC, type ChangeEvent } from 'react';
+import { useState, useEffect, useMemo, useRef, type FC } from 'react';
 import {
   Box,
   Typography,
@@ -35,18 +35,14 @@ import {
   CompaniesApi,
   ProductsApi,
   ParticularsApi,
-  SettingsApi,
   WholesaleCustomersApi,
   type PriceMapRecord,
   type WholesaleCustomerRecord,
 } from '../services/api';
 import { WholesaleCustomerFormModal } from './wholesale/WholesaleCustomerFormModal';
 import { getBalanceMeta } from './wholesale/wholesaleFormatters';
-import {
-  getWholesalePrintSettings,
-  saveWholesalePrintSettings,
-  type WholesalePrintSettings,
-} from '../utils/wholesaleSettings';
+import { getModulePrintSettings } from '../utils/modulePrintSettings';
+import { ModulePrintSettingsDialog } from './ModulePrintSettingsDialog';
 import {
   fetchPriceMaps,
   getLocalPriceMaps,
@@ -247,46 +243,11 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
   const unitDefault = isWholesale ? '1 Case' : '1 Box';
   const sessionLabelPrefix = isQuotation ? 'Quotation' : isWholesale ? 'Wholesale' : 'Bill';
 
-  // Wholesale Print Settings Modal State
-  const [wholesaleSettingsOpen, setWholesaleSettingsOpen] = useState(false);
-  const [wholesaleSettingsForm, setWholesaleSettingsForm] = useState<WholesalePrintSettings>(() =>
-    getWholesalePrintSettings()
-  );
-  const [savingWholesaleSettings, setSavingWholesaleSettings] = useState(false);
+  // Per-Module Print Settings Modal State (Estimate & Wholesale)
+  const [moduleSettingsOpen, setModuleSettingsOpen] = useState(false);
 
-  const handleOpenWholesaleSettings = () => {
-    setWholesaleSettingsForm(getWholesalePrintSettings());
-    setWholesaleSettingsOpen(true);
-  };
-
-  const handleSaveWholesaleSettings = async () => {
-    const cleaned: WholesalePrintSettings = {
-      companyName: wholesaleSettingsForm.companyName.trim(),
-      tagline: wholesaleSettingsForm.tagline.trim(),
-      address: wholesaleSettingsForm.address.trim(),
-      gstin: wholesaleSettingsForm.gstin.trim(),
-      phone: wholesaleSettingsForm.phone.trim(),
-      despatchFrom: wholesaleSettingsForm.despatchFrom.trim(),
-      hsnCode: wholesaleSettingsForm.hsnCode.trim(),
-    };
-    setSavingWholesaleSettings(true);
-    try {
-      saveWholesalePrintSettings(cleaned);
-      await SettingsApi.update({
-        wholesaleCompanyName: cleaned.companyName,
-        wholesaleTagline: cleaned.tagline,
-        wholesaleAddress: cleaned.address,
-        wholesaleGstin: cleaned.gstin,
-        wholesalePhone: cleaned.phone,
-        wholesaleDespatchFrom: cleaned.despatchFrom,
-        wholesaleHsnCode: cleaned.hsnCode,
-      }).catch(() => {});
-      setWholesaleSettingsOpen(false);
-      setSnackbarMessage('Wholesale bill print settings saved!');
-      setSnackbarOpen(true);
-    } finally {
-      setSavingWholesaleSettings(false);
-    }
+  const handleOpenModuleSettings = () => {
+    setModuleSettingsOpen(true);
   };
 
   // Year state synced with global Navbar/Settings
@@ -420,6 +381,25 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
   const [packingPercent, setPackingPercent] = useState<string>(() => initialDraft?.packingPercent || '');
   const [taxType, setTaxType] = useState<'CGST_SGST' | 'IGST'>(() => (initialDraft?.taxType as any) || 'IGST');
   const [taxPercent, setTaxPercent] = useState<string>(() => initialDraft?.taxPercent ?? '18');
+  const [applyGst, setApplyGst] = useState<boolean>(() => {
+    const hasProductsOrEdit = Boolean(
+      initialDraft && ((initialDraft.productRows?.length || 0) > 0 || initialDraft.isEdit)
+    );
+    if (hasProductsOrEdit && initialDraft?.applyGst !== undefined) {
+      return Boolean(initialDraft.applyGst);
+    }
+    return !isQuotation;
+  });
+  const [applyCharges, setApplyCharges] = useState<boolean>(() =>
+    Boolean(
+      initialDraft &&
+        ((parseFloat(initialDraft.discountPercent || '0') || 0) > 0 ||
+          (parseFloat(initialDraft.discountRs || '0') || 0) > 0 ||
+          (parseFloat(initialDraft.packingRs || '0') || 0) > 0 ||
+          (parseFloat(initialDraft.packingPercent || '0') || 0) > 0)
+    )
+  );
+  const [paidAmount, setPaidAmount] = useState<string>(() => initialDraft?.paidAmount || '');
   const [remarks, setRemarks] = useState<string>(() => initialDraft?.remarks || '');
   const [paymentMode, setPaymentMode] = useState<string>(() => initialDraft?.paymentMode || 'Cash');
 
@@ -465,6 +445,17 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
     setPackingPercent(sess.packingPercent || '');
     setTaxType((sess.taxType as any) || 'IGST');
     setTaxPercent(sess.taxPercent ?? '18');
+    const sessHasProductsOrEdit = Boolean((sess.productRows?.length || 0) > 0 || sess.isEdit);
+    setApplyGst(
+      sessHasProductsOrEdit && sess.applyGst !== undefined ? Boolean(sess.applyGst) : !isQuotation
+    );
+    setApplyCharges(
+      (parseFloat(sess.discountPercent || '0') || 0) > 0 ||
+        (parseFloat(sess.discountRs || '0') || 0) > 0 ||
+        (parseFloat(sess.packingRs || '0') || 0) > 0 ||
+        (parseFloat(sess.packingPercent || '0') || 0) > 0
+    );
+    setPaidAmount(sess.paidAmount || '');
     setRemarks(sess.remarks || '');
     setPaymentMode(sess.paymentMode || 'Cash');
 
@@ -509,6 +500,8 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
             packingPercent,
             taxType,
             taxPercent,
+            applyGst,
+            paidAmount,
             remarks,
             paymentMode,
             lastUpdated: Date.now(),
@@ -548,6 +541,8 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
     packingPercent,
     taxType,
     taxPercent,
+    applyGst,
+    paidAmount,
     remarks,
     paymentMode,
   ]);
@@ -590,6 +585,8 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
       packingPercent: '',
       taxType: 'IGST',
       taxPercent: '18',
+      applyGst: !isQuotation,
+      paidAmount: '',
       remarks: '',
       paymentMode: 'Cash',
       selectedYear,
@@ -641,6 +638,8 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
           packingPercent,
           taxType,
           taxPercent,
+          applyGst,
+          paidAmount,
           remarks,
           paymentMode,
           lastUpdated: Date.now(),
@@ -788,6 +787,13 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
           packingPercent: String(foundBill.packingPercent ?? ''),
           taxType: (foundBill.taxType as any) || (parseFloat(String(foundBill.cgstTotal || 0)) > 0 ? 'CGST_SGST' : 'IGST'),
           taxPercent: String(foundBill.taxPercent ?? foundBill.gstRate ?? '18'),
+          applyGst:
+            foundBill.applyGst !== undefined
+              ? Boolean(foundBill.applyGst)
+              : parseFloat(String(foundBill.cgstTotal || 0)) > 0 ||
+                parseFloat(String(foundBill.igstTotal || 0)) > 0 ||
+                parseFloat(String(foundBill.tax || 0)) > 0,
+          paidAmount: foundBill.paidAmount && parseFloat(String(foundBill.paidAmount)) > 0 ? String(foundBill.paidAmount) : '',
           remarks: foundBill.notes || '',
           paymentMode: foundBill.paymentMode || 'Cash',
           priceMap: foundBill.priceMap || 'Thulasi',
@@ -1289,8 +1295,26 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
         setPackingPercent('');
         setPackingRs(String(editBillData.packing ?? ''));
       }
+      setApplyCharges(
+        (parseFloat(String(editBillData.discount ?? '0')) || 0) > 0 ||
+          (parseFloat(String(editBillData.discountPercent ?? '0')) || 0) > 0 ||
+          (parseFloat(String(editBillData.packing ?? '0')) || 0) > 0 ||
+          editPackPct > 0
+      );
       setTaxType((editBillData.taxType as any) || (parseFloat(String(editBillData.cgstTotal || 0)) > 0 ? 'CGST_SGST' : 'IGST'));
       setTaxPercent(String(editBillData.taxPercent ?? editBillData.gstRate ?? '18'));
+      setApplyGst(
+        editBillData.applyGst !== undefined
+          ? Boolean(editBillData.applyGst)
+          : parseFloat(String(editBillData.cgstTotal || 0)) > 0 ||
+            parseFloat(String(editBillData.igstTotal || 0)) > 0 ||
+            parseFloat(String(editBillData.tax || 0)) > 0
+      );
+      setPaidAmount(
+        editBillData.paidAmount && parseFloat(String(editBillData.paidAmount)) > 0
+          ? String(editBillData.paidAmount)
+          : ''
+      );
       setCompanyName(editBillData.companyName || storeSettings.companyName || 'THULASI CRACKERS');
       setPaymentMode(editBillData.paymentMode || 'Cash');
       if (editBillData.notes) setRemarks(editBillData.notes);
@@ -1384,26 +1408,42 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
   const hasPackingPercent = !hasPackingRs && (parseFloat(packingPercent) || 0) > 0;
 
   const discountAmount = useMemo(() => {
+    if (!applyCharges) return 0;
     const dVal = parseFloat(discountRs) || 0;
     const dPct = parseFloat(discountPercent) || 0;
     if (dVal > 0) return dVal;
     if (dPct > 0) return (subtotal * dPct) / 100;
     return 0;
-  }, [discountRs, discountPercent, subtotal]);
+  }, [applyCharges, discountRs, discountPercent, subtotal]);
 
   const packingAmount = useMemo(() => {
+    if (!applyCharges) return 0;
     const pVal = parseFloat(packingRs) || 0;
     const pPct = parseFloat(packingPercent) || 0;
     if (pVal > 0) return pVal;
     if (pPct > 0) return (subtotal * pPct) / 100;
     return 0;
-  }, [packingRs, packingPercent, subtotal]);
+  }, [applyCharges, packingRs, packingPercent, subtotal]);
 
   const taxableBase = useMemo(() => {
     return Math.max(0, subtotal - discountAmount + packingAmount);
   }, [subtotal, discountAmount, packingAmount]);
 
   const wholesaleGst = useMemo(() => {
+    if (!applyGst || isQuotation) {
+      return {
+        cgstPct: '0',
+        cgstRs: '0.00',
+        sgstPct: '0',
+        sgstRs: '0.00',
+        igstPct: '0',
+        igstRs: '0.00',
+        totalTax: 0,
+        roundOff: '0.00',
+        netAmountRounded: Math.round(taxableBase),
+      };
+    }
+
     const taxNum = parseFloat(taxPercent) || 0;
     let cgstPct = '0';
     let cgstRs = 0;
@@ -1439,11 +1479,11 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
       roundOff,
       netAmountRounded: roundedTotal,
     };
-  }, [taxableBase, taxType, taxPercent]);
+  }, [applyGst, isQuotation, taxableBase, taxType, taxPercent]);
 
   const netPayment = useMemo(() => {
-    return isWholesale ? wholesaleGst.netAmountRounded : taxableBase;
-  }, [isWholesale, wholesaleGst.netAmountRounded, taxableBase]);
+    return (isWholesale || applyGst) ? wholesaleGst.netAmountRounded : taxableBase;
+  }, [isWholesale, applyGst, wholesaleGst.netAmountRounded, taxableBase]);
 
   // Duplicate for Multiple Customers State & Memo
   const [duplicateModalOpen, setDuplicateModalOpen] = useState(false);
@@ -2054,6 +2094,14 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
     setSavingBill(true);
     try {
       const totalCaseCount = validRows.reduce((sum, r) => sum + (parseFloat(r.quantity) || 0), 0);
+      const modulePrintCfg = !isQuotation ? getModulePrintSettings(isWholesale ? 'wholesale' : 'estimate') : null;
+      const enteredPaidAmt = Math.max(0, parseFloat(paidAmount) || 0);
+      const resolvedStatus: 'PAID' | 'PARTIAL' | 'UNPAID' =
+        enteredPaidAmt >= netPayment && netPayment > 0
+          ? 'PAID'
+          : enteredPaidAmt > 0
+          ? 'PARTIAL'
+          : 'UNPAID';
       const payload = {
         customerName: customerName.trim(),
         ...(isWholesale
@@ -2068,7 +2116,7 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
         customerPhone: customerMobile.trim(),
         customerAddress: customerAddress.trim(),
         customerGst: customerGst.trim(),
-        companyName: companyName || storeSettings.companyName || 'THULASI CRACKERS',
+        companyName: (modulePrintCfg?.companyName?.trim()) || companyName || storeSettings.companyName || 'THULASI CRACKERS',
         billNo: billNo || (isWholesale ? 'WH-001' : '1001'),
         date: billDate,
         rateType: rateType,
@@ -2077,8 +2125,9 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
         discount: String(discountAmount),
         packing: String(packingAmount),
         transport: '0',
-        tax: isWholesale ? wholesaleGst.totalTax.toFixed(2) : '0',
-        ...(isWholesale
+        applyGst: Boolean(applyGst && !isQuotation),
+        tax: applyGst && !isQuotation ? wholesaleGst.totalTax.toFixed(2) : '0',
+        ...(applyGst && !isQuotation
           ? {
               taxType,
               taxPercent,
@@ -2092,17 +2141,27 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
               roundOff: wholesaleGst.roundOff,
               subTotal: taxableBase.toFixed(2),
             }
+          : isWholesale
+          ? {
+              taxType,
+              taxPercent: '0',
+              gstRate: '0',
+              cgstPercent: '0',
+              cgstTotal: '0.00',
+              sgstPercent: '0',
+              sgstTotal: '0.00',
+              igstPercent: '0',
+              igstTotal: '0.00',
+              roundOff: wholesaleGst.roundOff,
+              subTotal: taxableBase.toFixed(2),
+            }
           : {}),
         amount: subtotal.toFixed(2),
         total: netPayment.toFixed(2),
         netAmount: netPayment.toFixed(2),
         paymentMode: isWholesale ? 'CREDIT' : (paymentMode || 'Cash'),
-        paymentStatus: isWholesale
-          ? 'UNPAID'
-          : (paymentMode === 'Cash' || paymentMode === 'UPI' ? 'PAID' : 'UNPAID'),
-        paidAmount: isWholesale
-          ? '0.00'
-          : (paymentMode === 'Cash' || paymentMode === 'UPI' ? netPayment.toFixed(2) : '0.00'),
+        paymentStatus: resolvedStatus,
+        paidAmount: enteredPaidAmt.toFixed(2),
         notes: remarks,
         priceMap: selectedPriceMap,
         billType: isQuotation ? 'QUOTATION' : isWholesale ? 'WHOLESALE' : 'REGULAR',
@@ -2167,7 +2226,10 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
         packing: packingAmount,
         packingCharges: packingAmount,
         packingPercent: hasPackingPercent ? packingPercent : '',
-        ...(isWholesale
+        applyGst: Boolean(applyGst && !isQuotation),
+        tax: applyGst && !isQuotation ? wholesaleGst.totalTax.toFixed(2) : '0',
+        paidAmount: enteredPaidAmt,
+        ...(applyGst && !isQuotation
           ? {
               taxType,
               taxPercent,
@@ -2331,6 +2393,7 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
   // Direct Print / PDF Handler (Ensures bill is saved then previewed)
   const handlePrint = () => {
     const validRows = productRows.filter((r) => r.particular.trim() !== '');
+    const enteredPaidAmt = Math.max(0, parseFloat(paidAmount) || 0);
     const billData: BillPrintData = {
       billNo: billNo || '1001',
       date: billDate,
@@ -2354,7 +2417,10 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
       packing: packingAmount,
       packingCharges: packingAmount,
       packingPercent: hasPackingPercent ? packingPercent : '',
-      ...(isWholesale
+      applyGst: Boolean(applyGst && !isQuotation),
+      tax: applyGst && !isQuotation ? wholesaleGst.totalTax.toFixed(2) : '0',
+      paidAmount: enteredPaidAmt,
+      ...(applyGst && !isQuotation
         ? {
             taxType,
             taxPercent,
@@ -2417,6 +2483,9 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
     setPackingPercent('');
     setTaxType('IGST');
     setTaxPercent('18');
+    setApplyGst(!isQuotation);
+    setApplyCharges(false);
+    setPaidAmount('');
     setRemarks('');
     setPaymentMode('Cash');
     setBillDate(getInitialDateStr());
@@ -2460,6 +2529,8 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
               packingPercent: '',
               taxType: 'IGST' as const,
               taxPercent: '18',
+              applyGst: !isQuotation,
+              paidAmount: '',
               remarks: '',
               paymentMode: 'Cash',
               lastUpdated: Date.now(),
@@ -2604,24 +2675,27 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
             </Typography>
           </Box>
 
-          {/* Wholesale Print Settings Button (Top-right of Wholesale header) */}
-          {isWholesale && (
+          {/* Per-Module Print Settings Button (Top-right of Estimate & Wholesale header) */}
+          {!isQuotation && (
             <Button
               size="small"
               variant="outlined"
               startIcon={<SettingsRoundedIcon sx={{ fontSize: 15 }} />}
-              onClick={handleOpenWholesaleSettings}
+              onClick={handleOpenModuleSettings}
               sx={{
                 height: '26px',
                 px: 1.2,
                 bgcolor: '#FFFFFF',
-                borderColor: '#7C3AED',
-                color: '#6D28D9',
+                borderColor: isWholesale ? '#7C3AED' : '#047857',
+                color: isWholesale ? '#6D28D9' : '#047857',
                 fontSize: '11.5px',
                 fontWeight: 700,
                 textTransform: 'none',
                 borderRadius: '3px',
-                '&:hover': { bgcolor: '#F3E8FF', borderColor: '#5B21B6' },
+                '&:hover': {
+                  bgcolor: isWholesale ? '#F3E8FF' : '#ECFDF5',
+                  borderColor: isWholesale ? '#5B21B6' : '#065F46',
+                },
               }}
             >
               Settings
@@ -3815,124 +3889,181 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
                 />
               </Box>
 
-              {/* Discount ( % ) */}
-              <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                <Typography sx={{ fontSize: '12px', fontWeight: 600, color: '#0F172A' }}>
-                  Discount ( % )
+              {/* Apply Charges Toggle (Packing Charges & Discount for Estimate & Wholesale) */}
+              <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', pt: 0.4, borderTop: '1px dashed #CBD5E1' }}>
+                <label style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '12px', fontWeight: 700, color: '#1E3A8A', cursor: 'pointer' }}>
+                  <input
+                    type="checkbox"
+                    checked={applyCharges}
+                    onChange={(e) => {
+                      const checked = e.target.checked;
+                      setApplyCharges(checked);
+                      if (!checked) {
+                        setDiscountPercent('0');
+                        setDiscountRs('0');
+                        setPackingRs('');
+                        setPackingPercent('');
+                      }
+                    }}
+                    style={{ cursor: 'pointer', width: '15px', height: '15px' }}
+                  />
+                  Apply Charges
+                </label>
+                <Typography sx={{ fontSize: '10.5px', color: applyCharges ? '#15803D' : '#64748B', fontWeight: 600 }}>
+                  {applyCharges ? 'Charges Applied' : 'No Charges'}
                 </Typography>
-                <input
-                  type="number"
-                  value={discountPercent}
-                  disabled={hasDiscountRs}
-                  placeholder="0"
-                  onChange={(e) => {
-                    const val = e.target.value;
-                    setDiscountPercent(val);
-                    if ((parseFloat(val) || 0) > 0) {
-                      setDiscountRs('');
-                    }
-                  }}
-                  onWheel={(e) => (e.target as HTMLElement).blur()}
-                  className="erp-input"
-                  style={{
-                    width: '150px',
-                    textAlign: 'right',
-                    backgroundColor: hasDiscountRs ? '#E2E8F0' : undefined,
-                    color: hasDiscountRs ? '#94A3B8' : undefined,
-                    cursor: hasDiscountRs ? 'not-allowed' : undefined,
-                  }}
-                />
               </Box>
 
-              {/* Discount ( Rs. ) */}
-              <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                <Typography sx={{ fontSize: '12px', fontWeight: 600, color: '#0F172A' }}>
-                  Discount ( Rs. )
-                </Typography>
-                <input
-                  type="number"
-                  value={discountRs}
-                  disabled={hasDiscountPercent}
-                  placeholder="0"
-                  onChange={(e) => {
-                    const val = e.target.value;
-                    setDiscountRs(val);
-                    if ((parseFloat(val) || 0) > 0) {
-                      setDiscountPercent('');
-                    }
+              {applyCharges && (
+                <Box
+                  sx={{
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: 0.7,
+                    p: 0.9,
+                    bgcolor: '#F8FAFC',
+                    border: '1px solid #CBD5E1',
+                    borderRadius: '3px',
                   }}
-                  onWheel={(e) => (e.target as HTMLElement).blur()}
-                  className="erp-input"
-                  style={{
-                    width: '150px',
-                    textAlign: 'right',
-                    backgroundColor: hasDiscountPercent ? '#E2E8F0' : undefined,
-                    color: hasDiscountPercent ? '#94A3B8' : undefined,
-                    cursor: hasDiscountPercent ? 'not-allowed' : undefined,
-                  }}
-                />
-              </Box>
+                >
+                  {/* Discount ( % ) */}
+                  <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                    <Typography sx={{ fontSize: '12px', fontWeight: 600, color: '#0F172A' }}>
+                      Discount ( % )
+                    </Typography>
+                    <input
+                      type="number"
+                      value={discountPercent}
+                      disabled={hasDiscountRs}
+                      placeholder="0"
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        setDiscountPercent(val);
+                        if ((parseFloat(val) || 0) > 0) {
+                          setDiscountRs('');
+                        }
+                      }}
+                      onWheel={(e) => (e.target as HTMLElement).blur()}
+                      className="erp-input"
+                      style={{
+                        width: '142px',
+                        textAlign: 'right',
+                        backgroundColor: hasDiscountRs ? '#E2E8F0' : undefined,
+                        color: hasDiscountRs ? '#94A3B8' : undefined,
+                        cursor: hasDiscountRs ? 'not-allowed' : undefined,
+                      }}
+                    />
+                  </Box>
 
-              {/* Packing ( Rs. ) */}
-              <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                <Typography sx={{ fontSize: '12px', fontWeight: 600, color: '#0F172A' }}>
-                  Packing ( Rs. )
-                </Typography>
-                <input
-                  type="number"
-                  value={packingRs}
-                  disabled={hasPackingPercent}
-                  placeholder="0"
-                  onChange={(e) => {
-                    const val = e.target.value;
-                    setPackingRs(val);
-                    if ((parseFloat(val) || 0) > 0) {
-                      setPackingPercent('');
-                    }
-                  }}
-                  onWheel={(e) => (e.target as HTMLElement).blur()}
-                  className="erp-input"
-                  style={{
-                    width: '150px',
-                    textAlign: 'right',
-                    backgroundColor: hasPackingPercent ? '#E2E8F0' : undefined,
-                    color: hasPackingPercent ? '#94A3B8' : undefined,
-                    cursor: hasPackingPercent ? 'not-allowed' : undefined,
-                  }}
-                />
-              </Box>
+                  {/* Discount ( Rs. ) */}
+                  <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                    <Typography sx={{ fontSize: '12px', fontWeight: 600, color: '#0F172A' }}>
+                      Discount ( Rs. )
+                    </Typography>
+                    <input
+                      type="number"
+                      value={discountRs}
+                      disabled={hasDiscountPercent}
+                      placeholder="0"
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        setDiscountRs(val);
+                        if ((parseFloat(val) || 0) > 0) {
+                          setDiscountPercent('');
+                        }
+                      }}
+                      onWheel={(e) => (e.target as HTMLElement).blur()}
+                      className="erp-input"
+                      style={{
+                        width: '142px',
+                        textAlign: 'right',
+                        backgroundColor: hasDiscountPercent ? '#E2E8F0' : undefined,
+                        color: hasDiscountPercent ? '#94A3B8' : undefined,
+                        cursor: hasDiscountPercent ? 'not-allowed' : undefined,
+                      }}
+                    />
+                  </Box>
 
-              {/* Packing ( % ) */}
-              <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                <Typography sx={{ fontSize: '12px', fontWeight: 600, color: '#0F172A' }}>
-                  Packing ( % )
-                </Typography>
-                <input
-                  type="number"
-                  value={packingPercent}
-                  disabled={hasPackingRs}
-                  placeholder="0"
-                  onChange={(e) => {
-                    const val = e.target.value;
-                    setPackingPercent(val);
-                    if ((parseFloat(val) || 0) > 0) {
-                      setPackingRs('');
-                    }
-                  }}
-                  onWheel={(e) => (e.target as HTMLElement).blur()}
-                  className="erp-input"
-                  style={{
-                    width: '150px',
-                    textAlign: 'right',
-                    backgroundColor: hasPackingRs ? '#E2E8F0' : undefined,
-                    color: hasPackingRs ? '#94A3B8' : undefined,
-                    cursor: hasPackingRs ? 'not-allowed' : undefined,
-                  }}
-                />
-              </Box>
+                  {/* Packing ( Rs. ) */}
+                  <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                    <Typography sx={{ fontSize: '12px', fontWeight: 600, color: '#0F172A' }}>
+                      Packing ( Rs. )
+                    </Typography>
+                    <input
+                      type="number"
+                      value={packingRs}
+                      disabled={hasPackingPercent}
+                      placeholder="0"
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        setPackingRs(val);
+                        if ((parseFloat(val) || 0) > 0) {
+                          setPackingPercent('');
+                        }
+                      }}
+                      onWheel={(e) => (e.target as HTMLElement).blur()}
+                      className="erp-input"
+                      style={{
+                        width: '142px',
+                        textAlign: 'right',
+                        backgroundColor: hasPackingPercent ? '#E2E8F0' : undefined,
+                        color: hasPackingPercent ? '#94A3B8' : undefined,
+                        cursor: hasPackingPercent ? 'not-allowed' : undefined,
+                      }}
+                    />
+                  </Box>
 
-              {/* Wholesale GST Controls (Matching Sales Invoice) */}
-              {isWholesale && (
+                  {/* Packing ( % ) */}
+                  <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                    <Typography sx={{ fontSize: '12px', fontWeight: 600, color: '#0F172A' }}>
+                      Packing ( % )
+                    </Typography>
+                    <input
+                      type="number"
+                      value={packingPercent}
+                      disabled={hasPackingRs}
+                      placeholder="0"
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        setPackingPercent(val);
+                        if ((parseFloat(val) || 0) > 0) {
+                          setPackingRs('');
+                        }
+                      }}
+                      onWheel={(e) => (e.target as HTMLElement).blur()}
+                      className="erp-input"
+                      style={{
+                        width: '142px',
+                        textAlign: 'right',
+                        backgroundColor: hasPackingRs ? '#E2E8F0' : undefined,
+                        color: hasPackingRs ? '#94A3B8' : undefined,
+                        cursor: hasPackingRs ? 'not-allowed' : undefined,
+                      }}
+                    />
+                  </Box>
+                </Box>
+              )}
+
+              {/* GST Apply Toggle (Estimate & Wholesale) */}
+              {!isQuotation && (
+                <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', pt: 0.4, borderTop: '1px dashed #CBD5E1' }}>
+                  <label style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '12px', fontWeight: 700, color: '#1E3A8A', cursor: 'pointer' }}>
+                    <input
+                      type="checkbox"
+                      checked={applyGst}
+                      onChange={(e) => setApplyGst(e.target.checked)}
+                      style={{ cursor: 'pointer', width: '15px', height: '15px' }}
+                    />
+                    Apply GST
+                  </label>
+                  <Typography sx={{ fontSize: '10.5px', color: applyGst ? '#15803D' : '#64748B', fontWeight: 600 }}>
+                    {applyGst ? 'GST Details Included' : 'No GST'}
+                  </Typography>
+                </Box>
+              )}
+
+              {/* GST Controls (Shown when Apply GST is enabled) */}
+              {!isQuotation && applyGst && (
                 <>
                   {/* Tax Type: CGST/SGST vs IGST Radio buttons */}
                   <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', my: 0.3 }}>
@@ -4099,17 +4230,48 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
                 />
               </Box>
 
-              {/* Remarks */}
-              <Box sx={{ mt: 1 }}>
-                <Typography sx={{ fontSize: '11.5px', fontWeight: 600, color: '#0F172A', mb: 0.3 }}>
-                  Remarks
+              {/* Paid Amount (Rs.) & Balance Due (Replacing Remarks) */}
+              <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', mt: 0.4 }}>
+                <Typography sx={{ fontSize: '12px', fontWeight: 700, color: '#047857' }}>
+                  Paid Amount ( Rs. )
                 </Typography>
-                <textarea
-                  rows={2}
-                  value={remarks}
-                  onChange={(e: ChangeEvent<HTMLTextAreaElement>) => setRemarks(e.target.value)}
+                <input
+                  type="number"
+                  min="0"
+                  step="0.01"
+                  placeholder="0"
+                  value={paidAmount}
+                  onChange={(e) => setPaidAmount(e.target.value)}
+                  onWheel={(e) => (e.target as HTMLElement).blur()}
                   className="erp-input"
-                  style={{ width: '100%', resize: 'none', fontSize: '11.5px' }}
+                  style={{
+                    width: '150px',
+                    fontWeight: 800,
+                    fontSize: '13px',
+                    textAlign: 'right',
+                    color: '#047857',
+                    backgroundColor: '#ECFDF5',
+                    borderColor: '#6EE7B7',
+                  }}
+                />
+              </Box>
+
+              <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                <Typography sx={{ fontSize: '11.5px', fontWeight: 600, color: '#B91C1C' }}>
+                  Balance Due ( Rs. )
+                </Typography>
+                <input
+                  type="text"
+                  readOnly
+                  value={Math.max(0, netPayment - (parseFloat(paidAmount) || 0)).toFixed(0)}
+                  className="erp-input"
+                  style={{
+                    width: '150px',
+                    fontWeight: 700,
+                    textAlign: 'right',
+                    color: '#B91C1C',
+                    backgroundColor: '#FEF2F2',
+                  }}
                 />
               </Box>
 
@@ -4508,172 +4670,20 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
         onAddStock={handleQuickAddStockFromDialog}
       />
 
-      {/* Wholesale Print Settings Dialog */}
-      <Dialog
-        open={wholesaleSettingsOpen}
-        onClose={() => setWholesaleSettingsOpen(false)}
-        maxWidth="sm"
-        fullWidth
-        slotProps={{
-          paper: {
-            sx: {
-              borderRadius: '4px',
-              border: '1px solid #9BB3CC',
-            },
-          },
-        }}
-      >
-        <DialogTitle
-          sx={{
-            background: 'linear-gradient(180deg, #E6F0FA 0%, #D2E4F6 100%)',
-            borderBottom: '1px solid #A8C2DC',
-            py: 1,
-            px: 2,
-            fontSize: '13.5px',
-            fontWeight: 800,
-            color: '#0F172A',
-            display: 'flex',
-            alignItems: 'center',
-            gap: 1,
+      {/* Estimate & Wholesale Print Settings Dialog */}
+      {!isQuotation && (
+        <ModulePrintSettingsDialog
+          open={moduleSettingsOpen}
+          onClose={() => setModuleSettingsOpen(false)}
+          moduleKey={isWholesale ? 'wholesale' : 'estimate'}
+          onSaved={() => {
+            setSnackbarMessage(
+              isWholesale ? 'Wholesale bill print settings saved!' : 'Estimate bill print settings saved!'
+            );
+            setSnackbarOpen(true);
           }}
-        >
-          <SettingsRoundedIcon sx={{ fontSize: 18, color: '#6D28D9' }} />
-          <span>Wholesale Bill Print Settings (Top Header)</span>
-        </DialogTitle>
-        <DialogContent sx={{ p: 2, display: 'flex', flexDirection: 'column', gap: 1.4, bgcolor: '#F8FAFC' }}>
-          <Typography sx={{ fontSize: '11.5px', color: '#475569' }}>
-            These details will appear at the top of printed Wholesale bills only.
-          </Typography>
-
-          <Box>
-            <Typography sx={{ fontSize: '11.5px', fontWeight: 700, color: '#1E293B', mb: 0.4 }}>
-              Company / Shop Name
-            </Typography>
-            <TextField
-              fullWidth
-              size="small"
-              placeholder="e.g. SRI BALAJI TRADERS"
-              value={wholesaleSettingsForm.companyName}
-              onChange={(e) => setWholesaleSettingsForm((p) => ({ ...p, companyName: e.target.value }))}
-              sx={{ bgcolor: '#FFFFFF' }}
-            />
-          </Box>
-
-          <Box>
-            <Typography sx={{ fontSize: '11.5px', fontWeight: 700, color: '#1E293B', mb: 0.4 }}>
-              Tagline / Subtitle (Optional)
-            </Typography>
-            <TextField
-              fullWidth
-              size="small"
-              placeholder="e.g. Fireworks Whole Sale & Retail & Gift Boxes"
-              value={wholesaleSettingsForm.tagline}
-              onChange={(e) => setWholesaleSettingsForm((p) => ({ ...p, tagline: e.target.value }))}
-              sx={{ bgcolor: '#FFFFFF' }}
-            />
-          </Box>
-
-          <Box>
-            <Typography sx={{ fontSize: '11.5px', fontWeight: 700, color: '#1E293B', mb: 0.4 }}>
-              Address
-            </Typography>
-            <TextField
-              fullWidth
-              size="small"
-              multiline
-              rows={2}
-              placeholder="Enter address for Wholesale bill header..."
-              value={wholesaleSettingsForm.address}
-              onChange={(e) => setWholesaleSettingsForm((p) => ({ ...p, address: e.target.value }))}
-              sx={{ bgcolor: '#FFFFFF' }}
-            />
-          </Box>
-
-          <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr' }, gap: 1.2 }}>
-            <Box>
-              <Typography sx={{ fontSize: '11.5px', fontWeight: 700, color: '#1E293B', mb: 0.4 }}>
-                GST Number (GSTIN)
-              </Typography>
-              <TextField
-                fullWidth
-                size="small"
-                placeholder="e.g. 33BGUPM7062H1ZZ"
-                value={wholesaleSettingsForm.gstin}
-                onChange={(e) => setWholesaleSettingsForm((p) => ({ ...p, gstin: e.target.value }))}
-                sx={{ bgcolor: '#FFFFFF' }}
-              />
-            </Box>
-
-            <Box>
-              <Typography sx={{ fontSize: '11.5px', fontWeight: 700, color: '#1E293B', mb: 0.4 }}>
-                Mobile Number
-              </Typography>
-              <TextField
-                fullWidth
-                size="small"
-                placeholder="e.g. 9876543210"
-                value={wholesaleSettingsForm.phone}
-                onChange={(e) => setWholesaleSettingsForm((p) => ({ ...p, phone: e.target.value }))}
-                sx={{ bgcolor: '#FFFFFF' }}
-              />
-            </Box>
-          </Box>
-
-          <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr' }, gap: 1.2 }}>
-            <Box>
-              <Typography sx={{ fontSize: '11.5px', fontWeight: 700, color: '#1E293B', mb: 0.4 }}>
-                Despatch From (Optional)
-              </Typography>
-              <TextField
-                fullWidth
-                size="small"
-                placeholder="e.g. THIRUTHANGAL"
-                value={wholesaleSettingsForm.despatchFrom}
-                onChange={(e) => setWholesaleSettingsForm((p) => ({ ...p, despatchFrom: e.target.value }))}
-                sx={{ bgcolor: '#FFFFFF' }}
-              />
-            </Box>
-
-            <Box>
-              <Typography sx={{ fontSize: '11.5px', fontWeight: 700, color: '#1E293B', mb: 0.4 }}>
-                HSN Code
-              </Typography>
-              <TextField
-                fullWidth
-                size="small"
-                placeholder="e.g. 3604"
-                value={wholesaleSettingsForm.hsnCode}
-                onChange={(e) => setWholesaleSettingsForm((p) => ({ ...p, hsnCode: e.target.value }))}
-                sx={{ bgcolor: '#FFFFFF' }}
-              />
-            </Box>
-          </Box>
-        </DialogContent>
-        <DialogActions sx={{ px: 2, py: 1.2, borderTop: '1px solid #E2E8F0', bgcolor: '#FFFFFF' }}>
-          <Button
-            size="small"
-            onClick={() => setWholesaleSettingsOpen(false)}
-            sx={{ textTransform: 'none', color: '#64748B', fontWeight: 600 }}
-          >
-            Cancel
-          </Button>
-          <Button
-            size="small"
-            variant="contained"
-            disabled={savingWholesaleSettings}
-            onClick={handleSaveWholesaleSettings}
-            sx={{
-              bgcolor: '#6D28D9',
-              textTransform: 'none',
-              fontWeight: 700,
-              px: 2.5,
-              '&:hover': { bgcolor: '#5B21B6' },
-            }}
-          >
-            {savingWholesaleSettings ? 'Saving...' : 'Save Settings'}
-          </Button>
-        </DialogActions>
-      </Dialog>
+        />
+      )}
 
       {/* Direct Add Wholesale Customer Modal (Wholesale Billing Only) */}
       {isWholesale && (

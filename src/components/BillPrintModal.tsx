@@ -16,6 +16,7 @@ import CircularProgress from '@mui/material/CircularProgress';
 import { BillPrintTemplate, type BillPrintData } from './BillPrintTemplate';
 import { WholesaleBillPrintTemplate } from './WholesaleBillPrintTemplate';
 import { getWholesalePrintSettings } from '../utils/wholesaleSettings';
+import { getModulePrintSettings } from '../utils/modulePrintSettings';
 import { printBillDirectly } from '../utils/printUtils';
 import { shareBillViaWhatsApp, downloadBillAsPdf } from '../utils/pdfShareUtils';
 
@@ -36,9 +37,12 @@ export const BillPrintModal: React.FC<BillPrintModalProps> = ({ open, onClose, b
     bill.isWholesale || (bill.invoiceTitle && bill.invoiceTitle.toUpperCase().includes('WHOLESALE'))
   );
   const wholesaleSettings = isWholesaleBill ? getWholesalePrintSettings() : null;
+  const estimateSettings = !isWholesaleBill ? getModulePrintSettings('estimate') : null;
   const pdfCompanyName =
     isWholesaleBill && wholesaleSettings?.companyName
       ? wholesaleSettings.companyName
+      : !isWholesaleBill && estimateSettings?.companyName
+      ? estimateSettings.companyName
       : bill.companyName || 'THULASI CRACKERS';
 
   const handleTriggerPrint = () => {

@@ -31,7 +31,7 @@ import {
   type WholesaleCustomerRecord,
   type WholesalePaymentMode,
 } from '../../services/api';
-import { WholesaleSubNavBar, type WholesaleModuleTab } from './WholesaleSubNavBar';
+import { type WholesaleModuleTab } from './WholesaleSubNavBar';
 import {
   formatDisplayDate,
   formatInr,
@@ -55,7 +55,6 @@ const PAYMENT_MODES: WholesalePaymentMode[] = [
 
 export const WholesalePaymentsPage: FC<WholesalePaymentsPageProps> = ({
   initialCustomerId,
-  onNavigateModule,
   onViewCustomerLedger,
 }) => {
   const [customers, setCustomers] = useState<WholesaleCustomerRecord[]>([]);
@@ -131,6 +130,7 @@ export const WholesalePaymentsPage: FC<WholesalePaymentsPageProps> = ({
 
   const resetForm = async () => {
     setEditingPaymentId(null);
+    setSelectedCustomer(null);
     setPaymentDate(getTodayIsoDate());
     setPaymentAmount('');
     setPaymentMode('Cash');
@@ -283,8 +283,6 @@ export const WholesalePaymentsPage: FC<WholesalePaymentsPageProps> = ({
 
   return (
     <Box sx={{ width: '100%', p: { xs: 1, sm: 1.5 }, bgcolor: '#D9E4F2', minHeight: 'calc(100vh - 70px)' }}>
-      <WholesaleSubNavBar activeModule="Wholesale Payments" onNavigate={onNavigateModule} />
-
       <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', lg: '420px 1fr' }, gap: 1.5, alignItems: 'start' }}>
         {/* Left: Receive Customer Payment Form */}
         <Box
@@ -327,6 +325,7 @@ export const WholesalePaymentsPage: FC<WholesalePaymentsPageProps> = ({
               </Typography>
               <Autocomplete
                 size="small"
+                openOnFocus
                 options={customers}
                 value={selectedCustomer}
                 onChange={(_, val) => setSelectedCustomer(val)}

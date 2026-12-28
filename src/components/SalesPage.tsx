@@ -37,9 +37,14 @@ import SortRoundedIcon from '@mui/icons-material/SortRounded';
 import CloseRoundedIcon from '@mui/icons-material/CloseRounded';
 import AnalyticsRoundedIcon from '@mui/icons-material/AnalyticsRounded';
 import MenuBookRoundedIcon from '@mui/icons-material/MenuBookRounded';
+import AccountBalanceRoundedIcon from '@mui/icons-material/AccountBalanceRounded';
+import AddShoppingCartRoundedIcon from '@mui/icons-material/AddShoppingCartRounded';
 import { ParticularsApi } from '../services/api';
 import { AnalyticsReportView } from './AnalyticsReportView';
 import { DayBookView } from './DayBookView';
+import { PurchaseReportView } from './PurchaseReportView';
+import { WholesaleLedgerPage } from './wholesale/WholesaleLedgerPage';
+import { WholesaleOutstandingPage } from './wholesale/WholesaleOutstandingPage';
 import { BillPrintModal } from './BillPrintModal';
 import type { BillPrintData } from './BillPrintTemplate';
 import { DuplicateBillModal } from './DuplicateBillModal';
@@ -54,8 +59,14 @@ import {
 } from '../utils/yearContext';
 import { getSelectedBillYear } from '../utils/billYearUtils';
 
+type ReportSubTab = 'day-book' | 'sales-bill' | 'wholesale-ledger' | 'wholesale-outstanding' | 'purchase-report' | 'analytics';
+
 interface SalesPageProps {
-  initialSubTab?: 'day-book' | 'sales-bill' | 'analytics';
+  initialSubTab?: ReportSubTab;
+  initialWholesaleCustomerId?: string;
+  onSelectReportNavTab?: (tab: 'Day Book' | 'Reports' | 'Wholesale Ledger' | 'Wholesale Outstanding' | 'Purchase Report' | 'Analytics Report') => void;
+  onViewWholesaleLedger?: (customerId: string) => void;
+  onReceiveWholesalePayment?: (customerId: string) => void;
   onNewEstimate?: () => void;
   onNewQuotation?: () => void;
   onEditBill?: (bill: any) => void;
@@ -64,12 +75,30 @@ interface SalesPageProps {
 type SortField = 'billNo' | 'date' | 'customerName' | 'total' | 'products' | 'sNo';
 type SortOrder = 'asc' | 'desc';
 
-export const SalesPage: FC<SalesPageProps> = ({ initialSubTab, onNewEstimate, onNewQuotation, onEditBill }) => {
-  const [activeReportTab, setActiveReportTab] = useState<'day-book' | 'sales-bill' | 'analytics'>(() => {
+export const SalesPage: FC<SalesPageProps> = ({
+  initialSubTab,
+  initialWholesaleCustomerId,
+  onSelectReportNavTab,
+  onViewWholesaleLedger,
+  onReceiveWholesalePayment,
+  onNewEstimate,
+  onNewQuotation,
+  onEditBill,
+}) => {
+  const [activeReportTab, setActiveReportTab] = useState<ReportSubTab>(() => {
     if (initialSubTab) return initialSubTab;
     try {
       const saved = localStorage.getItem('thulasi_reports_subtab');
-      if (saved === 'day-book' || saved === 'analytics' || saved === 'sales-bill') return saved;
+      if (
+        saved === 'day-book' ||
+        saved === 'analytics' ||
+        saved === 'sales-bill' ||
+        saved === 'wholesale-ledger' ||
+        saved === 'wholesale-outstanding' ||
+        saved === 'purchase-report'
+      ) {
+        return saved;
+      }
     } catch {}
     return 'sales-bill';
   });
@@ -83,11 +112,22 @@ export const SalesPage: FC<SalesPageProps> = ({ initialSubTab, onNewEstimate, on
     }
   }, [initialSubTab]);
 
-  const handleReportTabSwitch = (tab: 'day-book' | 'sales-bill' | 'analytics') => {
+  const handleReportTabSwitch = (tab: ReportSubTab) => {
     setActiveReportTab(tab);
     try {
       localStorage.setItem('thulasi_reports_subtab', tab);
     } catch {}
+    if (onSelectReportNavTab) {
+      const navMap: Record<ReportSubTab, 'Day Book' | 'Reports' | 'Wholesale Ledger' | 'Wholesale Outstanding' | 'Purchase Report' | 'Analytics Report'> = {
+        'day-book': 'Day Book',
+        'sales-bill': 'Reports',
+        'wholesale-ledger': 'Wholesale Ledger',
+        'wholesale-outstanding': 'Wholesale Outstanding',
+        'purchase-report': 'Purchase Report',
+        analytics: 'Analytics Report',
+      };
+      onSelectReportNavTab(navMap[tab]);
+    }
   };
 
   const [storeSettings, setStoreSettings] = useState(() => getStoredSettings());
@@ -368,6 +408,8 @@ export const SalesPage: FC<SalesPageProps> = ({ initialSubTab, onNewEstimate, on
       subtotal: bill.subtotal || bill.amount,
       amount: String(bill.amount || bill.total || '0'),
       total: String(bill.total || '0'),
+      paidAmount: bill.paidAmount,
+      applyGst: bill.applyGst,
       isWholesale: bill.billType === 'WHOLESALE',
       priceMap: bill.priceMap || '',
       invoiceTitle: bill.billType === 'WHOLESALE' ? 'WHOLESALE ESTIMATE' : undefined,
@@ -729,6 +771,8 @@ export const SalesPage: FC<SalesPageProps> = ({ initialSubTab, onNewEstimate, on
               fontWeight: activeReportTab === 'day-book' ? 800 : 600,
               textTransform: 'none',
               borderRadius: '4px',
+              whiteSpace: 'nowrap',
+              flexShrink: 0,
               bgcolor: activeReportTab === 'day-book' ? '#1E40AF' : '#FFFFFF',
               color: activeReportTab === 'day-book' ? '#FFFFFF' : '#334155',
               border: `1px solid ${activeReportTab === 'day-book' ? '#1E40AF' : '#CBD5E1'}`,
@@ -749,6 +793,8 @@ export const SalesPage: FC<SalesPageProps> = ({ initialSubTab, onNewEstimate, on
               fontWeight: activeReportTab === 'sales-bill' ? 800 : 600,
               textTransform: 'none',
               borderRadius: '4px',
+              whiteSpace: 'nowrap',
+              flexShrink: 0,
               bgcolor: activeReportTab === 'sales-bill' ? '#1E40AF' : '#FFFFFF',
               color: activeReportTab === 'sales-bill' ? '#FFFFFF' : '#334155',
               border: `1px solid ${activeReportTab === 'sales-bill' ? '#1E40AF' : '#CBD5E1'}`,
@@ -756,6 +802,72 @@ export const SalesPage: FC<SalesPageProps> = ({ initialSubTab, onNewEstimate, on
             }}
           >
             Sales Bill
+          </Button>
+
+          <Button
+            size="small"
+            startIcon={<ReceiptLongRoundedIcon sx={{ fontSize: 15 }} />}
+            onClick={() => handleReportTabSwitch('wholesale-ledger')}
+            sx={{
+              height: '28px',
+              px: 1.5,
+              fontSize: '12px',
+              fontWeight: activeReportTab === 'wholesale-ledger' ? 800 : 600,
+              textTransform: 'none',
+              borderRadius: '4px',
+              whiteSpace: 'nowrap',
+              flexShrink: 0,
+              bgcolor: activeReportTab === 'wholesale-ledger' ? '#1E40AF' : '#FFFFFF',
+              color: activeReportTab === 'wholesale-ledger' ? '#FFFFFF' : '#334155',
+              border: `1px solid ${activeReportTab === 'wholesale-ledger' ? '#1E40AF' : '#CBD5E1'}`,
+              '&:hover': { bgcolor: activeReportTab === 'wholesale-ledger' ? '#1E3A8A' : '#EFF6FF' },
+            }}
+          >
+            Customer Ledger
+          </Button>
+
+          <Button
+            size="small"
+            startIcon={<AccountBalanceRoundedIcon sx={{ fontSize: 15 }} />}
+            onClick={() => handleReportTabSwitch('wholesale-outstanding')}
+            sx={{
+              height: '28px',
+              px: 1.5,
+              fontSize: '12px',
+              fontWeight: activeReportTab === 'wholesale-outstanding' ? 800 : 600,
+              textTransform: 'none',
+              borderRadius: '4px',
+              whiteSpace: 'nowrap',
+              flexShrink: 0,
+              bgcolor: activeReportTab === 'wholesale-outstanding' ? '#1E40AF' : '#FFFFFF',
+              color: activeReportTab === 'wholesale-outstanding' ? '#FFFFFF' : '#334155',
+              border: `1px solid ${activeReportTab === 'wholesale-outstanding' ? '#1E40AF' : '#CBD5E1'}`,
+              '&:hover': { bgcolor: activeReportTab === 'wholesale-outstanding' ? '#1E3A8A' : '#EFF6FF' },
+            }}
+          >
+            Outstanding Summary
+          </Button>
+
+          <Button
+            size="small"
+            startIcon={<AddShoppingCartRoundedIcon sx={{ fontSize: 15 }} />}
+            onClick={() => handleReportTabSwitch('purchase-report')}
+            sx={{
+              height: '28px',
+              px: 1.5,
+              fontSize: '12px',
+              fontWeight: activeReportTab === 'purchase-report' ? 800 : 600,
+              textTransform: 'none',
+              borderRadius: '4px',
+              whiteSpace: 'nowrap',
+              flexShrink: 0,
+              bgcolor: activeReportTab === 'purchase-report' ? '#1E40AF' : '#FFFFFF',
+              color: activeReportTab === 'purchase-report' ? '#FFFFFF' : '#334155',
+              border: `1px solid ${activeReportTab === 'purchase-report' ? '#1E40AF' : '#CBD5E1'}`,
+              '&:hover': { bgcolor: activeReportTab === 'purchase-report' ? '#1E3A8A' : '#EFF6FF' },
+            }}
+          >
+            Purchase Report
           </Button>
 
           <Button
@@ -769,6 +881,8 @@ export const SalesPage: FC<SalesPageProps> = ({ initialSubTab, onNewEstimate, on
               fontWeight: activeReportTab === 'analytics' ? 800 : 600,
               textTransform: 'none',
               borderRadius: '4px',
+              whiteSpace: 'nowrap',
+              flexShrink: 0,
               bgcolor: activeReportTab === 'analytics' ? '#1E40AF' : '#FFFFFF',
               color: activeReportTab === 'analytics' ? '#FFFFFF' : '#334155',
               border: `1px solid ${activeReportTab === 'analytics' ? '#1E40AF' : '#CBD5E1'}`,
@@ -782,6 +896,18 @@ export const SalesPage: FC<SalesPageProps> = ({ initialSubTab, onNewEstimate, on
         {/* Content Body */}
         {activeReportTab === 'day-book' ? (
           <DayBookView />
+        ) : activeReportTab === 'wholesale-ledger' ? (
+          <WholesaleLedgerPage
+            initialCustomerId={initialWholesaleCustomerId}
+            onReceivePayment={onReceiveWholesalePayment}
+          />
+        ) : activeReportTab === 'wholesale-outstanding' ? (
+          <WholesaleOutstandingPage
+            onViewCustomerLedger={onViewWholesaleLedger}
+            onReceivePayment={onReceiveWholesalePayment}
+          />
+        ) : activeReportTab === 'purchase-report' ? (
+          <PurchaseReportView />
         ) : activeReportTab === 'analytics' ? (
           <AnalyticsReportView />
         ) : (
@@ -1066,7 +1192,7 @@ export const SalesPage: FC<SalesPageProps> = ({ initialSubTab, onNewEstimate, on
                     {/* Actions */}
                     <TableCell
                       align="center"
-                      sx={{ width: '220px', fontWeight: 700, bgcolor: '#DCE7F5', color: '#0F172A', fontSize: '12px' }}
+                      sx={{ width: '165px', fontWeight: 700, bgcolor: '#DCE7F5', color: '#0F172A', fontSize: '12px' }}
                     >
                       Actions
                     </TableCell>
@@ -1213,104 +1339,80 @@ export const SalesPage: FC<SalesPageProps> = ({ initialSubTab, onNewEstimate, on
                           {/* Actions */}
                           <TableCell align="center">
                             <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 0.5 }}>
-                              {/* VIEW DATA / ITEMS BUTTON ("particular bill mattum data edukura marii") */}
-                              <Tooltip title="View full bill line items & data breakdown">
-                                <Button
+                              {/* VIEW DATA / ITEMS BUTTON */}
+                              <Tooltip title="View Data">
+                                <IconButton
                                   size="small"
                                   onClick={() => handleOpenDetailsModal(bill)}
-                                  startIcon={<VisibilityRoundedIcon sx={{ fontSize: 13 }} />}
                                   sx={{
-                                    height: '24px',
-                                    px: 0.8,
-                                    py: 0,
+                                    p: 0.4,
                                     bgcolor: '#FEF3C7',
                                     border: '1px solid #F59E0B',
                                     color: '#92400E',
-                                    fontSize: '11px',
-                                    fontWeight: 700,
-                                    textTransform: 'none',
-                                    borderRadius: '2px',
+                                    borderRadius: '3px',
                                     '&:hover': { bgcolor: '#FDE68A' },
                                   }}
                                 >
-                                  Data
-                                </Button>
+                                  <VisibilityRoundedIcon sx={{ fontSize: 15 }} />
+                                </IconButton>
                               </Tooltip>
 
                               {/* Print Button */}
                               <Tooltip title="View & Print Bill">
-                                <Button
+                                <IconButton
                                   size="small"
                                   onClick={() => handleOpenPrintBillModal(bill)}
-                                  startIcon={<PrintOutlinedIcon sx={{ fontSize: 13 }} />}
                                   sx={{
-                                    height: '24px',
-                                    px: 0.8,
-                                    py: 0,
+                                    p: 0.4,
                                     bgcolor: '#EFF6FF',
                                     border: '1px solid #BFDBFE',
                                     color: '#1E40AF',
-                                    fontSize: '11px',
-                                    fontWeight: 700,
-                                    textTransform: 'none',
-                                    borderRadius: '2px',
+                                    borderRadius: '3px',
                                     '&:hover': { bgcolor: '#DBEAFE' },
                                   }}
                                 >
-                                  Print
-                                </Button>
+                                  <PrintOutlinedIcon sx={{ fontSize: 15 }} />
+                                </IconButton>
                               </Tooltip>
 
                               {/* Duplicate to Multiple Customers Button */}
                               <Tooltip title="Duplicate for Multiple Customers">
-                                <Button
+                                <IconButton
                                   size="small"
                                   onClick={() => {
                                     setBillToDuplicate(bill);
                                     setDuplicateModalOpen(true);
                                   }}
-                                  startIcon={<ContentCopyRoundedIcon sx={{ fontSize: 13 }} />}
                                   sx={{
-                                    height: '24px',
-                                    px: 0.8,
-                                    py: 0,
+                                    p: 0.4,
                                     bgcolor: '#ECFDF5',
                                     border: '1px solid #A7F3D0',
                                     color: '#047857',
-                                    fontSize: '11px',
-                                    fontWeight: 700,
-                                    textTransform: 'none',
-                                    borderRadius: '2px',
+                                    borderRadius: '3px',
                                     '&:hover': { bgcolor: '#D1FAE5' },
                                   }}
                                 >
-                                  Duplicate
-                                </Button>
+                                  <ContentCopyRoundedIcon sx={{ fontSize: 15 }} />
+                                </IconButton>
                               </Tooltip>
 
                               {/* Edit Button */}
                               {onEditBill && (
-                                <Tooltip title="Edit Estimate Bill">
-                                  <Button
+                                <Tooltip title="Edit Bill">
+                                  <IconButton
                                     size="small"
                                     onClick={() => onEditBill(bill)}
-                                    startIcon={<EditRoundedIcon sx={{ fontSize: 13 }} />}
                                     sx={{
-                                      height: '24px',
-                                      px: 0.8,
-                                      py: 0,
+                                      p: 0.4,
                                       bgcolor: '#EDF4FB',
                                       border: '1px solid #94A3B8',
                                       color: '#0F172A',
-                                      fontSize: '11px',
-                                      fontWeight: 700,
-                                      textTransform: 'none',
-                                      borderRadius: '2px',
+                                      borderRadius: '3px',
                                       '&:hover': { bgcolor: '#D9E4F2' },
                                     }}
                                   >
-                                    Edit
-                                  </Button>
+                                    <EditRoundedIcon sx={{ fontSize: 15 }} />
+                                  </IconButton>
                                 </Tooltip>
                               )}
 
@@ -1323,12 +1425,12 @@ export const SalesPage: FC<SalesPageProps> = ({ initialSubTab, onNewEstimate, on
                                     color: '#DC2626',
                                     bgcolor: '#FEF2F2',
                                     border: '1px solid #FECACA',
-                                    borderRadius: '2px',
-                                    p: 0.3,
+                                    borderRadius: '3px',
+                                    p: 0.4,
                                     '&:hover': { bgcolor: '#DC2626', color: '#FFFFFF' },
                                   }}
                                 >
-                                  <DeleteOutlineRoundedIcon sx={{ fontSize: 13 }} />
+                                  <DeleteOutlineRoundedIcon sx={{ fontSize: 15 }} />
                                 </IconButton>
                               </Tooltip>
                             </Box>

@@ -12,8 +12,13 @@ import {
   CircularProgress,
   Chip,
   IconButton,
+  Tooltip,
   Snackbar,
   Alert,
+  Dialog,
+  DialogTitle,
+  DialogContent,
+  DialogActions,
 } from '@mui/material';
 import AccountBalanceRoundedIcon from '@mui/icons-material/AccountBalanceRounded';
 import ReceiptLongRoundedIcon from '@mui/icons-material/ReceiptLongRounded';
@@ -21,15 +26,21 @@ import PaymentsRoundedIcon from '@mui/icons-material/PaymentsRounded';
 import RefreshRoundedIcon from '@mui/icons-material/RefreshRounded';
 import FileDownloadRoundedIcon from '@mui/icons-material/FileDownloadRounded';
 import PrintOutlinedIcon from '@mui/icons-material/PrintOutlined';
+import VisibilityRoundedIcon from '@mui/icons-material/VisibilityRounded';
+import CloseRoundedIcon from '@mui/icons-material/CloseRounded';
 import SearchRoundedIcon from '@mui/icons-material/SearchRounded';
 import ClearRoundedIcon from '@mui/icons-material/ClearRounded';
 import * as XLSX from 'xlsx';
+// @ts-ignore
+import html2pdf from 'html2pdf.js';
 import {
   WholesaleCustomersApi,
+  WholesaleLedgerApi,
+  type WholesaleCustomerLedgerResponse,
   type WholesaleCustomerRecord,
   type WholesaleOutstandingSummaryResponse,
 } from '../../services/api';
-import { WholesaleSubNavBar, type WholesaleModuleTab } from './WholesaleSubNavBar';
+import { type WholesaleModuleTab } from './WholesaleSubNavBar';
 import {
   formatDisplayDate,
   formatInr,
@@ -45,7 +56,6 @@ interface WholesaleOutstandingPageProps {
 }
 
 export const WholesaleOutstandingPage: FC<WholesaleOutstandingPageProps> = ({
-  onNavigateModule,
   onViewCustomerLedger,
   onReceivePayment,
 }) => {
@@ -58,6 +68,13 @@ export const WholesaleOutstandingPage: FC<WholesaleOutstandingPageProps> = ({
     message: '',
     severity: 'success',
   });
+
+  // View Modal & Direct Download State
+  const [viewModalOpen, setViewModalOpen] = useState(false);
+  const [loadingView, setLoadingView] = useState(false);
+  const [viewLedgerData, setViewLedgerData] = useState<WholesaleCustomerLedgerResponse | null>(null);
+  const [selectedViewCustomer, setSelectedViewCustomer] = useState<WholesaleCustomerRecord | null>(null);
+  const [downloadingCustomerId, setDownloadingCustomerId] = useState<string | null>(null);
 
   const loadSummary = async () => {
     setLoading(true);
@@ -237,12 +254,135 @@ export const WholesaleOutstandingPage: FC<WholesaleOutstandingPageProps> = ({
     setTimeout(() => win.print(), 300);
   };
 
+  const handleViewCustomerDetails = async (customer: WholesaleCustomerRecord) => {
+    setSelectedViewCustomer(customer);
+    setViewLedgerData(null);
+    setViewModalOpen(true);
+    setLoadingView(true);
+    try {
+      const ledger = await WholesaleLedgerApi.getLedger({ customerId: customer._id, range: 'all' });
+      setViewLedgerData(ledger);
+    } catch (err: any) {
+      setToast({
+        open: true,
+        message: err?.message || 'Failed to load customer outstanding details.',
+        severity: 'error',
+      });
+    } finally {
+      setLoadingView(false);
+    }
+  };
+
+  const handleDownloadCustomerStatement = async (
+    customer: WholesaleCustomerRecord,
+    preloadedLedger?: WholesaleCustomerLedgerResponse | null
+  ) => {
+    setDownloadingCustomerId(customer._id);
+    try {
+      const ledger =
+        preloadedLedger ||
+        (await WholesaleLedgerApi.getLedger({ customerId: customer._id, range: 'all' }));
+      const settings = getStoredSettings();
+      const esc = (s: any) =>
+        String(s ?? '')
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;');
+      const custName = customer.customerName || customer.companyName || customer.idCode || 'Customer';
+      const meta = getBalanceMeta(ledger?.summary?.currentOutstandingBalance ?? customer.outstandingBalance);
+
+      const txRows = (ledger?.transactions || [])
+        .map(
+          (tx, idx) => `
+            <tr>
+              <td style="text-align:center;">${idx + 1}</td>
+              <td>${esc(formatDisplayDate(tx.transactionDate))}</td>
+              <td>${esc(tx.referenceNumber || '-')}</td>
+              <td>${esc(tx.transactionType)}</td>
+              <td>${esc(tx.description || '-')}</td>
+              <td style="text-align:right; color:#B91C1C;">${tx.debitAmount > 0 ? esc(formatInr(tx.debitAmount)) : '-'}</td>
+              <td style="text-align:right; color:#15803D;">${tx.creditAmount > 0 ? esc(formatInr(tx.creditAmount)) : '-'}</td>
+              <td style="text-align:right; font-weight:700;">${esc(getBalanceMeta(tx.balanceAfterTransaction).label)}</td>
+            </tr>
+          `
+        )
+        .join('');
+
+      const container = document.createElement('div');
+      container.style.width = '760px';
+      container.style.padding = '14px';
+      container.style.backgroundColor = '#FFFFFF';
+      container.style.fontFamily = 'Arial, sans-serif';
+      container.style.fontSize = '11px';
+      container.style.color = '#0F172A';
+      container.innerHTML = `
+        <div style="border-bottom:2px solid #1E3A8A;padding-bottom:8px;margin-bottom:10px;">
+          <h2 style="margin:0;color:#1E3A8A;font-size:16px;">${esc(settings.companyName || 'THULASI CRACKERS')} – WHOLESALE OUTSTANDING STATEMENT</h2>
+          <div style="margin-top:4px;font-size:11px;color:#475569;">Generated on ${esc(formatDisplayDate(getTodayIsoDate()))}</div>
+        </div>
+        <div style="display:flex;justify-content:space-between;background:#F8FAFC;border:1px solid #CBD5E1;border-radius:4px;padding:8px 10px;margin-bottom:10px;">
+          <div>
+            <div><strong>Customer:</strong> ${esc(custName)} ${customer.idCode ? `(${esc(customer.idCode)})` : ''}</div>
+            ${customer.companyName ? `<div><strong>Company:</strong> ${esc(customer.companyName)}</div>` : ''}
+            <div><strong>Mobile:</strong> ${esc(customer.mobileNumber || '-')} | <strong>City:</strong> ${esc([customer.city, customer.state].filter(Boolean).join(', ') || '-')}</div>
+          </div>
+          <div style="text-align:right;">
+            <div><strong>Total Bills:</strong> ${esc(formatInr(ledger?.summary?.totalWholesaleBills ?? customer.totalBills ?? 0))}</div>
+            <div><strong>Total Paid:</strong> <span style="color:#15803D;">${esc(formatInr(ledger?.summary?.totalPaymentsReceived ?? customer.totalPayments ?? 0))}</span></div>
+            <div style="font-size:12px;margin-top:2px;"><strong>Outstanding:</strong> <span style="color:${meta.textColor};font-weight:800;">${esc(meta.label)}</span></div>
+          </div>
+        </div>
+        <table style="width:100%;border-collapse:collapse;font-size:10.5px;">
+          <thead>
+            <tr style="background:#1E3A8A;color:#FFFFFF;">
+              <th style="padding:5px;border:1px solid #1E3A8A;width:30px;">#</th>
+              <th style="padding:5px;border:1px solid #1E3A8A;">Date</th>
+              <th style="padding:5px;border:1px solid #1E3A8A;">Ref No</th>
+              <th style="padding:5px;border:1px solid #1E3A8A;">Type</th>
+              <th style="padding:5px;border:1px solid #1E3A8A;">Description</th>
+              <th style="padding:5px;border:1px solid #1E3A8A;text-align:right;">Debit</th>
+              <th style="padding:5px;border:1px solid #1E3A8A;text-align:right;">Credit</th>
+              <th style="padding:5px;border:1px solid #1E3A8A;text-align:right;">Balance</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${txRows || '<tr><td colspan="8" style="text-align:center;padding:12px;border:1px solid #CBD5E1;">No transactions recorded</td></tr>'}
+          </tbody>
+        </table>
+      `;
+
+      const safeFileName = `Wholesale_Outstanding_${custName.replace(/[^a-zA-Z0-9_-]/g, '_')}_${getTodayIsoDate()}.pdf`;
+      await html2pdf()
+        .set({
+          margin: [6, 6, 6, 6],
+          filename: safeFileName,
+          image: { type: 'jpeg', quality: 0.98 },
+          html2canvas: { scale: 2, backgroundColor: '#FFFFFF' },
+          jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' },
+        })
+        .from(container)
+        .save();
+
+      setToast({
+        open: true,
+        message: `Downloaded outstanding statement for "${custName}".`,
+        severity: 'success',
+      });
+    } catch (err: any) {
+      setToast({
+        open: true,
+        message: err?.message || 'Failed to download customer statement.',
+        severity: 'error',
+      });
+    } finally {
+      setDownloadingCustomerId(null);
+    }
+  };
+
   const summary = data?.summary;
 
   return (
-    <Box sx={{ width: '100%', p: { xs: 1, sm: 1.5 }, bgcolor: '#D9E4F2', minHeight: 'calc(100vh - 70px)' }}>
-      <WholesaleSubNavBar activeModule="Wholesale Outstanding" onNavigate={onNavigateModule} />
-
+    <Box sx={{ width: '100%', p: { xs: 1, sm: 1.5 }, bgcolor: '#F0F5FA' }}>
       {/* 6 Summary Cards */}
       <Box
         sx={{
@@ -541,45 +681,83 @@ export const WholesaleOutstandingPage: FC<WholesaleOutstandingPageProps> = ({
                         />
                       </TableCell>
                       <TableCell align="center" sx={{ whiteSpace: 'nowrap' }}>
-                        {onViewCustomerLedger && (
-                          <Button
-                            size="small"
-                            onClick={() => onViewCustomerLedger(c._id)}
-                            startIcon={<ReceiptLongRoundedIcon sx={{ fontSize: 13 }} />}
-                            sx={{
-                              mr: 0.6,
-                              py: 0.2,
-                              px: 0.8,
-                              fontSize: '11px',
-                              fontWeight: 700,
-                              textTransform: 'none',
-                              bgcolor: '#EFF6FF',
-                              border: '1px solid #BFDBFE',
-                              color: '#1E40AF',
-                            }}
-                          >
-                            Ledger
-                          </Button>
-                        )}
-                        {onReceivePayment && (
-                          <Button
-                            size="small"
-                            onClick={() => onReceivePayment(c._id)}
-                            startIcon={<PaymentsRoundedIcon sx={{ fontSize: 13 }} />}
-                            sx={{
-                              py: 0.2,
-                              px: 0.8,
-                              fontSize: '11px',
-                              fontWeight: 700,
-                              textTransform: 'none',
-                              bgcolor: '#F0FDF4',
-                              border: '1px solid #BBF7D0',
-                              color: '#15803D',
-                            }}
-                          >
-                            Pay
-                          </Button>
-                        )}
+                        <Box sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.5 }}>
+                          <Tooltip title="View Details" arrow>
+                            <IconButton
+                              size="small"
+                              onClick={() => handleViewCustomerDetails(c)}
+                              sx={{
+                                p: 0.45,
+                                borderRadius: '3px',
+                                bgcolor: '#FEF3C7',
+                                border: '1px solid #F59E0B',
+                                color: '#92400E',
+                                '&:hover': { bgcolor: '#FDE68A' },
+                              }}
+                            >
+                              <VisibilityRoundedIcon sx={{ fontSize: 15 }} />
+                            </IconButton>
+                          </Tooltip>
+                          <Tooltip title="Download Statement PDF" arrow>
+                            <span>
+                              <IconButton
+                                size="small"
+                                disabled={downloadingCustomerId === c._id}
+                                onClick={() => handleDownloadCustomerStatement(c)}
+                                sx={{
+                                  p: 0.45,
+                                  borderRadius: '3px',
+                                  bgcolor: '#F3E8FF',
+                                  border: '1px solid #C4B5FD',
+                                  color: '#6D28D9',
+                                  '&:hover': { bgcolor: '#E9D5FF' },
+                                }}
+                              >
+                                {downloadingCustomerId === c._id ? (
+                                  <CircularProgress size={14} color="inherit" />
+                                ) : (
+                                  <FileDownloadRoundedIcon sx={{ fontSize: 15 }} />
+                                )}
+                              </IconButton>
+                            </span>
+                          </Tooltip>
+                          {onViewCustomerLedger && (
+                            <Tooltip title="Customer Ledger" arrow>
+                              <IconButton
+                                size="small"
+                                onClick={() => onViewCustomerLedger(c._id)}
+                                sx={{
+                                  p: 0.45,
+                                  borderRadius: '3px',
+                                  bgcolor: '#EFF6FF',
+                                  border: '1px solid #BFDBFE',
+                                  color: '#1E40AF',
+                                  '&:hover': { bgcolor: '#DBEAFE' },
+                                }}
+                              >
+                                <ReceiptLongRoundedIcon sx={{ fontSize: 15 }} />
+                              </IconButton>
+                            </Tooltip>
+                          )}
+                          {onReceivePayment && (
+                            <Tooltip title="Receive Payment" arrow>
+                              <IconButton
+                                size="small"
+                                onClick={() => onReceivePayment(c._id)}
+                                sx={{
+                                  p: 0.45,
+                                  borderRadius: '3px',
+                                  bgcolor: '#F0FDF4',
+                                  border: '1px solid #BBF7D0',
+                                  color: '#15803D',
+                                  '&:hover': { bgcolor: '#DCFCE7' },
+                                }}
+                              >
+                                <PaymentsRoundedIcon sx={{ fontSize: 15 }} />
+                              </IconButton>
+                            </Tooltip>
+                          )}
+                        </Box>
                       </TableCell>
                     </TableRow>
                   );
@@ -589,6 +767,159 @@ export const WholesaleOutstandingPage: FC<WholesaleOutstandingPageProps> = ({
           </Table>
         </TableContainer>
       </Box>
+
+      {/* View Customer Outstanding Details Modal */}
+      <Dialog
+        open={viewModalOpen}
+        onClose={() => setViewModalOpen(false)}
+        maxWidth="md"
+        fullWidth
+        slotProps={{
+          paper: {
+            sx: { borderRadius: '6px', border: '1px solid #9BB3CC' },
+          },
+        }}
+      >
+        <DialogTitle
+          sx={{
+            background: 'linear-gradient(180deg, #E6F0FA 0%, #D2E4F6 100%)',
+            borderBottom: '1px solid #A8C2DC',
+            py: 1,
+            px: 2,
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+          }}
+        >
+          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+            <VisibilityRoundedIcon sx={{ fontSize: 18, color: '#1E40AF' }} />
+            <Typography sx={{ fontSize: '13.5px', fontWeight: 800, color: '#0F172A' }}>
+              Wholesale Outstanding Details –{' '}
+              {selectedViewCustomer?.customerName || selectedViewCustomer?.companyName || selectedViewCustomer?.idCode}
+            </Typography>
+          </Box>
+          <IconButton size="small" onClick={() => setViewModalOpen(false)}>
+            <CloseRoundedIcon sx={{ fontSize: 18 }} />
+          </IconButton>
+        </DialogTitle>
+
+        <DialogContent sx={{ p: 2, bgcolor: '#F8FAFC' }}>
+          {loadingView ? (
+            <Box sx={{ py: 5, display: 'flex', justifyContent: 'center' }}>
+              <CircularProgress size={28} />
+            </Box>
+          ) : selectedViewCustomer ? (
+            <>
+              {/* Customer Meta & Totals */}
+              <Box
+                sx={{
+                  display: 'grid',
+                  gridTemplateColumns: { xs: '1fr 1fr', sm: 'repeat(4, 1fr)' },
+                  gap: 1,
+                  mb: 1.5,
+                }}
+              >
+                <Box sx={{ p: 1, bgcolor: '#FFFFFF', border: '1px solid #CBD5E1', borderRadius: '4px' }}>
+                  <Typography sx={{ fontSize: '10.5px', color: '#64748B', fontWeight: 700 }}>Opening Balance</Typography>
+                  <Typography sx={{ fontSize: '14px', fontWeight: 800, color: '#0F172A' }}>
+                    {formatInr(viewLedgerData?.summary?.openingBalance ?? selectedViewCustomer.openingBalance)}
+                  </Typography>
+                </Box>
+                <Box sx={{ p: 1, bgcolor: '#FFFFFF', border: '1px solid #CBD5E1', borderRadius: '4px' }}>
+                  <Typography sx={{ fontSize: '10.5px', color: '#64748B', fontWeight: 700 }}>Wholesale Bills</Typography>
+                  <Typography sx={{ fontSize: '14px', fontWeight: 800, color: '#1E40AF' }}>
+                    {formatInr(viewLedgerData?.summary?.totalWholesaleBills ?? selectedViewCustomer.totalBills ?? 0)}
+                  </Typography>
+                </Box>
+                <Box sx={{ p: 1, bgcolor: '#FFFFFF', border: '1px solid #CBD5E1', borderRadius: '4px' }}>
+                  <Typography sx={{ fontSize: '10.5px', color: '#64748B', fontWeight: 700 }}>Total Payments</Typography>
+                  <Typography sx={{ fontSize: '14px', fontWeight: 800, color: '#15803D' }}>
+                    {formatInr(viewLedgerData?.summary?.totalPaymentsReceived ?? selectedViewCustomer.totalPayments ?? 0)}
+                  </Typography>
+                </Box>
+                <Box sx={{ p: 1, bgcolor: '#FEF2F2', border: '1px solid #FECACA', borderRadius: '4px' }}>
+                  <Typography sx={{ fontSize: '10.5px', color: '#991B1B', fontWeight: 700 }}>Outstanding</Typography>
+                  <Typography sx={{ fontSize: '14px', fontWeight: 900, color: '#B91C1C' }}>
+                    {getBalanceMeta(viewLedgerData?.summary?.currentOutstandingBalance ?? selectedViewCustomer.outstandingBalance).label}
+                  </Typography>
+                </Box>
+              </Box>
+
+              {/* Transactions History Table */}
+              <TableContainer sx={{ maxHeight: '320px', bgcolor: '#FFFFFF', border: '1px solid #CBD5E1', borderRadius: '4px' }}>
+                <Table size="small" stickyHeader>
+                  <TableHead>
+                    <TableRow>
+                      <TableCell sx={{ bgcolor: '#E2E8F0', fontWeight: 800, fontSize: '11.5px' }}>Date</TableCell>
+                      <TableCell sx={{ bgcolor: '#E2E8F0', fontWeight: 800, fontSize: '11.5px' }}>Ref No</TableCell>
+                      <TableCell sx={{ bgcolor: '#E2E8F0', fontWeight: 800, fontSize: '11.5px' }}>Type</TableCell>
+                      <TableCell sx={{ bgcolor: '#E2E8F0', fontWeight: 800, fontSize: '11.5px' }}>Description</TableCell>
+                      <TableCell align="right" sx={{ bgcolor: '#E2E8F0', fontWeight: 800, fontSize: '11.5px' }}>Debit</TableCell>
+                      <TableCell align="right" sx={{ bgcolor: '#E2E8F0', fontWeight: 800, fontSize: '11.5px' }}>Credit</TableCell>
+                      <TableCell align="right" sx={{ bgcolor: '#E2E8F0', fontWeight: 800, fontSize: '11.5px' }}>Balance</TableCell>
+                    </TableRow>
+                  </TableHead>
+                  <TableBody>
+                    {(viewLedgerData?.transactions || []).length === 0 ? (
+                      <TableRow>
+                        <TableCell colSpan={7} align="center" sx={{ py: 3, color: '#64748B', fontSize: '12px' }}>
+                          No transactions found.
+                        </TableCell>
+                      </TableRow>
+                    ) : (
+                      (viewLedgerData?.transactions || []).map((tx) => (
+                        <TableRow key={tx._id} hover sx={{ '& td': { fontSize: '11.5px' } }}>
+                          <TableCell>{formatDisplayDate(tx.transactionDate)}</TableCell>
+                          <TableCell sx={{ fontWeight: 700, color: '#1E40AF' }}>{tx.referenceNumber || '-'}</TableCell>
+                          <TableCell>{tx.transactionType}</TableCell>
+                          <TableCell>{tx.description || '-'}</TableCell>
+                          <TableCell align="right" sx={{ color: '#B91C1C', fontWeight: 600 }}>
+                            {tx.debitAmount > 0 ? formatInr(tx.debitAmount) : '-'}
+                          </TableCell>
+                          <TableCell align="right" sx={{ color: '#15803D', fontWeight: 600 }}>
+                            {tx.creditAmount > 0 ? formatInr(tx.creditAmount) : '-'}
+                          </TableCell>
+                          <TableCell align="right" sx={{ fontWeight: 700 }}>
+                            {getBalanceMeta(tx.balanceAfterTransaction).label}
+                          </TableCell>
+                        </TableRow>
+                      ))
+                    )}
+                  </TableBody>
+                </Table>
+              </TableContainer>
+            </>
+          ) : null}
+        </DialogContent>
+
+        <DialogActions sx={{ px: 2, py: 1.2, borderTop: '1px solid #E2E8F0', bgcolor: '#FFFFFF' }}>
+          {selectedViewCustomer && (
+            <Button
+              size="small"
+              variant="contained"
+              disabled={downloadingCustomerId === selectedViewCustomer._id}
+              onClick={() => handleDownloadCustomerStatement(selectedViewCustomer, viewLedgerData)}
+              startIcon={<FileDownloadRoundedIcon sx={{ fontSize: 15 }} />}
+              sx={{
+                bgcolor: '#6D28D9',
+                textTransform: 'none',
+                fontWeight: 700,
+                fontSize: '12px',
+                '&:hover': { bgcolor: '#5B21B6' },
+              }}
+            >
+              Download PDF
+            </Button>
+          )}
+          <Button
+            size="small"
+            onClick={() => setViewModalOpen(false)}
+            sx={{ textTransform: 'none', fontWeight: 700, color: '#475569' }}
+          >
+            Close
+          </Button>
+        </DialogActions>
+      </Dialog>
 
       <Snackbar
         open={toast.open}

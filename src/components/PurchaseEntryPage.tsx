@@ -28,12 +28,15 @@ import AddShoppingCartRoundedIcon from '@mui/icons-material/AddShoppingCartRound
 import VisibilityOutlinedIcon from '@mui/icons-material/VisibilityOutlined';
 import EditRoundedIcon from '@mui/icons-material/EditRounded';
 import ClearRoundedIcon from '@mui/icons-material/ClearRounded';
+import FileDownloadRoundedIcon from '@mui/icons-material/FileDownloadRounded';
+import html2pdf from 'html2pdf.js';
 import {
   ProductsApi,
   InventoryApi,
   type PurchaseEntryRecord,
   type PurchaseEntryItemPayload,
 } from '../services/api';
+import { getStoredSettings } from './SettingsPage';
 import { getActiveBillingYear, YEAR_CHANGE_EVENT } from '../utils/yearContext';
 
 const getTodayIso = () => new Date().toISOString().split('T')[0];
@@ -280,6 +283,102 @@ export const PurchaseEntryPage: FC = () => {
       window.dispatchEvent(new Event('thulasi_products_updated'));
     } catch (err: any) {
       setToast({ open: true, message: err?.message || 'Failed to delete purchase entry.', severity: 'error' });
+    }
+  };
+
+  const handleDownloadPurchase = async (entry: PurchaseEntryRecord) => {
+    try {
+      const settings = getStoredSettings();
+      const esc = (s: any) =>
+        String(s ?? '')
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;');
+      const totalCases = (entry.items || []).reduce((sum, it) => sum + (Number(it.quantity) || 0), 0);
+      const itemRows = (entry.items || [])
+        .map(
+          (it, idx) => `
+            <tr>
+              <td style="text-align:center;padding:5px;border:1px solid #CBD5E1;">${idx + 1}</td>
+              <td style="padding:5px;border:1px solid #CBD5E1;font-weight:600;">${esc(it.productName)}</td>
+              <td style="text-align:center;padding:5px;border:1px solid #CBD5E1;">${esc(it.unit || 'Case')}</td>
+              <td style="text-align:right;padding:5px;border:1px solid #CBD5E1;font-weight:700;">${Number(it.quantity || 0)}</td>
+              <td style="text-align:right;padding:5px;border:1px solid #CBD5E1;">₹${Number(it.rate || 0).toFixed(2)}</td>
+              <td style="text-align:right;padding:5px;border:1px solid #CBD5E1;font-weight:700;">₹${Number(it.amount || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}</td>
+            </tr>
+          `
+        )
+        .join('');
+
+      const container = document.createElement('div');
+      container.style.width = '760px';
+      container.style.padding = '16px';
+      container.style.backgroundColor = '#FFFFFF';
+      container.style.fontFamily = 'Arial, sans-serif';
+      container.style.fontSize = '11px';
+      container.style.color = '#0F172A';
+      container.innerHTML = `
+        <div style="border-bottom:2px solid #1E3A8A;padding-bottom:8px;margin-bottom:10px;display:flex;justify-content:space-between;align-items:flex-end;">
+          <div>
+            <h2 style="margin:0;color:#1E3A8A;font-size:16px;">${esc(settings.companyName || 'THULASI CRACKERS')}</h2>
+            <div style="font-size:11px;color:#475569;margin-top:2px;">PURCHASE ENTRY (INWARD STOCK)</div>
+          </div>
+          <div style="text-align:right;font-size:11px;color:#334155;">
+            <div><strong>Purchase #:</strong> ${esc(entry.purchaseNo)}</div>
+            <div><strong>Date:</strong> ${esc(entry.date)}</div>
+          </div>
+        </div>
+        <div style="display:flex;justify-content:space-between;background:#F8FAFC;border:1px solid #CBD5E1;border-radius:4px;padding:8px 10px;margin-bottom:12px;">
+          <div>
+            <div><strong>Supplier:</strong> ${esc(entry.supplierName)}</div>
+            <div><strong>Invoice #:</strong> ${esc(entry.invoiceNo || '-')}</div>
+          </div>
+          <div style="text-align:right;">
+            <div><strong>Destination:</strong> ${esc(entry.destination || 'Godown')}</div>
+            <div><strong>Total Cases:</strong> ${totalCases}</div>
+          </div>
+        </div>
+        <table style="width:100%;border-collapse:collapse;font-size:11px;">
+          <thead>
+            <tr style="background:#1E3A8A;color:#FFFFFF;">
+              <th style="padding:6px;border:1px solid #1E3A8A;width:34px;">#</th>
+              <th style="padding:6px;border:1px solid #1E3A8A;text-align:left;">Product Name</th>
+              <th style="padding:6px;border:1px solid #1E3A8A;">Unit</th>
+              <th style="padding:6px;border:1px solid #1E3A8A;text-align:right;">Case</th>
+              <th style="padding:6px;border:1px solid #1E3A8A;text-align:right;">Rate (₹)</th>
+              <th style="padding:6px;border:1px solid #1E3A8A;text-align:right;">Amount (₹)</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${itemRows || '<tr><td colspan="6" style="text-align:center;padding:12px;border:1px solid #CBD5E1;">No items</td></tr>'}
+            <tr style="background:#F1F5F9;font-weight:800;">
+              <td colspan="3" style="text-align:right;padding:6px;border:1px solid #CBD5E1;">Total:</td>
+              <td style="text-align:right;padding:6px;border:1px solid #CBD5E1;">${totalCases}</td>
+              <td style="padding:6px;border:1px solid #CBD5E1;"></td>
+              <td style="text-align:right;padding:6px;border:1px solid #CBD5E1;">₹${Number(entry.totalAmount || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}</td>
+            </tr>
+          </tbody>
+        </table>
+        ${entry.notes ? `<div style="margin-top:10px;font-size:11px;color:#475569;"><strong>Notes:</strong> ${esc(entry.notes)}</div>` : ''}
+      `;
+
+      const safeSupplier = (entry.supplierName || 'Supplier').replace(/[^a-zA-Z0-9_-]/g, '_');
+      const safePurch = (entry.purchaseNo || 'PUR').replace(/[^a-zA-Z0-9_-]/g, '_');
+
+      await html2pdf()
+        .set({
+          margin: [8, 8, 8, 8],
+          filename: `Purchase_${safePurch}_${safeSupplier}.pdf`,
+          image: { type: 'jpeg', quality: 0.98 },
+          html2canvas: { scale: 2, backgroundColor: '#FFFFFF' },
+          jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' },
+        })
+        .from(container)
+        .save();
+
+      setToast({ open: true, message: `Downloaded ${entry.purchaseNo} PDF.`, severity: 'success' });
+    } catch (err: any) {
+      setToast({ open: true, message: err?.message || 'Failed to download Purchase PDF.', severity: 'error' });
     }
   };
 
@@ -694,6 +793,11 @@ export const PurchaseEntryPage: FC = () => {
                               <VisibilityOutlinedIcon sx={{ fontSize: 16 }} />
                             </IconButton>
                           </Tooltip>
+                          <Tooltip title="Download Purchase PDF" arrow>
+                            <IconButton size="small" sx={{ color: '#15803D' }} onClick={() => handleDownloadPurchase(entry)}>
+                              <FileDownloadRoundedIcon sx={{ fontSize: 16 }} />
+                            </IconButton>
+                          </Tooltip>
                           <Tooltip title="Edit Purchase Entry" arrow>
                             <IconButton size="small" sx={{ color: '#0369A1' }} onClick={() => handleEditPurchase(entry)}>
                               <EditRoundedIcon sx={{ fontSize: 16 }} />
@@ -841,15 +945,26 @@ export const PurchaseEntryPage: FC = () => {
         </DialogContent>
         <DialogActions sx={{ px: 2, py: 1, bgcolor: '#EDF2F7', borderTop: '1px solid #CBD5E1' }}>
           {detailsEntry && (
-            <Button
-              size="small"
-              variant="outlined"
-              startIcon={<EditRoundedIcon sx={{ fontSize: 14 }} />}
-              onClick={() => handleEditPurchase(detailsEntry)}
-              sx={{ textTransform: 'none', fontWeight: 700, borderColor: '#0369A1', color: '#0369A1' }}
-            >
-              Edit Entry
-            </Button>
+            <>
+              <Button
+                size="small"
+                variant="outlined"
+                startIcon={<FileDownloadRoundedIcon sx={{ fontSize: 14 }} />}
+                onClick={() => handleDownloadPurchase(detailsEntry)}
+                sx={{ textTransform: 'none', fontWeight: 700, borderColor: '#15803D', color: '#15803D' }}
+              >
+                Download PDF
+              </Button>
+              <Button
+                size="small"
+                variant="outlined"
+                startIcon={<EditRoundedIcon sx={{ fontSize: 14 }} />}
+                onClick={() => handleEditPurchase(detailsEntry)}
+                sx={{ textTransform: 'none', fontWeight: 700, borderColor: '#0369A1', color: '#0369A1' }}
+              >
+                Edit Entry
+              </Button>
+            </>
           )}
           <Button
             size="small"

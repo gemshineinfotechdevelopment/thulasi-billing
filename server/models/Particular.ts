@@ -47,6 +47,7 @@ export interface IParticular extends Document {
   products: IParticularProductItem[];
   // GST Specific Fields
   priceMap?: string;
+  applyGst?: boolean;
   billType?: 'REGULAR' | 'GST' | 'QUOTATION' | 'ESTIMATE' | string;
   isConverted?: boolean;
   convertedBillNo?: string;
@@ -131,6 +132,7 @@ const ParticularSchema: Schema = new Schema(
     products: [ParticularProductItemSchema],
     // GST & Document Specific Fields
     priceMap: { type: String, default: '' },
+    applyGst: { type: Boolean },
     billType: { type: String, default: 'REGULAR' },
     isConverted: { type: Boolean, default: false },
     convertedBillNo: { type: String, default: '' },

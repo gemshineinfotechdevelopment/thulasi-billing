@@ -1,5 +1,6 @@
 import React from 'react';
 import { getStoredSettings } from './SettingsPage';
+import { getModulePrintSettings, MODULE_SETTINGS_KEYS } from '../utils/modulePrintSettings';
 import { numberToIndianWords } from '../utils/numberToWords';
 
 export interface BillPrintProduct {
@@ -60,6 +61,7 @@ export interface BillPrintData {
   pdfData?: string;
   pdfUrl?: string;
   priceMap?: string;
+  applyGst?: boolean;
   isEstimate?: boolean;
   isWholesale?: boolean;
   title?: string;
@@ -219,6 +221,7 @@ export const paginateProducts = (products: BillPrintProduct[]): BillPrintProduct
 
 export const BillPrintTemplate: React.FC<BillPrintTemplateProps> = ({ bill }) => {
   const [storeSettings, setStoreSettings] = React.useState(() => getStoredSettings());
+  const [estimateSettings, setEstimateSettings] = React.useState(() => getModulePrintSettings('estimate'));
   const [activeMasterPriceMap, setActiveMasterPriceMap] = React.useState<string>(() => {
     try {
       return localStorage.getItem('thulasi_selected_pricemap_name') || '';
@@ -230,6 +233,7 @@ export const BillPrintTemplate: React.FC<BillPrintTemplateProps> = ({ bill }) =>
   React.useEffect(() => {
     const handleSettingsUpdate = () => {
       setStoreSettings(getStoredSettings());
+      setEstimateSettings(getModulePrintSettings('estimate'));
     };
     const handlePriceMapSelectionUpdate = () => {
       try {
@@ -237,36 +241,62 @@ export const BillPrintTemplate: React.FC<BillPrintTemplateProps> = ({ bill }) =>
       } catch {}
     };
     window.addEventListener('thulasi_settings_updated', handleSettingsUpdate);
+    window.addEventListener(MODULE_SETTINGS_KEYS.estimate.eventName, handleSettingsUpdate);
     window.addEventListener('thulasi_pricemaps_updated', handlePriceMapSelectionUpdate);
     window.addEventListener('thulasi_selected_pricemap_changed', handlePriceMapSelectionUpdate);
     return () => {
       window.removeEventListener('thulasi_settings_updated', handleSettingsUpdate);
+      window.removeEventListener(MODULE_SETTINGS_KEYS.estimate.eventName, handleSettingsUpdate);
       window.removeEventListener('thulasi_pricemaps_updated', handlePriceMapSelectionUpdate);
       window.removeEventListener('thulasi_selected_pricemap_changed', handlePriceMapSelectionUpdate);
     };
   }, []);
 
-  // Header Details
+  // Header Details (Prioritize Estimate Print Settings when configured)
   const companyNameLine1 =
-    (storeSettings.companyName && storeSettings.companyName !== 'General' && storeSettings.companyName !== 'false'
+    (estimateSettings.companyName.trim()
+      ? estimateSettings.companyName.trim()
+      : storeSettings.companyName && storeSettings.companyName !== 'General' && storeSettings.companyName !== 'false'
       ? storeSettings.companyName
       : bill.companyName && bill.companyName !== 'General' && bill.companyName !== 'false'
       ? bill.companyName
       : 'THULASI CRACKERS').toUpperCase();
 
-  const companySubtitle = (bill.priceMap || activeMasterPriceMap || '').trim();
-  const companyAddressLine1 = '2/A13-14, SIVAKASI-VIRUDHUNAGAR MAIN ROAD,';
-  const companyAddressLine2 = 'THIRUTHANGAL, SIVAKASI - 626130.';
+  const companySubtitle = (bill.priceMap || activeMasterPriceMap || estimateSettings.tagline || '').trim();
+  const estAddrLines = estimateSettings.address.trim()
+    ? estimateSettings.address.split('\n').map((l) => l.trim()).filter(Boolean)
+    : [];
+  const companyAddressLine1 = estAddrLines[0] || '2/A13-14, SIVAKASI-VIRUDHUNAGAR MAIN ROAD,';
+  const companyAddressLine2 = estAddrLines.slice(1).join(', ') || (estAddrLines.length > 0 ? '' : 'THIRUTHANGAL, SIVAKASI - 626130.');
 
   const companyPhones =
-    storeSettings.phone && storeSettings.phone.trim() !== ''
+    estimateSettings.phone.trim() ||
+    (storeSettings.phone && storeSettings.phone.trim() !== ''
       ? storeSettings.phone
-      : '+91 96292 85344, 97900 62612';
+      : '+91 96292 85344, 97900 62612');
 
   const companyEmail =
-    storeSettings.email && storeSettings.email.trim() !== ''
+    estimateSettings.email.trim() ||
+    (storeSettings.email && storeSettings.email.trim() !== ''
       ? storeSettings.email
-      : 'crackersbazarsivakasi@gmail.com';
+      : 'crackersbazarsivakasi@gmail.com');
+
+  const isGstApplied =
+    bill.applyGst === true ||
+    parseFloat(String(bill.igstTotal || 0).replace(/,/g, '')) > 0 ||
+    parseFloat(String(bill.cgstTotal || 0).replace(/,/g, '')) > 0 ||
+    parseFloat(String(bill.sgstTotal || 0).replace(/,/g, '')) > 0 ||
+    parseFloat(String(bill.tax || 0).replace(/,/g, '')) > 0;
+
+  const companyGstinDisplay = isGstApplied
+    ? (estimateSettings.gstin.trim() || storeSettings.gstin || '').toUpperCase()
+    : '';
+  const gstTaxNum = isGstApplied ? (parseFloat(String(bill.tax || 0).replace(/,/g, '')) || 0) : 0;
+  const gstTaxLabel =
+    bill.taxType === 'CGST_SGST'
+      ? `CGST (${bill.cgstPercent || 0}%) + SGST (${bill.sgstPercent || 0}%)`
+      : `IGST (${bill.igstPercent || bill.taxPercent || bill.gstRate || 18}%)`;
+  const paidNum = Math.max(0, parseFloat(String(bill.paidAmount || 0).replace(/,/g, '')) || 0);
 
   // Subtotal Calculation
   const products = bill.products || [];
@@ -472,16 +502,31 @@ export const BillPrintTemplate: React.FC<BillPrintTemplateProps> = ({ bill }) =>
                       >
                         {companyAddressLine1}
                       </div>
-                      <div
-                        style={{
-                          fontSize: '11.5px',
-                          fontWeight: 700,
-                          lineHeight: 1.25,
-                          color: '#000000',
-                        }}
-                      >
-                        {companyAddressLine2}
-                      </div>
+                      {companyAddressLine2 && (
+                        <div
+                          style={{
+                            fontSize: '11.5px',
+                            fontWeight: 700,
+                            lineHeight: 1.25,
+                            color: '#000000',
+                          }}
+                        >
+                          {companyAddressLine2}
+                        </div>
+                      )}
+                      {companyGstinDisplay && (
+                        <div
+                          style={{
+                            fontSize: '11px',
+                            fontWeight: 700,
+                            lineHeight: 1.25,
+                            marginTop: '2px',
+                            color: '#000000',
+                          }}
+                        >
+                          GSTIN : {companyGstinDisplay}
+                        </div>
+                      )}
                     </div>
 
                     {/* Right 30%: Contact Information */}
@@ -851,12 +896,20 @@ export const BillPrintTemplate: React.FC<BillPrintTemplateProps> = ({ bill }) =>
                         {/* Cols 1, 2, 3, 4: Empty space spanning S.No., Code, Product, Qty */}
                         <td
                           colSpan={4}
-                          rowSpan={4}
+                          rowSpan={4 + (isGstApplied && gstTaxNum > 0 ? 1 : 0) + (paidNum > 0 ? 2 : 0)}
                           style={{
                             borderRight: '1px solid #000000',
+                            verticalAlign: 'bottom',
+                            padding: '4px 8px',
                           }}
                         >
-                          &nbsp;
+                          {isGstApplied && estimateSettings.hsnCode.trim() ? (
+                            <div style={{ fontSize: '11px', fontWeight: 700 }}>
+                              HSN CODE : {estimateSettings.hsnCode.trim()}
+                            </div>
+                          ) : (
+                            '\u00A0'
+                          )}
                         </td>
 
                         {/* Col 5: Sub Total Label */}
@@ -941,11 +994,41 @@ export const BillPrintTemplate: React.FC<BillPrintTemplateProps> = ({ bill }) =>
                         </td>
                       </tr>
 
+                      {/* Optional GST Row (when GST is applied on Estimate) */}
+                      {isGstApplied && gstTaxNum > 0 && (
+                        <tr style={{ height: '24px' }}>
+                          <td
+                            style={{
+                              borderRight: '1px solid #000000',
+                              borderBottom: '1px solid #000000',
+                              textAlign: 'center',
+                              fontWeight: 700,
+                              padding: '2px 4px',
+                              fontSize: '12px',
+                            }}
+                          >
+                            {gstTaxLabel}
+                          </td>
+                          <td
+                            style={{
+                              borderBottom: '1px solid #000000',
+                              textAlign: 'right',
+                              fontWeight: 700,
+                              paddingRight: '10px',
+                              fontSize: '12px',
+                            }}
+                          >
+                            {formatCurrency(gstTaxNum)}
+                          </td>
+                        </tr>
+                      )}
+
                       {/* Row 4: Net Amount */}
                       <tr style={{ height: '26px' }}>
                         <td
                           style={{
                             borderRight: '1px solid #000000',
+                            borderBottom: paidNum > 0 ? '1px solid #000000' : undefined,
                             textAlign: 'center',
                             fontWeight: 800,
                             padding: '2px 4px',
@@ -956,6 +1039,7 @@ export const BillPrintTemplate: React.FC<BillPrintTemplateProps> = ({ bill }) =>
                         </td>
                         <td
                           style={{
+                            borderBottom: paidNum > 0 ? '1px solid #000000' : undefined,
                             textAlign: 'right',
                             fontWeight: 800,
                             fontSize: '15px',
@@ -965,6 +1049,60 @@ export const BillPrintTemplate: React.FC<BillPrintTemplateProps> = ({ bill }) =>
                           {formatCurrency(grandTotalNum)}
                         </td>
                       </tr>
+
+                      {/* Optional Paid / Balance rows */}
+                      {paidNum > 0 && (
+                        <>
+                          <tr style={{ height: '22px' }}>
+                            <td
+                              style={{
+                                borderRight: '1px solid #000000',
+                                borderBottom: '1px solid #000000',
+                                textAlign: 'center',
+                                fontWeight: 700,
+                                padding: '2px 4px',
+                                fontSize: '12px',
+                              }}
+                            >
+                              Paid Amount
+                            </td>
+                            <td
+                              style={{
+                                borderBottom: '1px solid #000000',
+                                textAlign: 'right',
+                                fontWeight: 700,
+                                paddingRight: '10px',
+                                fontSize: '12px',
+                              }}
+                            >
+                              {formatCurrency(paidNum)}
+                            </td>
+                          </tr>
+                          <tr style={{ height: '22px' }}>
+                            <td
+                              style={{
+                                borderRight: '1px solid #000000',
+                                textAlign: 'center',
+                                fontWeight: 700,
+                                padding: '2px 4px',
+                                fontSize: '12px',
+                              }}
+                            >
+                              Balance Due
+                            </td>
+                            <td
+                              style={{
+                                textAlign: 'right',
+                                fontWeight: 700,
+                                paddingRight: '10px',
+                                fontSize: '12px',
+                              }}
+                            >
+                              {formatCurrency(Math.max(0, grandTotalNum - paidNum))}
+                            </td>
+                          </tr>
+                        </>
+                      )}
                     </>
                   )}
                 </tbody>

@@ -12,11 +12,10 @@ import { ParticularsPage } from './components/ParticularsPage';
 import { WholesalePage } from './components/WholesalePage';
 import { WholesaleCustomersPage } from './components/wholesale/WholesaleCustomersPage';
 import { WholesalePaymentsPage } from './components/wholesale/WholesalePaymentsPage';
-import { WholesaleLedgerPage } from './components/wholesale/WholesaleLedgerPage';
-import { WholesaleOutstandingPage } from './components/wholesale/WholesaleOutstandingPage';
 import { PurchaseEntryPage } from './components/PurchaseEntryPage';
+import { PurchasePaymentsPage } from './components/PurchasePaymentsPage';
 import { CashEntryPage } from './components/CashEntryPage';
-import { JournalEntryPage } from './components/JournalEntryPage';
+// import { JournalEntryPage } from './components/JournalEntryPage';
 // import { QuotationPage } from './components/QuotationPage';
 import { GstBillPage } from './components/GstBillPage';
 import { DespatchPage } from './components/DespatchPage';
@@ -24,6 +23,7 @@ import { DespatchPage } from './components/DespatchPage';
 // import { ChitsPage } from './components/chits/ChitsPage';
 import { SettingsPage, getStoredSettings, DEFAULT_COMPANY_SETTINGS } from './components/SettingsPage';
 import { SettingsApi } from './services/api';
+import { syncModulePrintSettingsFromRemote } from './utils/modulePrintSettings';
 import { YearRestrictionDialog } from './components/YearRestrictionDialog';
 import { type ProductSubPage } from './types/productSubPages';
 
@@ -39,12 +39,14 @@ const VALID_TABS = [
   'Wholesale Outstanding',
   'Reports',
   'Day Book',
+  'Purchase Report',
   'Analytics Report',
   'Purchase Entry',
+  'Purchase Payments',
   'Estimate',
   'Wholesale',
   'Cash Entry',
-  'Journal Entry',
+  // 'Journal Entry',
   'Product',
   // 'Quotation',
   // 'Categories',
@@ -162,29 +164,7 @@ function App() {
             licNo: data.licNo || DEFAULT_COMPANY_SETTINGS.licNo,
           };
           localStorage.setItem('thulasi_app_settings', JSON.stringify(remoteSettings));
-          if (
-            data.wholesaleCompanyName ||
-            data.wholesaleAddress ||
-            data.wholesaleGstin ||
-            data.wholesalePhone ||
-            data.wholesaleTagline ||
-            data.wholesaleDespatchFrom ||
-            data.wholesaleHsnCode
-          ) {
-            localStorage.setItem(
-              'thulasi_wholesale_print_settings',
-              JSON.stringify({
-                companyName: data.wholesaleCompanyName || '',
-                tagline: data.wholesaleTagline || '',
-                address: data.wholesaleAddress || '',
-                gstin: data.wholesaleGstin || '',
-                phone: data.wholesalePhone || '',
-                despatchFrom: data.wholesaleDespatchFrom || '',
-                hsnCode: data.wholesaleHsnCode !== undefined ? data.wholesaleHsnCode : '3604',
-              })
-            );
-            window.dispatchEvent(new Event('thulasi_wholesale_settings_updated'));
-          }
+          syncModulePrintSettingsFromRemote(data);
           window.dispatchEvent(new Event('thulasi_settings_updated'));
           updateTitle();
         }
@@ -257,6 +237,18 @@ function App() {
       setSelectedCustomerName('');
       setEditingBill(null);
     }
+    if (tab === 'Wholesale Payments' || tab === 'Wholesale Ledger') {
+      setSelectedWholesaleCustomerId('');
+    }
+  };
+
+  const openWholesaleCustomerTab = (
+    tab: 'Wholesale Payments' | 'Wholesale Ledger',
+    customerId: string
+  ) => {
+    setSelectedWholesaleCustomerId(customerId);
+    setActiveTab(tab);
+    localStorage.setItem(ACTIVE_TAB_KEY, tab);
   };
 
   const handleCustomerSelectedForEstimate = (customerName: string) => {
@@ -352,64 +344,47 @@ function App() {
             </>
           )}
 
-          {/* Wholesale Customer Management & Ledger System (Wholesale ONLY) */}
+          {/* Wholesale Customer Management & Payments System */}
           {activeTab === 'Wholesale Customers' && (
             <WholesaleCustomersPage
               onNavigateModule={(tab) => handleSelectTab(tab)}
-              onViewCustomerLedger={(cid) => {
-                setSelectedWholesaleCustomerId(cid);
-                handleSelectTab('Wholesale Ledger');
-              }}
-              onReceivePayment={(cid) => {
-                setSelectedWholesaleCustomerId(cid);
-                handleSelectTab('Wholesale Payments');
-              }}
+              onViewCustomerLedger={(cid) => openWholesaleCustomerTab('Wholesale Ledger', cid)}
+              onReceivePayment={(cid) => openWholesaleCustomerTab('Wholesale Payments', cid)}
             />
           )}
           {activeTab === 'Wholesale Payments' && (
             <WholesalePaymentsPage
               initialCustomerId={selectedWholesaleCustomerId}
               onNavigateModule={(tab) => handleSelectTab(tab)}
-              onViewCustomerLedger={(cid) => {
-                setSelectedWholesaleCustomerId(cid);
-                handleSelectTab('Wholesale Ledger');
-              }}
-            />
-          )}
-          {activeTab === 'Wholesale Ledger' && (
-            <WholesaleLedgerPage
-              initialCustomerId={selectedWholesaleCustomerId}
-              onNavigateModule={(tab) => handleSelectTab(tab)}
-              onReceivePayment={(cid) => {
-                setSelectedWholesaleCustomerId(cid);
-                handleSelectTab('Wholesale Payments');
-              }}
-            />
-          )}
-          {activeTab === 'Wholesale Outstanding' && (
-            <WholesaleOutstandingPage
-              onNavigateModule={(tab) => handleSelectTab(tab)}
-              onViewCustomerLedger={(cid) => {
-                setSelectedWholesaleCustomerId(cid);
-                handleSelectTab('Wholesale Ledger');
-              }}
-              onReceivePayment={(cid) => {
-                setSelectedWholesaleCustomerId(cid);
-                handleSelectTab('Wholesale Payments');
-              }}
+              onViewCustomerLedger={(cid) => openWholesaleCustomerTab('Wholesale Ledger', cid)}
             />
           )}
 
-          {/* Reports Tabs: Day Book, Sales Bill & Analytics Report */}
-          {(activeTab === 'Reports' || activeTab === 'Day Book' || activeTab === 'Analytics Report') && (
+          {/* Reports Tabs: Day Book, Sales Bill, Customer Ledger, Outstanding Summary, Purchase Report & Analytics Report */}
+          {(activeTab === 'Reports' ||
+            activeTab === 'Day Book' ||
+            activeTab === 'Wholesale Ledger' ||
+            activeTab === 'Wholesale Outstanding' ||
+            activeTab === 'Purchase Report' ||
+            activeTab === 'Analytics Report') && (
             <SalesPage
               initialSubTab={
                 activeTab === 'Day Book'
                   ? 'day-book'
+                  : activeTab === 'Wholesale Ledger'
+                  ? 'wholesale-ledger'
+                  : activeTab === 'Wholesale Outstanding'
+                  ? 'wholesale-outstanding'
+                  : activeTab === 'Purchase Report'
+                  ? 'purchase-report'
                   : activeTab === 'Analytics Report'
                   ? 'analytics'
                   : 'sales-bill'
               }
+              initialWholesaleCustomerId={selectedWholesaleCustomerId}
+              onSelectReportNavTab={(tab) => handleSelectTab(tab)}
+              onViewWholesaleLedger={(cid) => openWholesaleCustomerTab('Wholesale Ledger', cid)}
+              onReceiveWholesalePayment={(cid) => openWholesaleCustomerTab('Wholesale Payments', cid)}
               onNewEstimate={() => handleSelectTab('Estimate')}
               onNewQuotation={() => handleSelectTab('Estimate')}
               onEditBill={handleEditBill}
@@ -419,9 +394,10 @@ function App() {
           {/* Purchase Entry Tab */}
           {activeTab === 'Purchase Entry' && <PurchaseEntryPage />}
 
-          {/* Transaction Tabs: Cash Entry & Journal Entry */}
+          {/* Transaction Tabs: Cash Entry & Purchase Payments */}
           {activeTab === 'Cash Entry' && <CashEntryPage />}
-          {activeTab === 'Journal Entry' && <JournalEntryPage />}
+          {activeTab === 'Purchase Payments' && <PurchasePaymentsPage />}
+          {/* {activeTab === 'Journal Entry' && <JournalEntryPage />} */}
 
           {/* Estimate / Billing Tab (Adds to Sales) */}
           {activeTab === 'Estimate' && (

@@ -136,6 +136,21 @@ export const createDespatch = async (req: Request, res: Response, next: NextFunc
     }
 
     const currentYear = year || extractYearFromDate(date, new Date().getFullYear());
+    const cleanBillNo = String(billNo || '').replace(/^#+/, '').trim();
+
+    if (cleanBillNo) {
+      const duplicateDespatch = await Despatch.findOne({
+        billNo: { $regex: new RegExp(`^${escapeRegex(cleanBillNo)}$`, 'i') },
+        $or: [{ year: currentYear }, { year: String(currentYear) }],
+      }).lean();
+      if (duplicateDespatch) {
+        res.status(400).json({
+          success: false,
+          message: `Bill #${cleanBillNo} has already been despatched.`,
+        });
+        return;
+      }
+    }
 
     // Auto compute sNo if not provided
     let finalSNo = sNo;
@@ -161,7 +176,7 @@ export const createDespatch = async (req: Request, res: Response, next: NextFunc
       lrNo: (lrNo || '').trim(),
       partyNo: (partyNo || '').trim(),
       agent: (agent || '').trim(),
-      billNo: (billNo || '').trim(),
+      billNo: cleanBillNo,
       billType: billType || 'MANUAL',
       billId: billId || null,
       year: currentYear,
@@ -247,20 +262,27 @@ export const syncFromBills = async (req: Request, res: Response, next: NextFunct
     // Get current max sNo
     const existingDespatches = await Despatch.find().lean();
     const existingBillIdMap = new Map<string, any>();
+    const existingBillNoSet = new Set<string>();
     let maxSNo = 0;
 
     for (const d of existingDespatches) {
       if (d.billId) {
         existingBillIdMap.set(String(d.billId), d);
       }
+      const normNo = String(d.billNo || '').replace(/^#+/, '').trim().toLowerCase();
+      if (normNo) {
+        existingBillNoSet.add(normNo);
+      }
       const num = parseInt(String(d.sNo).replace(/\D/g, ''), 10);
       if (!isNaN(num) && num > maxSNo) maxSNo = num;
     }
 
     for (const b of bills) {
+      if (String(b.billType || '').toUpperCase() === 'QUOTATION') continue;
       const bId = String(b._id);
       const partyName = b.customerName || '';
       if (!partyName.trim()) continue;
+      const normBillNo = String(b.billNo || '').replace(/^#+/, '').trim().toLowerCase();
 
       const place = b.despatchTo || b.customerAddress || '';
       const transport = b.lorryTransport || b.transport || '';
@@ -284,9 +306,12 @@ export const syncFromBills = async (req: Request, res: Response, next: NextFunct
           billType: b.billType || 'REGULAR',
         });
         updatedCount++;
+      } else if (normBillNo && existingBillNoSet.has(normBillNo)) {
+        continue;
       } else {
         // Create new
         maxSNo++;
+        if (normBillNo) existingBillNoSet.add(normBillNo);
         await Despatch.create({
           sNo: maxSNo,
           date: b.date || new Date().toISOString().split('T')[0],

@@ -11,7 +11,6 @@ import {
   TableRow,
   CircularProgress,
   Chip,
-  Divider,
 } from '@mui/material';
 import AnalyticsRoundedIcon from '@mui/icons-material/AnalyticsRounded';
 import FilterAltRoundedIcon from '@mui/icons-material/FilterAltRounded';
@@ -126,9 +125,6 @@ export const AnalyticsReportView: FC = () => {
     month: currentMonthIso,
     year: getActiveBillingYear(),
   }));
-
-  const [activitySearch, setActivitySearch] = useState<string>('');
-  const [activityModuleFilter, setActivityModuleFilter] = useState<string>('ALL');
 
   // Raw Dataset
   const [allBills, setAllBills] = useState<any[]>([]);
@@ -492,97 +488,6 @@ export const AnalyticsReportView: FC = () => {
     return Array.from(map.values()).sort((a, b) => b.revenue - a.revenue).slice(0, 10);
   }, [filteredBills]);
 
-  // Unified Whole-Report Activity Feed
-  const unifiedActivities = useMemo(() => {
-    const rows: Array<{
-      id: string;
-      module: 'Estimate' | 'Wholesale' | 'Sales Invoice' | 'Purchase Entry' | 'Cash In' | 'Cash Out' | 'Journal Entry';
-      refNo: string;
-      dateStr: string;
-      timestamp: number;
-      party: string;
-      details: string;
-      amount: number;
-    }> = [];
-
-    for (const b of filteredBills) {
-      const dt = parseLocalDate(b.date, b.createdAt);
-      const bType = String(b.billType || '').toUpperCase();
-      const module =
-        bType === 'GST' || String(b.billNo || '').toUpperCase().startsWith('GST')
-          ? 'Sales Invoice'
-          : bType === 'WHOLESALE'
-          ? 'Wholesale'
-          : 'Estimate';
-      const amt = parseFloat(String(b.total || b.netAmount || b.amount || '0').replace(/,/g, '')) || 0;
-      const itemCount = Array.isArray(b.products) ? b.products.length : 0;
-      rows.push({
-        id: `bill-${b._id || b.id || b.billNo}`,
-        module,
-        refNo: `#${b.billNo || '-'}`,
-        dateStr: dt ? formatHumanDate(dt) : b.date || '-',
-        timestamp: dt ? dt.getTime() : 0,
-        party: b.customerName || 'Cash',
-        details: `${itemCount} items${b.paymentMode ? ` • ${b.paymentMode}` : ''}`,
-        amount: amt,
-      });
-    }
-
-    for (const p of filteredPurchases) {
-      const dt = parseLocalDate(p.date, p.createdAt);
-      rows.push({
-        id: `pur-${p._id || p.purchaseNo}`,
-        module: 'Purchase Entry',
-        refNo: p.purchaseNo,
-        dateStr: dt ? formatHumanDate(dt) : p.date || '-',
-        timestamp: dt ? dt.getTime() : 0,
-        party: p.supplierName || '-',
-        details: `${p.items?.length || 0} items • ${p.destination}`,
-        amount: Number(p.totalAmount) || 0,
-      });
-    }
-
-    for (const tx of filteredTransactions) {
-      const dt = parseLocalDate(tx.date, tx.createdAt);
-      const module =
-        tx.entryType === 'JOURNAL'
-          ? 'Journal Entry'
-          : tx.cashType === 'PAYMENT'
-          ? 'Cash Out'
-          : 'Cash In';
-      const party =
-        tx.entryType === 'JOURNAL'
-          ? `${tx.debitAccount} → ${tx.creditAccount}`
-          : tx.partyName || '-';
-      rows.push({
-        id: `tx-${tx._id || tx.voucherNo}`,
-        module,
-        refNo: tx.voucherNo,
-        dateStr: dt ? formatHumanDate(dt) : tx.date || '-',
-        timestamp: dt ? dt.getTime() : 0,
-        party,
-        details: tx.narration || tx.paymentMode || '-',
-        amount: Number(tx.amount) || 0,
-      });
-    }
-
-    return rows
-      .filter((r) => {
-        if (activityModuleFilter !== 'ALL' && r.module !== activityModuleFilter) return false;
-        if (activitySearch.trim()) {
-          const term = activitySearch.toLowerCase().trim();
-          return (
-            r.refNo.toLowerCase().includes(term) ||
-            r.party.toLowerCase().includes(term) ||
-            r.module.toLowerCase().includes(term) ||
-            r.details.toLowerCase().includes(term)
-          );
-        }
-        return true;
-      })
-      .sort((a, b) => b.timestamp - a.timestamp);
-  }, [filteredBills, filteredPurchases, filteredTransactions, activityModuleFilter, activitySearch]);
-
   const activePeriodDescription = useMemo(() => {
     const { mode, day, weekDate, month, year } = appliedFilter;
     if (mode === 'DAY') {
@@ -649,27 +554,6 @@ export const AnalyticsReportView: FC = () => {
     link.click();
     document.body.removeChild(link);
     URL.revokeObjectURL(url);
-  };
-
-  const getModuleChipStyle = (mod: string) => {
-    switch (mod) {
-      case 'Estimate':
-        return { bgcolor: '#DCFCE7', color: '#166534' };
-      case 'Wholesale':
-        return { bgcolor: '#F3E8FF', color: '#6D28D9' };
-      case 'Sales Invoice':
-        return { bgcolor: '#E0E7FF', color: '#3730A3' };
-      case 'Purchase Entry':
-        return { bgcolor: '#FEF3C7', color: '#92400E' };
-      case 'Cash In':
-        return { bgcolor: '#D1FAE5', color: '#065F46' };
-      case 'Cash Out':
-        return { bgcolor: '#FEE2E2', color: '#991B1B' };
-      case 'Journal Entry':
-        return { bgcolor: '#EDE9FE', color: '#5B21B6' };
-      default:
-        return { bgcolor: '#F1F5F9', color: '#334155' };
-    }
   };
 
   return (
@@ -854,7 +738,7 @@ export const AnalyticsReportView: FC = () => {
         </Box>
       ) : (
         <>
-          {/* Whole Business Summary KPI Cards */}
+          {/* Clean 4-Card Summary Row */}
           <Box
             sx={{
               display: 'grid',
@@ -862,105 +746,49 @@ export const AnalyticsReportView: FC = () => {
               gap: 1.2,
             }}
           >
-            {/* Card 1: Bills Debit (Whole Sale + Sales Invoice) */}
             <Box sx={{ bgcolor: '#FFFFFF', border: '1px solid #93C5FD', borderLeft: '4px solid #1E40AF', borderRadius: '4px', p: 1.3 }}>
               <Typography sx={{ fontSize: '11px', fontWeight: 700, color: '#475569', textTransform: 'uppercase' }}>
-                Whole Sale / Tax — Debit (Dr)
+                Total Sales ({metrics.totalBillsCount} Bills)
               </Typography>
-              <Typography sx={{ fontSize: '19px', fontWeight: 900, color: '#1E3A8A', my: 0.3 }}>
-                {formatInr(metrics.debitBillsTotal)}
+              <Typography sx={{ fontSize: '20px', fontWeight: 900, color: '#1E3A8A', my: 0.3 }}>
+                {formatInr(metrics.totalSales)}
               </Typography>
               <Typography sx={{ fontSize: '11px', color: '#64748B', fontWeight: 600 }}>
-                Total Sales: {formatInr(metrics.totalSales)} ({metrics.totalBillsCount} Bills)
+                Est: {formatInr(metrics.estimateTotal)} • Wh: {formatInr(metrics.wholesaleTotal)} • Inv: {formatInr(metrics.gstTotal)}
               </Typography>
             </Box>
 
-            {/* Card 2: Estimate Sales (Credit) */}
-            <Box sx={{ bgcolor: '#FFFFFF', border: '1px solid #86EFAC', borderLeft: '4px solid #16A34A', borderRadius: '4px', p: 1.3 }}>
-              <Typography sx={{ fontSize: '11px', fontWeight: 700, color: '#475569', textTransform: 'uppercase' }}>
-                Estimate Sales (Credit)
-              </Typography>
-              <Typography sx={{ fontSize: '19px', fontWeight: 900, color: '#166534', my: 0.3 }}>
-                {formatInr(metrics.estimateTotal)} Cr
-              </Typography>
-              <Typography sx={{ fontSize: '11px', color: '#64748B', fontWeight: 600 }}>
-                {metrics.estimateCount} Estimate Bills
-              </Typography>
-            </Box>
-
-            {/* Card 3: Wholesale Sales */}
-            <Box sx={{ bgcolor: '#FFFFFF', border: '1px solid #DDD6FE', borderLeft: '4px solid #7C3AED', borderRadius: '4px', p: 1.3 }}>
-              <Typography sx={{ fontSize: '11px', fontWeight: 700, color: '#475569', textTransform: 'uppercase' }}>
-                Wholesale Sales
-              </Typography>
-              <Typography sx={{ fontSize: '19px', fontWeight: 900, color: '#6D28D9', my: 0.3 }}>
-                {formatInr(metrics.wholesaleTotal)}
-              </Typography>
-              <Typography sx={{ fontSize: '11px', color: '#64748B', fontWeight: 600 }}>
-                {metrics.wholesaleCount} Bills • {metrics.wholesaleCases} Cases
-              </Typography>
-            </Box>
-
-            {/* Card 4: Sales Invoice (GST) */}
-            <Box sx={{ bgcolor: '#FFFFFF', border: '1px solid #C7D2FE', borderLeft: '4px solid #4338CA', borderRadius: '4px', p: 1.3 }}>
-              <Typography sx={{ fontSize: '11px', fontWeight: 700, color: '#475569', textTransform: 'uppercase' }}>
-                Sales Invoice (GST)
-              </Typography>
-              <Typography sx={{ fontSize: '19px', fontWeight: 900, color: '#3730A3', my: 0.3 }}>
-                {formatInr(metrics.gstTotal)}
-              </Typography>
-              <Typography sx={{ fontSize: '11px', color: '#64748B', fontWeight: 600 }}>
-                {metrics.gstCount} Invoices • GST Tax: {formatInr(metrics.gstTaxTotal)}
-              </Typography>
-            </Box>
-
-            {/* Card 5: Purchase Entry */}
             <Box sx={{ bgcolor: '#FFFFFF', border: '1px solid #FDE68A', borderLeft: '4px solid #D97706', borderRadius: '4px', p: 1.3 }}>
               <Typography sx={{ fontSize: '11px', fontWeight: 700, color: '#475569', textTransform: 'uppercase' }}>
-                Purchase Entry
+                Total Purchase ({metrics.purchaseCount})
               </Typography>
-              <Typography sx={{ fontSize: '19px', fontWeight: 900, color: '#B45309', my: 0.3 }}>
+              <Typography sx={{ fontSize: '20px', fontWeight: 900, color: '#B45309', my: 0.3 }}>
                 {formatInr(metrics.purchaseTotal)}
               </Typography>
               <Typography sx={{ fontSize: '11px', color: '#64748B', fontWeight: 600 }}>
-                {metrics.purchaseCount} Purchase Entries
+                Net (Sales − Purchase): {formatInr(metrics.netSalesMinusPurchase)}
               </Typography>
             </Box>
 
-            {/* Card 6: Cash Entry (Credit) */}
-            <Box sx={{ bgcolor: '#FFFFFF', border: '1px solid #A7F3D0', borderLeft: '4px solid #059669', borderRadius: '4px', p: 1.3 }}>
+            <Box sx={{ bgcolor: '#FFFFFF', border: '1px solid #86EFAC', borderLeft: '4px solid #059669', borderRadius: '4px', p: 1.3 }}>
               <Typography sx={{ fontSize: '11px', fontWeight: 700, color: '#475569', textTransform: 'uppercase' }}>
-                Cash Entry (Cr In / Dr Out)
+                Total Credit (Cash / Journal)
               </Typography>
-              <Typography sx={{ fontSize: '19px', fontWeight: 900, color: '#047857', my: 0.3 }}>
-                {formatInr(metrics.cashIn)} Cr
+              <Typography sx={{ fontSize: '20px', fontWeight: 900, color: '#047857', my: 0.3 }}>
+                {formatInr(metrics.creditTotal)} Cr
               </Typography>
               <Typography sx={{ fontSize: '11px', color: '#64748B', fontWeight: 600 }}>
-                In: {formatInr(metrics.cashIn)} ({metrics.cashInCount}) • Out: {formatInr(metrics.cashOut)} ({metrics.cashOutCount})
+                Cash In: {formatInr(metrics.cashIn)} • Journal: {formatInr(metrics.journalTotal)}
               </Typography>
             </Box>
 
-            {/* Card 7: Journal Entry (Credit) */}
-            <Box sx={{ bgcolor: '#FFFFFF', border: '1px solid #E9D5FF', borderLeft: '4px solid #9333EA', borderRadius: '4px', p: 1.3 }}>
-              <Typography sx={{ fontSize: '11px', fontWeight: 700, color: '#475569', textTransform: 'uppercase' }}>
-                Journal Entry (Credit)
-              </Typography>
-              <Typography sx={{ fontSize: '19px', fontWeight: 900, color: '#7E22CE', my: 0.3 }}>
-                {formatInr(metrics.journalTotal)} Cr
-              </Typography>
-              <Typography sx={{ fontSize: '11px', color: '#64748B', fontWeight: 600 }}>
-                {metrics.journalCount} Journal Vouchers
-              </Typography>
-            </Box>
-
-            {/* Card 8: Credit Calculated & Net Balance (Debit - Credit) */}
             <Box sx={{ bgcolor: '#FFFFFF', border: '1px solid #CBD5E1', borderLeft: '4px solid #0F172A', borderRadius: '4px', p: 1.3 }}>
               <Typography sx={{ fontSize: '11px', fontWeight: 700, color: '#475569', textTransform: 'uppercase' }}>
-                Balance (Debit − Credit)
+                Net Balance (Dr − Cr)
               </Typography>
               <Typography
                 sx={{
-                  fontSize: '19px',
+                  fontSize: '20px',
                   fontWeight: 900,
                   color: metrics.netDebitMinusCredit >= 0 ? '#991B1B' : '#047857',
                   my: 0.3,
@@ -969,7 +797,7 @@ export const AnalyticsReportView: FC = () => {
                 {formatInr(Math.abs(metrics.netDebitMinusCredit))} {metrics.netDebitMinusCredit >= 0 ? 'Dr' : 'Cr'}
               </Typography>
               <Typography sx={{ fontSize: '11px', color: '#64748B', fontWeight: 600 }}>
-                Total Credit: {formatInr(metrics.creditTotal)} • Net (Sales−Pur): {formatInr(metrics.netSalesMinusPurchase)}
+                Debit Bills: {formatInr(metrics.debitBillsTotal)} • Cash Out: {formatInr(metrics.cashOut)}
               </Typography>
             </Box>
           </Box>
@@ -979,14 +807,14 @@ export const AnalyticsReportView: FC = () => {
             <Box sx={{ px: 1.5, py: 0.8, bgcolor: '#EDF4FB', borderBottom: '1px solid #B0C4DE', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
               <Typography sx={{ fontSize: '12.5px', fontWeight: 800, color: '#1E3A8A' }}>
                 {appliedFilter.mode === 'DAY'
-                  ? 'Day Summary Breakdown'
+                  ? 'Day Summary'
                   : appliedFilter.mode === 'WEEK'
-                  ? 'Week Breakdown (Day by Day)'
+                  ? 'Week Summary'
                   : appliedFilter.mode === 'MONTH'
-                  ? 'Month Breakdown (Date by Date)'
+                  ? 'Month Summary'
                   : appliedFilter.year === 'ALL'
-                  ? 'All Years Breakdown'
-                  : `Year ${appliedFilter.year} Breakdown (Month by Month)`}
+                  ? 'All Years Summary'
+                  : `Year ${appliedFilter.year} Summary`}
               </Typography>
               <Typography sx={{ fontSize: '11px', fontWeight: 700, color: '#475569' }}>
                 {breakdownRows.length} {breakdownRows.length === 1 ? 'period' : 'periods'}
@@ -1005,14 +833,13 @@ export const AnalyticsReportView: FC = () => {
                     <TableCell align="right" sx={{ bgcolor: '#DCE7F5', fontWeight: 800, color: '#1E3A8A' }}>Total Sales</TableCell>
                     <TableCell align="right" sx={{ bgcolor: '#DCE7F5', fontWeight: 700, color: '#B45309' }}>Purchase</TableCell>
                     <TableCell align="right" sx={{ bgcolor: '#DCE7F5', fontWeight: 700, color: '#047857' }}>Cash In</TableCell>
-                    <TableCell align="right" sx={{ bgcolor: '#DCE7F5', fontWeight: 700, color: '#DC2626' }}>Cash Out</TableCell>
                     <TableCell align="right" sx={{ bgcolor: '#DCE7F5', fontWeight: 700, color: '#6D28D9' }}>Journal</TableCell>
                   </TableRow>
                 </TableHead>
                 <TableBody>
                   {breakdownRows.length === 0 ? (
                     <TableRow>
-                      <TableCell colSpan={10} align="center" sx={{ py: 3, color: '#64748B', fontSize: '12.5px' }}>
+                      <TableCell colSpan={9} align="center" sx={{ py: 3, color: '#64748B', fontSize: '12.5px' }}>
                         No records found for {activePeriodDescription}.
                       </TableCell>
                     </TableRow>
@@ -1030,7 +857,6 @@ export const AnalyticsReportView: FC = () => {
                           </TableCell>
                           <TableCell align="right" sx={{ fontSize: '12px', color: '#B45309' }}>{formatInr(row.purchase)}</TableCell>
                           <TableCell align="right" sx={{ fontSize: '12px', color: '#047857' }}>{formatInr(row.cashIn)}</TableCell>
-                          <TableCell align="right" sx={{ fontSize: '12px', color: '#DC2626' }}>{formatInr(row.cashOut)}</TableCell>
                           <TableCell align="right" sx={{ fontSize: '12px', color: '#6D28D9' }}>{formatInr(row.journal)}</TableCell>
                         </TableRow>
                       ))}
@@ -1043,7 +869,6 @@ export const AnalyticsReportView: FC = () => {
                         <TableCell align="right" sx={{ fontWeight: 900, color: '#1E3A8A' }}>{formatInr(metrics.totalSales)}</TableCell>
                         <TableCell align="right" sx={{ fontWeight: 800, color: '#B45309' }}>{formatInr(metrics.purchaseTotal)}</TableCell>
                         <TableCell align="right" sx={{ fontWeight: 800, color: '#047857' }}>{formatInr(metrics.cashIn)}</TableCell>
-                        <TableCell align="right" sx={{ fontWeight: 800, color: '#DC2626' }}>{formatInr(metrics.cashOut)}</TableCell>
                         <TableCell align="right" sx={{ fontWeight: 800, color: '#6D28D9' }}>{formatInr(metrics.journalTotal)}</TableCell>
                       </TableRow>
                     </>
@@ -1059,10 +884,10 @@ export const AnalyticsReportView: FC = () => {
             <Box sx={{ bgcolor: '#FFFFFF', border: '1px solid #B0C4DE', borderRadius: '4px', overflow: 'hidden' }}>
               <Box sx={{ px: 1.5, py: 0.7, bgcolor: '#EDF4FB', borderBottom: '1px solid #B0C4DE' }}>
                 <Typography sx={{ fontSize: '12px', fontWeight: 800, color: '#1E3A8A' }}>
-                  Top Customers ({activePeriodDescription})
+                  Top Customers
                 </Typography>
               </Box>
-              <TableContainer sx={{ maxHeight: '260px' }}>
+              <TableContainer sx={{ maxHeight: '250px' }}>
                 <Table size="small" stickyHeader>
                   <TableHead>
                     <TableRow>
@@ -1098,10 +923,10 @@ export const AnalyticsReportView: FC = () => {
             <Box sx={{ bgcolor: '#FFFFFF', border: '1px solid #B0C4DE', borderRadius: '4px', overflow: 'hidden' }}>
               <Box sx={{ px: 1.5, py: 0.7, bgcolor: '#EDF4FB', borderBottom: '1px solid #B0C4DE' }}>
                 <Typography sx={{ fontSize: '12px', fontWeight: 800, color: '#1E3A8A' }}>
-                  Top Selling Products ({activePeriodDescription})
+                  Top Selling Products
                 </Typography>
               </Box>
-              <TableContainer sx={{ maxHeight: '260px' }}>
+              <TableContainer sx={{ maxHeight: '250px' }}>
                 <Table size="small" stickyHeader>
                   <TableHead>
                     <TableRow>
@@ -1132,107 +957,6 @@ export const AnalyticsReportView: FC = () => {
                 </Table>
               </TableContainer>
             </Box>
-          </Box>
-
-          <Divider />
-
-          {/* Unified Whole-Report Activity Register */}
-          <Box sx={{ bgcolor: '#FFFFFF', border: '1px solid #B0C4DE', borderRadius: '4px', overflow: 'hidden' }}>
-            <Box
-              sx={{
-                px: 1.5,
-                py: 0.8,
-                bgcolor: '#EDF4FB',
-                borderBottom: '1px solid #B0C4DE',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                flexWrap: 'wrap',
-                gap: 1,
-              }}
-            >
-              <Typography sx={{ fontSize: '12.5px', fontWeight: 800, color: '#1E3A8A' }}>
-                Complete Activity Ledger ({unifiedActivities.length} entries)
-              </Typography>
-
-              <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
-                <input
-                  type="text"
-                  className="erp-input"
-                  placeholder="Search bill #, voucher #, party..."
-                  value={activitySearch}
-                  onChange={(e) => setActivitySearch(e.target.value)}
-                  style={{ width: '210px', height: '26px' }}
-                />
-                <select
-                  className="erp-input"
-                  value={activityModuleFilter}
-                  onChange={(e) => setActivityModuleFilter(e.target.value)}
-                  style={{ height: '26px', fontWeight: 600 }}
-                >
-                  <option value="ALL">All Modules</option>
-                  <option value="Estimate">Estimate</option>
-                  <option value="Wholesale">Wholesale</option>
-                  <option value="Sales Invoice">Sales Invoice</option>
-                  <option value="Purchase Entry">Purchase Entry</option>
-                  <option value="Cash In">Cash In</option>
-                  <option value="Cash Out">Cash Out</option>
-                  <option value="Journal Entry">Journal Entry</option>
-                </select>
-              </Box>
-            </Box>
-
-            <TableContainer sx={{ maxHeight: '360px' }}>
-              <Table size="small" stickyHeader>
-                <TableHead>
-                  <TableRow>
-                    <TableCell sx={{ bgcolor: '#DCE7F5', fontWeight: 700 }}>Type</TableCell>
-                    <TableCell sx={{ bgcolor: '#DCE7F5', fontWeight: 700 }}>Ref / Bill #</TableCell>
-                    <TableCell sx={{ bgcolor: '#DCE7F5', fontWeight: 700 }}>Date</TableCell>
-                    <TableCell sx={{ bgcolor: '#DCE7F5', fontWeight: 700 }}>Party / Account</TableCell>
-                    <TableCell sx={{ bgcolor: '#DCE7F5', fontWeight: 700 }}>Details</TableCell>
-                    <TableCell align="right" sx={{ bgcolor: '#DCE7F5', fontWeight: 700 }}>Amount</TableCell>
-                  </TableRow>
-                </TableHead>
-                <TableBody>
-                  {unifiedActivities.length === 0 ? (
-                    <TableRow>
-                      <TableCell colSpan={6} align="center" sx={{ py: 3, color: '#64748B' }}>
-                        No transactions or bills match the selected filter.
-                      </TableCell>
-                    </TableRow>
-                  ) : (
-                    unifiedActivities.map((item) => {
-                      const chipStyle = getModuleChipStyle(item.module);
-                      return (
-                        <TableRow key={item.id} hover>
-                          <TableCell>
-                            <Chip
-                              size="small"
-                              label={item.module}
-                              sx={{
-                                height: '20px',
-                                fontSize: '10.5px',
-                                fontWeight: 700,
-                                bgcolor: chipStyle.bgcolor,
-                                color: chipStyle.color,
-                              }}
-                            />
-                          </TableCell>
-                          <TableCell sx={{ fontWeight: 700, color: '#1E40AF' }}>{item.refNo}</TableCell>
-                          <TableCell>{item.dateStr}</TableCell>
-                          <TableCell sx={{ fontWeight: 700 }}>{item.party}</TableCell>
-                          <TableCell sx={{ color: '#475569', fontSize: '11.5px' }}>{item.details}</TableCell>
-                          <TableCell align="right" sx={{ fontWeight: 800, color: '#0F172A' }}>
-                            {formatInr(item.amount)}
-                          </TableCell>
-                        </TableRow>
-                      );
-                    })
-                  )}
-                </TableBody>
-              </Table>
-            </TableContainer>
           </Box>
         </>
       )}

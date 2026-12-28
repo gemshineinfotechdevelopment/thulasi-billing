@@ -13,6 +13,7 @@ interface WholesaleBillPrintTemplateProps {
 
 export interface WholesalePrintMetrics {
   wholesaleSettings: WholesalePrintSettings;
+  isGstApplied: boolean;
   subtotal: number;
   discountPercent: string;
   discountAmount: number;
@@ -28,6 +29,8 @@ export interface WholesalePrintMetrics {
   igstAmt: number;
   roundOff: number;
   grandTotalNum: number;
+  paidAmountNum: number;
+  balanceDueNum: number;
   amountInWords: string;
   formattedDate: string;
 }
@@ -110,6 +113,11 @@ export const computeWholesalePrintMetrics = (bill: BillPrintData): WholesalePrin
       ? parseFloat(String(bill.gstRate)) || 0
       : 0;
 
+  const isGstApplied =
+    bill.applyGst !== undefined
+      ? Boolean(bill.applyGst)
+      : rawIgstTotal > 0 || rawCgstTotal > 0 || rawSgstTotal > 0 || rawTaxPercent > 0;
+
   const isIgst =
     bill.taxType === 'IGST' ||
     (bill.taxType !== 'CGST_SGST' && (rawIgstTotal > 0 || rawCgstTotal === 0));
@@ -121,43 +129,45 @@ export const computeWholesalePrintMetrics = (bill: BillPrintData): WholesalePrin
   let igstPct = '0';
   let igstAmt = 0;
 
-  if (isIgst) {
-    if (bill.igstPercent !== undefined && bill.igstPercent !== null && String(bill.igstPercent).trim() !== '') {
-      igstPct = String(bill.igstPercent);
-      igstAmt = rawIgstTotal > 0 ? rawIgstTotal : (taxableBase * (parseFloat(igstPct) || 0)) / 100;
-    } else if (rawIgstTotal > 0) {
-      igstAmt = rawIgstTotal;
-      igstPct = taxableBase > 0 ? ((igstAmt / taxableBase) * 100).toFixed(0) : String(rawTaxPercent || 0);
-    } else if (rawTaxPercent > 0) {
-      igstPct = String(rawTaxPercent);
-      igstAmt = (taxableBase * rawTaxPercent) / 100;
-    }
-  } else {
-    const halfTax = rawTaxPercent / 2;
-    if (bill.cgstPercent !== undefined && bill.cgstPercent !== null && String(bill.cgstPercent).trim() !== '') {
-      cgstPct = String(bill.cgstPercent);
-      cgstAmt = rawCgstTotal > 0 ? rawCgstTotal : (taxableBase * (parseFloat(cgstPct) || 0)) / 100;
-    } else if (rawCgstTotal > 0) {
-      cgstAmt = rawCgstTotal;
-      cgstPct = taxableBase > 0 ? ((cgstAmt / taxableBase) * 100).toFixed(0) : String(halfTax || 0);
-    } else if (halfTax > 0) {
-      cgstPct = String(halfTax);
-      cgstAmt = (taxableBase * halfTax) / 100;
-    }
+  if (isGstApplied) {
+    if (isIgst) {
+      if (bill.igstPercent !== undefined && bill.igstPercent !== null && String(bill.igstPercent).trim() !== '') {
+        igstPct = String(bill.igstPercent);
+        igstAmt = rawIgstTotal > 0 ? rawIgstTotal : (taxableBase * (parseFloat(igstPct) || 0)) / 100;
+      } else if (rawIgstTotal > 0) {
+        igstAmt = rawIgstTotal;
+        igstPct = taxableBase > 0 ? ((igstAmt / taxableBase) * 100).toFixed(0) : String(rawTaxPercent || 0);
+      } else if (rawTaxPercent > 0) {
+        igstPct = String(rawTaxPercent);
+        igstAmt = (taxableBase * rawTaxPercent) / 100;
+      }
+    } else {
+      const halfTax = rawTaxPercent / 2;
+      if (bill.cgstPercent !== undefined && bill.cgstPercent !== null && String(bill.cgstPercent).trim() !== '') {
+        cgstPct = String(bill.cgstPercent);
+        cgstAmt = rawCgstTotal > 0 ? rawCgstTotal : (taxableBase * (parseFloat(cgstPct) || 0)) / 100;
+      } else if (rawCgstTotal > 0) {
+        cgstAmt = rawCgstTotal;
+        cgstPct = taxableBase > 0 ? ((cgstAmt / taxableBase) * 100).toFixed(0) : String(halfTax || 0);
+      } else if (halfTax > 0) {
+        cgstPct = String(halfTax);
+        cgstAmt = (taxableBase * halfTax) / 100;
+      }
 
-    if (bill.sgstPercent !== undefined && bill.sgstPercent !== null && String(bill.sgstPercent).trim() !== '') {
-      sgstPct = String(bill.sgstPercent);
-      sgstAmt = rawSgstTotal > 0 ? rawSgstTotal : (taxableBase * (parseFloat(sgstPct) || 0)) / 100;
-    } else if (rawSgstTotal > 0) {
-      sgstAmt = rawSgstTotal;
-      sgstPct = taxableBase > 0 ? ((sgstAmt / taxableBase) * 100).toFixed(0) : String(halfTax || 0);
-    } else if (halfTax > 0) {
-      sgstPct = String(halfTax);
-      sgstAmt = (taxableBase * halfTax) / 100;
+      if (bill.sgstPercent !== undefined && bill.sgstPercent !== null && String(bill.sgstPercent).trim() !== '') {
+        sgstPct = String(bill.sgstPercent);
+        sgstAmt = rawSgstTotal > 0 ? rawSgstTotal : (taxableBase * (parseFloat(sgstPct) || 0)) / 100;
+      } else if (rawSgstTotal > 0) {
+        sgstAmt = rawSgstTotal;
+        sgstPct = taxableBase > 0 ? ((sgstAmt / taxableBase) * 100).toFixed(0) : String(halfTax || 0);
+      } else if (halfTax > 0) {
+        sgstPct = String(halfTax);
+        sgstAmt = (taxableBase * halfTax) / 100;
+      }
     }
   }
 
-  const taxSum = isIgst ? igstAmt : cgstAmt + sgstAmt;
+  const taxSum = isGstApplied ? (isIgst ? igstAmt : cgstAmt + sgstAmt) : 0;
   const netCalculated = taxableBase + taxSum;
   const rawTotalNum = parseFloat(String(bill.total || 0).replace(/,/g, '')) || 0;
   const grandTotalNum = rawTotalNum > 0 ? rawTotalNum : Math.round(netCalculated);
@@ -166,11 +176,15 @@ export const computeWholesalePrintMetrics = (bill: BillPrintData): WholesalePrin
       ? parseFloat(String(bill.roundOff)) || 0
       : Math.round((grandTotalNum - netCalculated) * 100) / 100;
 
+  const paidAmountNum = Math.max(0, parseFloat(String(bill.paidAmount || 0).replace(/,/g, '')) || 0);
+  const balanceDueNum = Math.max(0, grandTotalNum - paidAmountNum);
+
   const fullWords = numberToIndianWords(Math.round(grandTotalNum));
   const amountInWords = fullWords.replace(/\s*Rupees\s*/gi, ' ').replace(/\s+/g, ' ').trim();
 
   return {
     wholesaleSettings,
+    isGstApplied,
     subtotal,
     discountPercent,
     discountAmount,
@@ -186,6 +200,8 @@ export const computeWholesalePrintMetrics = (bill: BillPrintData): WholesalePrin
     igstAmt,
     roundOff,
     grandTotalNum,
+    paidAmountNum,
+    balanceDueNum,
     amountInWords,
     formattedDate: formatBillDate(bill.date),
   };
@@ -203,6 +219,7 @@ export const WholesaleBillPrintTemplate: React.FC<WholesaleBillPrintTemplateProp
   const metrics = computeWholesalePrintMetrics(bill);
   const {
     wholesaleSettings,
+    isGstApplied,
     subtotal,
     discountPercent,
     discountAmount,
@@ -218,6 +235,8 @@ export const WholesaleBillPrintTemplate: React.FC<WholesaleBillPrintTemplateProp
     igstAmt,
     roundOff,
     grandTotalNum,
+    paidAmountNum,
+    balanceDueNum,
     amountInWords,
     formattedDate,
   } = metrics;
@@ -292,7 +311,7 @@ export const WholesaleBillPrintTemplate: React.FC<WholesaleBillPrintTemplateProp
             </div>
           )}
 
-          {(wholesaleSettings.gstin.trim() !== '' || wholesaleSettings.phone.trim() !== '') && (
+          {((isGstApplied && wholesaleSettings.gstin.trim() !== '') || wholesaleSettings.phone.trim() !== '' || wholesaleSettings.email.trim() !== '') && (
             <div
               style={{
                 fontSize: '12px',
@@ -304,11 +323,14 @@ export const WholesaleBillPrintTemplate: React.FC<WholesaleBillPrintTemplateProp
                 flexWrap: 'wrap',
               }}
             >
-              {wholesaleSettings.gstin.trim() !== '' && (
+              {isGstApplied && wholesaleSettings.gstin.trim() !== '' && (
                 <span>GSTIN : {wholesaleSettings.gstin.trim().toUpperCase()}</span>
               )}
               {wholesaleSettings.phone.trim() !== '' && (
                 <span>Mobile : {wholesaleSettings.phone.trim()}</span>
+              )}
+              {wholesaleSettings.email.trim() !== '' && (
+                <span>{wholesaleSettings.email.trim()}</span>
               )}
             </div>
           )}
@@ -341,7 +363,7 @@ export const WholesaleBillPrintTemplate: React.FC<WholesaleBillPrintTemplateProp
                   : {bill.customerAddress || bill.customerCity || ''}
                 </td>
               </tr>
-              {bill.customerGst && bill.customerGst.trim() !== '' && bill.customerGst !== 'N/A' && (
+              {isGstApplied && bill.customerGst && bill.customerGst.trim() !== '' && bill.customerGst !== 'N/A' && (
                 <tr>
                   <td style={{ fontWeight: 700, verticalAlign: 'top', padding: '1px 0' }}>GSTIN</td>
                   <td style={{ fontWeight: 600, textTransform: 'uppercase', padding: '1px 0' }}>
@@ -474,7 +496,9 @@ export const WholesaleBillPrintTemplate: React.FC<WholesaleBillPrintTemplateProp
               padding: '10px',
             }}
           >
-            {wholesaleSettings.hsnCode.trim() ? `HSN CODE : ${wholesaleSettings.hsnCode.trim()}` : 'HSN CODE : 3604'}
+            {isGstApplied
+              ? (wholesaleSettings.hsnCode.trim() ? `HSN CODE : ${wholesaleSettings.hsnCode.trim()}` : 'HSN CODE : 3604')
+              : ''}
           </div>
 
           <div style={{ width: '30%', padding: '5px 8px' }}>
@@ -506,7 +530,7 @@ export const WholesaleBillPrintTemplate: React.FC<WholesaleBillPrintTemplateProp
                     </td>
                   </tr>
                 )}
-                {isIgst ? (
+                {isGstApplied && (isIgst ? (
                   igstAmt > 0 && (
                     <tr>
                       <td style={{ fontWeight: 600, padding: '1.5px 0' }}>IGST {igstPct} %</td>
@@ -532,7 +556,7 @@ export const WholesaleBillPrintTemplate: React.FC<WholesaleBillPrintTemplateProp
                       </tr>
                     </>
                   )
-                )}
+                ))}
                 <tr>
                   <td style={{ fontWeight: 600, padding: '1.5px 0' }}>Round off :</td>
                   <td style={{ fontWeight: 600, textAlign: 'right', padding: '1.5px 0' }}>
@@ -545,6 +569,22 @@ export const WholesaleBillPrintTemplate: React.FC<WholesaleBillPrintTemplateProp
                     {formatCurrency(grandTotalNum)}
                   </td>
                 </tr>
+                {paidAmountNum > 0 && (
+                  <>
+                    <tr>
+                      <td style={{ fontWeight: 700, paddingTop: '3px', color: '#166534' }}>Paid :</td>
+                      <td style={{ fontWeight: 700, textAlign: 'right', paddingTop: '3px', color: '#166534' }}>
+                        {formatCurrency(paidAmountNum)}
+                      </td>
+                    </tr>
+                    <tr>
+                      <td style={{ fontWeight: 700, padding: '1.5px 0', color: '#991B1B' }}>Balance :</td>
+                      <td style={{ fontWeight: 700, textAlign: 'right', padding: '1.5px 0', color: '#991B1B' }}>
+                        {formatCurrency(balanceDueNum)}
+                      </td>
+                    </tr>
+                  </>
+                )}
               </tbody>
             </table>
           </div>

@@ -37,6 +37,8 @@ export interface ParticularDraftSession {
   packingPercent: string;
   taxType?: 'CGST_SGST' | 'IGST';
   taxPercent?: string;
+  applyGst?: boolean;
+  paidAmount?: string;
   remarks: string;
   paymentMode: string;
   priceMap?: string;
@@ -76,6 +78,8 @@ export interface GstDraftSession {
   }>;
   taxPercent: string;
   taxType: 'CGST_SGST' | 'IGST' | string;
+  applyGst?: boolean;
+  paidAmount?: string;
   billFlag?: boolean;
   selectedYear?: number;
   lastUpdated: number;
@@ -154,6 +158,7 @@ export const getParticularSessions = (mode: ParticularMode): { sessions: Particu
     discountRs: '0',
     packingRs: '',
     packingPercent: '',
+    applyGst: mode !== 'QUOTATION',
     remarks: '',
     paymentMode: 'Cash',
     lastUpdated: Date.now(),

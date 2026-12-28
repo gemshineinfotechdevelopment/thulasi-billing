@@ -27,7 +27,7 @@ import ClearRoundedIcon from '@mui/icons-material/ClearRounded';
 import SearchRoundedIcon from '@mui/icons-material/SearchRounded';
 import { WholesaleCustomersApi, type WholesaleCustomerRecord } from '../../services/api';
 import { WholesaleCustomerFormModal } from './WholesaleCustomerFormModal';
-import { WholesaleSubNavBar, type WholesaleModuleTab } from './WholesaleSubNavBar';
+import { type WholesaleModuleTab } from './WholesaleSubNavBar';
 import { formatDisplayDate, formatInr, getBalanceMeta } from './wholesaleFormatters';
 
 interface WholesaleCustomersPageProps {
@@ -37,7 +37,6 @@ interface WholesaleCustomersPageProps {
 }
 
 export const WholesaleCustomersPage: FC<WholesaleCustomersPageProps> = ({
-  onNavigateModule,
   onViewCustomerLedger,
   onReceivePayment,
 }) => {
@@ -135,8 +134,6 @@ export const WholesaleCustomersPage: FC<WholesaleCustomersPageProps> = ({
 
   return (
     <Box sx={{ width: '100%', p: { xs: 1, sm: 1.5 }, bgcolor: '#D9E4F2', minHeight: 'calc(100vh - 70px)' }}>
-      <WholesaleSubNavBar activeModule="Wholesale Customers" onNavigate={onNavigateModule} />
-
       <Box
         sx={{
           bgcolor: '#FFFFFF',

@@ -17,6 +17,7 @@ import PictureAsPdfRoundedIcon from '@mui/icons-material/PictureAsPdfRounded';
 import CircularProgress from '@mui/material/CircularProgress';
 import { GstBillPrintTemplate, type GstBillPrintData } from './GstBillPrintTemplate';
 import { printGstBillDirectly } from '../utils/printUtils';
+import { getModulePrintSettings } from '../utils/modulePrintSettings';
 import { shareBillViaWhatsApp, downloadBillAsPdf } from '../utils/pdfShareUtils';
 
 interface GstBillPrintModalProps {
@@ -26,11 +27,14 @@ interface GstBillPrintModalProps {
 }
 
 export const GstBillPrintModal: React.FC<GstBillPrintModalProps> = ({ open, onClose, bill }) => {
-  if (!bill) return null;
-
   const printAreaRef = React.useRef<HTMLDivElement>(null);
   const [sharing, setSharing] = React.useState<boolean>(false);
   const [downloading, setDownloading] = React.useState<boolean>(false);
+  const salesInvSettings = getModulePrintSettings('salesInvoice');
+
+  if (!bill) return null;
+
+  const pdfCompanyName = salesInvSettings.companyName.trim() || bill.companyName || 'THULASI CRACKERS';
 
   const handlePrint = () => {
     printGstBillDirectly(bill);
@@ -46,7 +50,7 @@ export const GstBillPrintModal: React.FC<GstBillPrintModalProps> = ({ open, onCl
         customerPhone: bill.customerPhone,
         totalAmount: bill.total || bill.subtotal || 0,
         date: bill.date,
-        companyName: bill.companyName || 'THULASI CRACKERS',
+        companyName: pdfCompanyName,
         isGst: true,
       });
     } catch (err) {
@@ -67,7 +71,7 @@ export const GstBillPrintModal: React.FC<GstBillPrintModalProps> = ({ open, onCl
         customerPhone: bill.customerPhone,
         totalAmount: bill.total || bill.subtotal || 0,
         date: bill.date,
-        companyName: bill.companyName || 'THULASI CRACKERS',
+        companyName: pdfCompanyName,
         isGst: true,
       });
     } catch (err) {

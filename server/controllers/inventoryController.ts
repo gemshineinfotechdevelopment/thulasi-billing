@@ -2,6 +2,7 @@ import type { Request, Response, NextFunction } from 'express';
 import { Inventory } from '../models/Inventory';
 import { Product } from '../models/Product';
 import { PurchaseEntry } from '../models/PurchaseEntry';
+import { PurchasePayment } from '../models/PurchasePayment';
 import { escapeRegex } from '../utils/ledgerUtils';
 
 async function ensureInventoryForProduct(productId?: string, productName?: string) {
@@ -315,6 +316,7 @@ export const deletePurchaseEntry = async (req: Request, res: Response, next: Nex
       );
     }
 
+    await PurchasePayment.deleteMany({ purchaseId: entry._id });
     await PurchaseEntry.findByIdAndDelete(req.params.id);
     res.status(200).json({ success: true, data: {} });
   } catch (error) {

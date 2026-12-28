@@ -67,17 +67,18 @@ export type NavTab =
   | 'Wholesale Outstanding'
   | 'Reports'
   | 'Day Book'
+  | 'Purchase Report'
   | 'Analytics Report'
   | 'Purchase Entry'
+  | 'Purchase Payments'
   | 'Estimate'
   | 'Wholesale'
   | 'Cash Entry'
-  | 'Journal Entry'
   | 'Product'
   | 'GST Bill'
   | 'Despatch'
   | 'Settings';
-// Disabled from UI: 'Quotation' | 'Categories' | 'Stock' | 'Chits'
+// Disabled from UI: 'Journal Entry' | 'Quotation' | 'Categories' | 'Stock' | 'Chits'
 
 interface NavbarProps {
   activeTab?: NavTab;
@@ -110,14 +111,16 @@ const DROPDOWN_MENUS: Record<HoverDropdownKey, Array<{ label: string; tabKey: Na
   ],
   transaction: [
     { label: 'Cash Entry', tabKey: 'Cash Entry' },
-    { label: 'Journal Entry', tabKey: 'Journal Entry' },
+    // { label: 'Journal Entry', tabKey: 'Journal Entry' },
     { label: 'Customer Payments', tabKey: 'Wholesale Payments' },
+    { label: 'Purchase Payments', tabKey: 'Purchase Payments' },
   ],
   reports: [
     { label: 'Day Book', tabKey: 'Day Book' },
     { label: 'Sales Bill', tabKey: 'Reports' },
     { label: 'Customer Ledger', tabKey: 'Wholesale Ledger' },
     { label: 'Wholesale Outstanding', tabKey: 'Wholesale Outstanding' },
+    { label: 'Purchase Report', tabKey: 'Purchase Report' },
     { label: 'Analytics Report', tabKey: 'Analytics Report' },
   ],
 };
@@ -284,7 +287,19 @@ export const Navbar: FC<NavbarProps> = ({
   const firmName = (companySettings.companyName || 'THULASI CRACKERS').toUpperCase();
 
   return (
-    <Box component="header" sx={{ width: '100%', userSelect: 'none' }}>
+    <Box
+      component="header"
+      className="Thulasi-no-print"
+      sx={{
+        width: '100%',
+        userSelect: 'none',
+        position: 'sticky',
+        top: 0,
+        zIndex: 1100,
+        bgcolor: '#FFFFFF',
+        boxShadow: '0 2px 6px rgba(15, 23, 42, 0.08)',
+      }}
+    >
       {/* 1. Classic Windows ERP Title Bar */}
       <Box
         sx={{
@@ -838,8 +853,9 @@ export const Navbar: FC<NavbarProps> = ({
             { label: 'Whole Sale (Case)', tab: 'Wholesale' as NavTab, icon: <StorefrontRoundedIcon sx={{ fontSize: 18 }} /> },
             { label: 'Purchase Entry', tab: 'Purchase Entry' as NavTab, icon: <AddShoppingCartRoundedIcon sx={{ fontSize: 18 }} /> },
             { label: 'Cash Entry (Transaction)', tab: 'Cash Entry' as NavTab, icon: <AccountBalanceWalletRoundedIcon sx={{ fontSize: 18 }} /> },
-            { label: 'Journal Entry (Transaction)', tab: 'Journal Entry' as NavTab, icon: <MenuBookRoundedIcon sx={{ fontSize: 18 }} /> },
+            // { label: 'Journal Entry (Transaction)', tab: 'Journal Entry' as NavTab, icon: <MenuBookRoundedIcon sx={{ fontSize: 18 }} /> },
             { label: 'Customer Payments', tab: 'Wholesale Payments' as NavTab, icon: <PaymentsRoundedIcon sx={{ fontSize: 18 }} /> },
+            { label: 'Purchase Payments', tab: 'Purchase Payments' as NavTab, icon: <PaymentsRoundedIcon sx={{ fontSize: 18 }} /> },
             { label: 'Customer Ledger', tab: 'Wholesale Ledger' as NavTab, icon: <ReceiptLongRoundedIcon sx={{ fontSize: 18 }} /> },
             { label: 'Wholesale Outstanding', tab: 'Wholesale Outstanding' as NavTab, icon: <AccountBalanceRoundedIcon sx={{ fontSize: 18 }} /> },
             { label: 'Product Master', tab: 'Product' as NavTab, icon: <Inventory2RoundedIcon sx={{ fontSize: 18 }} /> },
@@ -849,6 +865,7 @@ export const Navbar: FC<NavbarProps> = ({
             { label: 'Despatch', tab: 'Despatch' as NavTab, icon: <LocalShippingRoundedIcon sx={{ fontSize: 18 }} /> },
             { label: 'Day Book (Reports)', tab: 'Day Book' as NavTab, icon: <MenuBookRoundedIcon sx={{ fontSize: 18 }} /> },
             { label: 'Sales Bill (Reports)', tab: 'Reports' as NavTab, icon: <AssessmentRoundedIcon sx={{ fontSize: 18 }} /> },
+            { label: 'Purchase Report', tab: 'Purchase Report' as NavTab, icon: <AddShoppingCartRoundedIcon sx={{ fontSize: 18 }} /> },
             { label: 'Analytics Report', tab: 'Analytics Report' as NavTab, icon: <AnalyticsRoundedIcon sx={{ fontSize: 18 }} /> },
             // ...(isSuperAdmin ? [{ label: 'Chits', tab: 'Chits' as NavTab, icon: <SavingsRoundedIcon sx={{ fontSize: 18 }} /> }] : []),
             { label: 'Settings', tab: 'Settings' as NavTab, icon: <SettingsRoundedIcon sx={{ fontSize: 18 }} /> },

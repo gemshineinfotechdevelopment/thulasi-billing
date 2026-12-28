@@ -18,6 +18,7 @@ import {
   DialogContent,
   DialogActions,
   IconButton,
+  Tooltip,
   Snackbar,
   Alert,
 } from '@mui/material';
@@ -27,7 +28,6 @@ import PictureAsPdfRoundedIcon from '@mui/icons-material/PictureAsPdfRounded';
 import FileDownloadRoundedIcon from '@mui/icons-material/FileDownloadRounded';
 import VisibilityRoundedIcon from '@mui/icons-material/VisibilityRounded';
 import PaymentsRoundedIcon from '@mui/icons-material/PaymentsRounded';
-import RefreshRoundedIcon from '@mui/icons-material/RefreshRounded';
 import CloseRoundedIcon from '@mui/icons-material/CloseRounded';
 import * as XLSX from 'xlsx';
 import html2pdf from 'html2pdf.js';
@@ -42,7 +42,7 @@ import {
 import { getStoredSettings } from '../SettingsPage';
 import { BillPrintModal } from '../BillPrintModal';
 import type { BillPrintData } from '../BillPrintTemplate';
-import { WholesaleSubNavBar, type WholesaleModuleTab } from './WholesaleSubNavBar';
+import { type WholesaleModuleTab } from './WholesaleSubNavBar';
 import {
   formatDisplayDate,
   formatInr,
@@ -60,7 +60,6 @@ type DateFilterRange = 'all' | 'today' | 'week' | 'month' | 'custom';
 
 export const WholesaleLedgerPage: FC<WholesaleLedgerPageProps> = ({
   initialCustomerId,
-  onNavigateModule,
   onReceivePayment,
 }) => {
   const [customers, setCustomers] = useState<WholesaleCustomerRecord[]>([]);
@@ -102,8 +101,6 @@ export const WholesaleLedgerPage: FC<WholesaleLedgerPageProps> = ({
       if (initialCustomerId) {
         const match = safe.find((c) => c._id === initialCustomerId);
         if (match) setSelectedCustomer(match);
-      } else if (!selectedCustomer && safe.length > 0) {
-        setSelectedCustomer(safe[0]);
       } else if (selectedCustomer) {
         const updated = safe.find((c) => c._id === selectedCustomer._id);
         if (updated) setSelectedCustomer(updated);
@@ -442,9 +439,7 @@ export const WholesaleLedgerPage: FC<WholesaleLedgerPageProps> = ({
   const outMeta = getBalanceMeta(summary?.currentOutstandingBalance);
 
   return (
-    <Box sx={{ width: '100%', p: { xs: 1, sm: 1.5 }, bgcolor: '#D9E4F2', minHeight: 'calc(100vh - 70px)' }}>
-      <WholesaleSubNavBar activeModule="Wholesale Ledger" onNavigate={onNavigateModule} />
-
+    <Box sx={{ width: '100%', p: { xs: 1, sm: 1.5 }, bgcolor: '#F0F5FA' }}>
       <Box
         sx={{
           bgcolor: '#FFFFFF',
@@ -546,22 +541,6 @@ export const WholesaleLedgerPage: FC<WholesaleLedgerPageProps> = ({
             >
               Export Excel
             </Button>
-            <Button
-              size="small"
-              onClick={() => selectedCustomer?._id && fetchLedger(selectedCustomer._id)}
-              startIcon={<RefreshRoundedIcon sx={{ fontSize: 15 }} />}
-              sx={{
-                height: '28px',
-                bgcolor: '#EDF4FB',
-                border: '1px solid #94A3B8',
-                color: '#0F172A',
-                fontWeight: 700,
-                fontSize: '11.5px',
-                textTransform: 'none',
-              }}
-            >
-              Refresh
-            </Button>
           </Box>
         </Box>
 
@@ -582,6 +561,7 @@ export const WholesaleLedgerPage: FC<WholesaleLedgerPageProps> = ({
           <Box sx={{ minWidth: { xs: '100%', sm: '360px' } }}>
             <Autocomplete
               size="small"
+              openOnFocus
               loading={loadingCustomers}
               options={customers}
               value={selectedCustomer}
@@ -869,23 +849,22 @@ export const WholesaleLedgerPage: FC<WholesaleLedgerPageProps> = ({
                             </TableCell>
                             <TableCell align="center" sx={{ whiteSpace: 'nowrap' }}>
                               {tx.transactionType === 'DEBIT' && (tx.referenceId || tx.referenceNumber) ? (
-                                <Button
-                                  size="small"
-                                  onClick={() => handleViewBillReference(tx)}
-                                  startIcon={<VisibilityRoundedIcon sx={{ fontSize: 13 }} />}
-                                  sx={{
-                                    py: 0.2,
-                                    px: 0.8,
-                                    fontSize: '10.5px',
-                                    fontWeight: 700,
-                                    textTransform: 'none',
-                                    bgcolor: '#EFF6FF',
-                                    border: '1px solid #BFDBFE',
-                                    color: '#1E40AF',
-                                  }}
-                                >
-                                  View Bill
-                                </Button>
+                                <Tooltip title="View Bill" arrow>
+                                  <IconButton
+                                    size="small"
+                                    onClick={() => handleViewBillReference(tx)}
+                                    sx={{
+                                      p: 0.45,
+                                      borderRadius: '3px',
+                                      bgcolor: '#EFF6FF',
+                                      border: '1px solid #BFDBFE',
+                                      color: '#1E40AF',
+                                      '&:hover': { bgcolor: '#DBEAFE' },
+                                    }}
+                                  >
+                                    <VisibilityRoundedIcon sx={{ fontSize: 15 }} />
+                                  </IconButton>
+                                </Tooltip>
                               ) : (
                                 '-'
                               )}

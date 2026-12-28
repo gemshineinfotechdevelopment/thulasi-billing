@@ -580,17 +580,18 @@ export const createParticular = async (req: Request, res: Response, next: NextFu
     }
 
     const billTotalNum = parseFloat(String(total || amount || '0').replace(/,/g, '')) || 0;
-    const paidNum = isWholesaleBill
-      ? 0
-      : parseFloat(String(paidAmount || (paymentStatus === 'PAID' ? billTotalNum : '0')).replace(/,/g, '')) || 0;
+    const paidNum =
+      paidAmount !== undefined && paidAmount !== null && String(paidAmount).trim() !== ''
+        ? Math.max(0, parseFloat(String(paidAmount).replace(/,/g, '')) || 0)
+        : !isWholesaleBill && paymentStatus === 'PAID'
+        ? billTotalNum
+        : 0;
 
     let computedStatus: 'PAID' | 'UNPAID' | 'PARTIAL' = 'UNPAID';
-    if (!isWholesaleBill) {
-      if (paymentStatus === 'PAID' || (paidNum >= billTotalNum && billTotalNum > 0)) {
-        computedStatus = 'PAID';
-      } else if (paidNum > 0 && paidNum < billTotalNum) {
-        computedStatus = 'PARTIAL';
-      }
+    if (paymentStatus === 'PAID' || (paidNum >= billTotalNum && billTotalNum > 0)) {
+      computedStatus = 'PAID';
+    } else if (paidNum > 0 && paidNum < billTotalNum) {
+      computedStatus = 'PARTIAL';
     }
 
     if (req.body.year && dateFY !== Number(req.body.year)) {
@@ -687,6 +688,8 @@ export const createParticular = async (req: Request, res: Response, next: NextFu
             netAmount: req.body.netAmount || total || '0.00',
             inWords: req.body.inWords || '',
             billFlag: req.body.billFlag || '',
+            ...(req.body.applyGst !== undefined && { applyGst: Boolean(req.body.applyGst) }),
+            ...(req.body.priceMap !== undefined && { priceMap: String(req.body.priceMap) }),
           },
         ],
         session ? { session } : undefined
@@ -916,6 +919,8 @@ export const updateParticular = async (req: Request, res: Response, next: NextFu
           ...(req.body.netAmount !== undefined && { netAmount: req.body.netAmount }),
           ...(req.body.inWords !== undefined && { inWords: req.body.inWords }),
           ...(req.body.billFlag !== undefined && { billFlag: req.body.billFlag }),
+          ...(req.body.applyGst !== undefined && { applyGst: Boolean(req.body.applyGst) }),
+          ...(req.body.priceMap !== undefined && { priceMap: String(req.body.priceMap) }),
         },
         { new: true, runValidators: true, ...(session ? { session } : {}) }
       );

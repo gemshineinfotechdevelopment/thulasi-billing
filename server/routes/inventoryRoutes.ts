@@ -6,11 +6,21 @@ import {
   updatePurchaseEntry,
   deletePurchaseEntry,
 } from '../controllers/inventoryController';
+import {
+  getNextPurchasePaymentNumber,
+  getPurchasePayments,
+  createPurchasePayment,
+  updatePurchasePayment,
+  deletePurchasePayment,
+} from '../controllers/purchasePaymentController';
 
 const router = Router();
 
 router.get('/', getInventorySummary);
 router.route('/purchases').get(getPurchaseEntries).post(createPurchaseEntry);
 router.route('/purchases/:id').put(updatePurchaseEntry).delete(deletePurchaseEntry);
+router.get('/purchase-payments/next-number', getNextPurchasePaymentNumber);
+router.route('/purchase-payments').get(getPurchasePayments).post(createPurchasePayment);
+router.route('/purchase-payments/:id').put(updatePurchasePayment).delete(deletePurchasePayment);
 
 export default router;

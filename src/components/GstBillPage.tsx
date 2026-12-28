@@ -32,6 +32,9 @@ import RefreshRoundedIcon from '@mui/icons-material/RefreshRounded';
 import CalendarMonthRoundedIcon from '@mui/icons-material/CalendarMonthRounded';
 import ContentCopyRoundedIcon from '@mui/icons-material/ContentCopyRounded';
 import EditRoundedIcon from '@mui/icons-material/EditRounded';
+import SettingsRoundedIcon from '@mui/icons-material/SettingsRounded';
+import { ModulePrintSettingsDialog } from './ModulePrintSettingsDialog';
+import { getModulePrintSettings } from '../utils/modulePrintSettings';
 
 import {
   CustomersApi,
@@ -208,6 +211,12 @@ export const GstBillPage: FC = () => {
 
   // 4. Product Quick Entry Bar
   const quickCodeInputRef = useRef<HTMLInputElement>(null);
+  const quickProductInputRef = useRef<HTMLInputElement | null>(null);
+  const newCustNameRef = useRef<HTMLInputElement>(null);
+  const newCustAgentRef = useRef<HTMLInputElement>(null);
+  const newCustAddressRef = useRef<HTMLInputElement>(null);
+  const newCustGstRef = useRef<HTMLInputElement>(null);
+  const newCustAadharRef = useRef<HTMLInputElement>(null);
   const quickQtyInputRef = useRef<HTMLInputElement>(null);
   const quickPcsInputRef = useRef<HTMLInputElement>(null);
   const quickUnitInputRef = useRef<HTMLInputElement>(null);
@@ -235,7 +244,9 @@ export const GstBillPage: FC = () => {
   // 6. Amount Info State (Right Panel)
   const [taxType, setTaxType] = useState<'CGST_SGST' | 'IGST'>(() => (initialDraft?.taxType as any) || 'IGST');
   const [taxPercent, setTaxPercent] = useState<string>(() => initialDraft?.taxPercent || '18');
+  const [paidAmount, setPaidAmount] = useState<string>(() => initialDraft?.paidAmount || '');
   const [billFlag, setBillFlag] = useState<boolean>(() => (initialDraft?.billFlag !== undefined ? initialDraft.billFlag : true));
+  const [moduleSettingsOpen, setModuleSettingsOpen] = useState<boolean>(false);
 
   // Session Helper: Apply session data to form inputs
   const applySessionToForm = (sess: GstDraftSession) => {
@@ -262,6 +273,7 @@ export const GstBillPage: FC = () => {
     setSelectedRowId(null);
     setTaxType((sess.taxType as any) || 'IGST');
     setTaxPercent(sess.taxPercent || '18');
+    setPaidAmount(sess.paidAmount || '');
     setBillFlag(sess.billFlag !== undefined ? sess.billFlag : true);
   };
 
@@ -290,6 +302,8 @@ export const GstBillPage: FC = () => {
             productRows,
             taxType,
             taxPercent,
+            applyGst: true,
+            paidAmount,
             billFlag,
             selectedYear,
             lastUpdated: Date.now(),
@@ -318,6 +332,7 @@ export const GstBillPage: FC = () => {
     productRows,
     taxType,
     taxPercent,
+    paidAmount,
     billFlag,
     selectedYear,
   ]);
@@ -357,6 +372,8 @@ export const GstBillPage: FC = () => {
       productRows: [],
       taxPercent: '18',
       taxType: 'IGST',
+      applyGst: true,
+      paidAmount: '',
       billFlag: true,
       selectedYear: Number(targetYear) || selectedYear,
       lastUpdated: Date.now(),
@@ -398,6 +415,8 @@ export const GstBillPage: FC = () => {
           productRows,
           taxType,
           taxPercent,
+          applyGst: true,
+          paidAmount,
           billFlag,
           selectedYear,
           lastUpdated: Date.now(),
@@ -854,6 +873,9 @@ export const GstBillPage: FC = () => {
         });
       } else {
         checkPreviousHistory(opt.name, selectedYear);
+        setTimeout(() => {
+          quickProductInputRef.current?.focus();
+        }, 50);
       }
     } else {
       setCustomerName('');
@@ -887,6 +909,7 @@ export const GstBillPage: FC = () => {
     setBillDate(getTodayDateStr());
     setTaxType('IGST');
     setTaxPercent('18');
+    setPaidAmount('');
     setBillFlag(true);
     setQuickPcs('0');
     setProductRows([]);
@@ -926,6 +949,7 @@ export const GstBillPage: FC = () => {
     // Tax info
     setTaxType(b.taxType || (parseFloat(String(b.igstTotal || 0)) > 0 ? 'IGST' : (parseFloat(String(b.cgstTotal || 0)) > 0 ? 'CGST_SGST' : 'IGST')));
     setTaxPercent(String(b.taxPercent || b.gstRate || '18'));
+    setPaidAmount(b.paidAmount && parseFloat(String(b.paidAmount)) > 0 ? String(b.paidAmount) : '');
     setBillFlag(b.billFlag !== 'NO');
 
     // Products rows
@@ -1332,6 +1356,15 @@ export const GstBillPage: FC = () => {
         taxableAmount: r.amount || '0',
       }));
 
+    const salesInvSettings = getModulePrintSettings('salesInvoice');
+    const enteredPaidNum = Math.max(0, parseFloat(paidAmount) || 0);
+    const computedStatus: 'PAID' | 'PARTIAL' | 'UNPAID' =
+      enteredPaidNum >= calculations.netAmountNum && calculations.netAmountNum > 0
+        ? 'PAID'
+        : enteredPaidNum > 0
+        ? 'PARTIAL'
+        : 'UNPAID';
+
     return {
       billNo,
       date: billDate,
@@ -1346,25 +1379,25 @@ export const GstBillPage: FC = () => {
       deliveryAadhar: (customerAadhar || '').trim(),
       placeOfSupply: 'Tamil Nadu (33)',
       reverseCharge: 'No',
-      despatchFrom: 'SIVAKASI',
+      despatchFrom: salesInvSettings.despatchFrom.trim() || 'SIVAKASI',
       despatchTo: (despatchedTo || customerAddress || '').trim(),
-      dispatchFrom: 'SIVAKASI',
+      dispatchFrom: salesInvSettings.despatchFrom.trim() || 'SIVAKASI',
       dispatchTo: (despatchedTo || customerAddress || '').trim(),
       transport: (lorryTransport || '').trim(),
       lorryTransport: (lorryTransport || '').trim(),
       lrNo: (lrNo || '').trim(),
       lrDate: (lrDate || '').trim(),
       caseCount: totalCases || String(calculations.autoCases),
-      companyName: storeSettings.companyName || 'THULASI CRACKERS',
-      companyAddress: storeSettings.address,
+      companyName: salesInvSettings.companyName.trim() || storeSettings.companyName || 'THULASI CRACKERS',
+      companyAddress: salesInvSettings.address.trim() || storeSettings.address,
       companyCity: storeSettings.city,
       companyPincode: storeSettings.pincode,
       companyState: storeSettings.state,
-      companyPhone: storeSettings.phone,
+      companyPhone: salesInvSettings.phone.trim() || storeSettings.phone,
       companyWhatsapp: storeSettings.whatsapp,
-      gstin: storeSettings.gstin || '',
-      licNo: storeSettings.licNo || '',
-      hsnNo: '3604',
+      gstin: salesInvSettings.gstin.trim() || storeSettings.gstin || '',
+      licNo: salesInvSettings.licNo.trim() || storeSettings.licNo || '',
+      hsnNo: salesInvSettings.hsnCode.trim() || '3604',
       products: validRows,
       subtotal: calculations.subTotal,
       taxType,
@@ -1380,7 +1413,9 @@ export const GstBillPage: FC = () => {
       previousTurnover: '0.00',
       thisBillTurnover: calculations.netAmount,
       totalTurnover: calculations.netAmount,
-      paymentStatus: 'UNPAID',
+      paymentStatus: computedStatus,
+      paidAmount: enteredPaidNum.toFixed(2),
+      applyGst: true,
       invoiceCopy: 'ORIGINAL',
     };
   };
@@ -1578,6 +1613,7 @@ export const GstBillPage: FC = () => {
         companyName: billData.companyName || 'THULASI CRACKERS',
         taxType,
         taxPercent,
+        applyGst: true,
         cgstPercent: calculations.cgstPct,
         cgstTotal: calculations.cgstRs,
         sgstPercent: calculations.sgstPct,
@@ -1589,6 +1625,8 @@ export const GstBillPage: FC = () => {
         total: calculations.netAmount,
         netAmount: calculations.netAmount,
         roundOff: calculations.roundOff,
+        paidAmount: billData.paidAmount || '0.00',
+        paymentStatus: billData.paymentStatus || 'UNPAID',
         inWords: calculations.inWords,
         billFlag: billFlag ? 'YES' : 'NO',
         billType: 'GST',
@@ -1788,6 +1826,27 @@ export const GstBillPage: FC = () => {
               }}
             >
               {activeSubTab === 'create' ? `History (${historyList.length})` : 'Sales Invoice Form'}
+            </Button>
+
+            <Button
+              size="small"
+              variant="outlined"
+              startIcon={<SettingsRoundedIcon sx={{ fontSize: 15 }} />}
+              onClick={() => setModuleSettingsOpen(true)}
+              sx={{
+                height: '24px',
+                px: 1.2,
+                bgcolor: '#FFFFFF',
+                borderColor: '#0284C7',
+                color: '#0284C7',
+                fontSize: '11.5px',
+                fontWeight: 700,
+                textTransform: 'none',
+                borderRadius: '3px',
+                '&:hover': { bgcolor: '#E0F2FE', borderColor: '#0369A1' },
+              }}
+            >
+              Settings
             </Button>
           </Box>
         </Box>
@@ -2189,9 +2248,17 @@ export const GstBillPage: FC = () => {
                         Name
                       </Typography>
                       <input
+                        ref={newCustNameRef}
                         type="text"
                         value={customerName}
                         onChange={(e) => setCustomerName(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') {
+                            e.preventDefault();
+                            newCustAgentRef.current?.focus();
+                            newCustAgentRef.current?.select();
+                          }
+                        }}
                         className="erp-input"
                         style={{ flex: 1 }}
                       />
@@ -2203,9 +2270,17 @@ export const GstBillPage: FC = () => {
                         Agent
                       </Typography>
                       <input
+                        ref={newCustAgentRef}
                         type="text"
                         value={agent}
                         onChange={(e) => setAgent(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') {
+                            e.preventDefault();
+                            newCustAddressRef.current?.focus();
+                            newCustAddressRef.current?.select();
+                          }
+                        }}
                         placeholder="Agent name..."
                         className="erp-input"
                         style={{ flex: 1 }}
@@ -2218,9 +2293,17 @@ export const GstBillPage: FC = () => {
                         Address
                       </Typography>
                       <input
+                        ref={newCustAddressRef}
                         type="text"
                         value={customerAddress}
                         onChange={(e) => setCustomerAddress(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') {
+                            e.preventDefault();
+                            newCustGstRef.current?.focus();
+                            newCustGstRef.current?.select();
+                          }
+                        }}
                         className="erp-input"
                         style={{ flex: 1 }}
                       />
@@ -2232,9 +2315,17 @@ export const GstBillPage: FC = () => {
                         GST
                       </Typography>
                       <input
+                        ref={newCustGstRef}
                         type="text"
                         value={customerGst}
                         onChange={(e) => setCustomerGst(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') {
+                            e.preventDefault();
+                            newCustAadharRef.current?.focus();
+                            newCustAadharRef.current?.select();
+                          }
+                        }}
                         className="erp-input"
                         style={{ flex: 1 }}
                       />
@@ -2246,12 +2337,19 @@ export const GstBillPage: FC = () => {
                         Aadhar No
                       </Typography>
                       <input
+                        ref={newCustAadharRef}
                         type="tel"
                         inputMode="numeric"
                         maxLength={12}
                         placeholder="12-digit Aadhar number"
                         value={customerAadhar}
                         onChange={(e) => setCustomerAadhar(sanitizeAadharInput(e.target.value))}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') {
+                            e.preventDefault();
+                            quickProductInputRef.current?.focus();
+                          }
+                        }}
                         className="erp-input"
                         style={{ flex: 1 }}
                       />
@@ -2534,6 +2632,18 @@ export const GstBillPage: FC = () => {
                 renderInput={(params) => (
                   <TextField
                     {...params}
+                    slotProps={{
+                      ...params.slotProps,
+                      htmlInput: {
+                        ...params.slotProps?.htmlInput,
+                        ref: (node: HTMLInputElement | null) => {
+                          quickProductInputRef.current = node;
+                          const paramRef = (params.slotProps?.htmlInput as any)?.ref;
+                          if (typeof paramRef === 'function') paramRef(node);
+                          else if (paramRef && typeof paramRef === 'object') paramRef.current = node;
+                        },
+                      },
+                    }}
                     placeholder="Select / search product item..."
                     sx={{
                       '& .MuiOutlinedInput-root': {
@@ -2973,7 +3083,7 @@ export const GstBillPage: FC = () => {
                   </Box>
 
                   {/* Tax Type: CGST/SGST vs IGST Radio buttons */}
-                  <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', my: 0.3 }}>
+                  <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', pt: 0.4, mt: 0.2, borderTop: '1px dashed #CBD5E1' }}>
                     <Typography sx={{ fontSize: '11.5px', fontWeight: 600, color: '#0F172A', minWidth: '105px' }}>
                       Tax Type
                     </Typography>
@@ -3117,6 +3227,51 @@ export const GstBillPage: FC = () => {
                         fontSize: '13px',
                         backgroundColor: '#F1F5F9',
                         color: '#0F172A',
+                      }}
+                    />
+                  </Box>
+
+                  {/* Paid Amount (Rs.) & Balance Due (Rs.) */}
+                  <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', mt: 0.4 }}>
+                    <Typography sx={{ fontSize: '11.5px', fontWeight: 700, color: '#047857', minWidth: '105px' }}>
+                      Paid Amount (Rs.)
+                    </Typography>
+                    <input
+                      type="number"
+                      min="0"
+                      step="0.01"
+                      placeholder="0"
+                      value={paidAmount}
+                      onChange={(e) => setPaidAmount(e.target.value)}
+                      onWheel={(e) => (e.target as HTMLElement).blur()}
+                      className="erp-input"
+                      style={{
+                        width: '150px',
+                        textAlign: 'right',
+                        fontWeight: 800,
+                        fontSize: '13px',
+                        color: '#047857',
+                        backgroundColor: '#ECFDF5',
+                        borderColor: '#6EE7B7',
+                      }}
+                    />
+                  </Box>
+
+                  <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                    <Typography sx={{ fontSize: '11.5px', fontWeight: 600, color: '#B91C1C', minWidth: '105px' }}>
+                      Balance Due (Rs.)
+                    </Typography>
+                    <input
+                      type="text"
+                      readOnly
+                      value={Math.max(0, calculations.netAmountNum - (parseFloat(paidAmount) || 0)).toFixed(2)}
+                      className="erp-input"
+                      style={{
+                        width: '150px',
+                        textAlign: 'right',
+                        fontWeight: 700,
+                        color: '#B91C1C',
+                        backgroundColor: '#FEF2F2',
                       }}
                     />
                   </Box>
@@ -3378,6 +3533,13 @@ export const GstBillPage: FC = () => {
                                       igstPercent: b.igstPercent,
                                       igstTotal: b.igstTotal,
                                       roundOff: b.roundOff,
+                                      paidAmount: b.paidAmount,
+                                      applyGst:
+                                        b.applyGst !== undefined
+                                          ? Boolean(b.applyGst)
+                                          : parseFloat(String(b.igstTotal || 0)) > 0 ||
+                                            parseFloat(String(b.cgstTotal || 0)) > 0 ||
+                                            (b.taxPercent !== undefined ? parseFloat(String(b.taxPercent)) > 0 : true),
                                       netAmount: b.netAmount || b.total || 0,
                                       total: b.netAmount || b.total || 0,
                                     });
@@ -3679,6 +3841,16 @@ export const GstBillPage: FC = () => {
         items={qtyWarningDialog.items}
         isWholesale={false}
         onAddStock={handleQuickAddStockFromDialog}
+      />
+
+      <ModulePrintSettingsDialog
+        open={moduleSettingsOpen}
+        onClose={() => setModuleSettingsOpen(false)}
+        moduleKey="salesInvoice"
+        onSaved={() => {
+          setSnackbarMessage('Sales Invoice print settings saved!');
+          setSnackbarOpen(true);
+        }}
       />
 
       <Snackbar

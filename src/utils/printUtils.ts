@@ -9,6 +9,7 @@ import {
 } from '../components/BillPrintTemplate';
 import { type GstBillPrintData } from '../components/GstBillPrintTemplate';
 import { getStoredSettings } from '../components/SettingsPage';
+import { getModulePrintSettings } from './modulePrintSettings';
 import { numberToIndianWords } from './numberToWords';
 import { computeWholesalePrintMetrics } from '../components/WholesaleBillPrintTemplate';
 
@@ -65,9 +66,12 @@ export const isDateInRange = (dateStr: string, fromDateStr: string, toDateStr: s
 
 export const generateBillHtml = (bill: BillPrintData): string => {
   const storeSettings = getStoredSettings();
+  const estimateSettings = getModulePrintSettings('estimate');
 
   const companyNameLine1 =
-    (storeSettings.companyName && storeSettings.companyName !== 'General' && storeSettings.companyName !== 'false'
+    (estimateSettings.companyName.trim()
+      ? estimateSettings.companyName.trim()
+      : storeSettings.companyName && storeSettings.companyName !== 'General' && storeSettings.companyName !== 'false'
       ? storeSettings.companyName
       : bill.companyName && bill.companyName !== 'General' && bill.companyName !== 'false'
       ? bill.companyName
@@ -82,19 +86,40 @@ export const generateBillHtml = (bill: BillPrintData): string => {
       return '';
     }
   })();
-  const companySubtitle = (bill.priceMap || storedPriceMap || '').trim();
-  const companyAddressLine1 = '2/A13-14, SIVAKASI-VIRUDHUNAGAR MAIN ROAD,';
-  const companyAddressLine2 = 'THIRUTHANGAL, SIVAKASI - 626130.';
+  const companySubtitle = (bill.priceMap || storedPriceMap || estimateSettings.tagline || '').trim();
+  const estAddrLines = estimateSettings.address.trim()
+    ? estimateSettings.address.split('\n').map((l) => l.trim()).filter(Boolean)
+    : [];
+  const companyAddressLine1 = estAddrLines[0] || '2/A13-14, SIVAKASI-VIRUDHUNAGAR MAIN ROAD,';
+  const companyAddressLine2 = estAddrLines.slice(1).join(', ') || (estAddrLines.length > 0 ? '' : 'THIRUTHANGAL, SIVAKASI - 626130.');
 
   const companyPhones =
-    storeSettings.phone && storeSettings.phone.trim() !== ''
+    estimateSettings.phone.trim() ||
+    (storeSettings.phone && storeSettings.phone.trim() !== ''
       ? storeSettings.phone
-      : '+91 96292 85344, 97900 62612';
+      : '+91 96292 85344, 97900 62612');
 
   const companyEmail =
-    storeSettings.email && storeSettings.email.trim() !== ''
+    estimateSettings.email.trim() ||
+    (storeSettings.email && storeSettings.email.trim() !== ''
       ? storeSettings.email
-      : 'crackersbazarsivakasi@gmail.com';
+      : 'crackersbazarsivakasi@gmail.com');
+
+  const isGstApplied =
+    bill.applyGst === true ||
+    parseFloat(String(bill.igstTotal || 0).replace(/,/g, '')) > 0 ||
+    parseFloat(String(bill.cgstTotal || 0).replace(/,/g, '')) > 0 ||
+    parseFloat(String(bill.sgstTotal || 0).replace(/,/g, '')) > 0 ||
+    parseFloat(String(bill.tax || 0).replace(/,/g, '')) > 0;
+  const companyGstinDisplay = isGstApplied
+    ? (estimateSettings.gstin.trim() || storeSettings.gstin || '').toUpperCase()
+    : '';
+  const gstTaxNum = isGstApplied ? (parseFloat(String(bill.tax || 0).replace(/,/g, '')) || 0) : 0;
+  const gstTaxLabel =
+    bill.taxType === 'CGST_SGST'
+      ? `CGST (${bill.cgstPercent || 0}%) + SGST (${bill.sgstPercent || 0}%)`
+      : `IGST (${bill.igstPercent || bill.taxPercent || bill.gstRate || 18}%)`;
+  const paidNum = Math.max(0, parseFloat(String(bill.paidAmount || 0).replace(/,/g, '')) || 0);
 
   const products = bill.products || [];
   const prodSubtotal = products.reduce((acc, p) => {
@@ -218,7 +243,9 @@ export const generateBillHtml = (bill: BillPrintData): string => {
       const summaryHtml = isLastPage
         ? `
           <tr style="height: 24px; border-top: 1px solid #000000;">
-            <td colspan="4" rowspan="4" style="border-right: 1px solid #000000;">&nbsp;</td>
+            <td colspan="4" rowspan="${4 + (isGstApplied && gstTaxNum > 0 ? 1 : 0) + (paidNum > 0 ? 2 : 0)}" style="border-right: 1px solid #000000; vertical-align: bottom; padding: 4px 8px;">
+              ${isGstApplied && estimateSettings.hsnCode.trim() ? `<div style="font-size: 11px; font-weight: 700;">HSN CODE : ${estimateSettings.hsnCode.trim()}</div>` : '&nbsp;'}
+            </td>
             <td style="border-right: 1px solid #000000; border-bottom: 1px solid #000000; text-align: center; font-weight: 700; padding: 2px 4px; font-size: 12px;">
               Sub Total
             </td>
@@ -242,14 +269,42 @@ export const generateBillHtml = (bill: BillPrintData): string => {
               ${formatCurrency(packingAmount)}
             </td>
           </tr>
+          ${isGstApplied && gstTaxNum > 0 ? `
+            <tr style="height: 24px;">
+              <td style="border-right: 1px solid #000000; border-bottom: 1px solid #000000; text-align: center; font-weight: 700; padding: 2px 4px; font-size: 12px;">
+                ${gstTaxLabel}
+              </td>
+              <td style="border-bottom: 1px solid #000000; text-align: right; font-weight: 700; padding-right: 10px; font-size: 12px;">
+                ${formatCurrency(gstTaxNum)}
+              </td>
+            </tr>
+          ` : ''}
           <tr style="height: 26px;">
-            <td style="border-right: 1px solid #000000; text-align: center; font-weight: 800; padding: 2px 4px; font-size: 13px;">
+            <td style="border-right: 1px solid #000000; ${paidNum > 0 ? 'border-bottom: 1px solid #000000;' : ''} text-align: center; font-weight: 800; padding: 2px 4px; font-size: 13px;">
               Net Amount
             </td>
-            <td style="text-align: right; font-weight: 800; font-size: 15px; padding-right: 10px;">
+            <td style="${paidNum > 0 ? 'border-bottom: 1px solid #000000;' : ''} text-align: right; font-weight: 800; font-size: 15px; padding-right: 10px;">
               ${formatCurrency(grandTotalNum)}
             </td>
           </tr>
+          ${paidNum > 0 ? `
+            <tr style="height: 22px;">
+              <td style="border-right: 1px solid #000000; border-bottom: 1px solid #000000; text-align: center; font-weight: 700; padding: 2px 4px; font-size: 12px;">
+                Paid Amount
+              </td>
+              <td style="border-bottom: 1px solid #000000; text-align: right; font-weight: 700; padding-right: 10px; font-size: 12px;">
+                ${formatCurrency(paidNum)}
+              </td>
+            </tr>
+            <tr style="height: 22px;">
+              <td style="border-right: 1px solid #000000; text-align: center; font-weight: 700; padding: 2px 4px; font-size: 12px;">
+                Balance Due
+              </td>
+              <td style="text-align: right; font-weight: 700; padding-right: 10px; font-size: 12px;">
+                ${formatCurrency(Math.max(0, grandTotalNum - paidNum))}
+              </td>
+            </tr>
+          ` : ''}
         `
         : '';
 
@@ -260,7 +315,8 @@ export const generateBillHtml = (bill: BillPrintData): string => {
               <div style="font-size: 17px; font-weight: 800; letter-spacing: 0.04em; line-height: 1.2; color: #000000;">${companyNameLine1}</div>
               ${companySubtitle ? `<div style="font-size: 10.5px; font-weight: 600; letter-spacing: 0.03em; line-height: 1.25; margin-top: 1px; color: #000000;">${companySubtitle}</div>` : ''}
               <div style="font-size: 11.5px; font-weight: 700; line-height: 1.25; margin-top: 2px; color: #000000;">${companyAddressLine1}</div>
-              <div style="font-size: 11.5px; font-weight: 700; line-height: 1.25; color: #000000;">${companyAddressLine2}</div>
+              ${companyAddressLine2 ? `<div style="font-size: 11.5px; font-weight: 700; line-height: 1.25; color: #000000;">${companyAddressLine2}</div>` : ''}
+              ${companyGstinDisplay ? `<div style="font-size: 11px; font-weight: 700; line-height: 1.25; margin-top: 2px; color: #000000;">GSTIN : ${companyGstinDisplay}</div>` : ''}
             </div>
             <div style="width: 30%; padding: 6px 10px; display: flex; flex-direction: column; justify-content: center; font-size: 11.5px; font-weight: 700; line-height: 1.45; color: #000000;">
               <div style="display: flex; align-items: center; gap: 6px;">
@@ -398,6 +454,7 @@ export const generateWholesaleBillHtml = (bill: BillPrintData): string => {
   const metrics = computeWholesalePrintMetrics(bill);
   const {
     wholesaleSettings,
+    isGstApplied,
     subtotal,
     discountPercent,
     discountAmount,
@@ -413,6 +470,8 @@ export const generateWholesaleBillHtml = (bill: BillPrintData): string => {
     igstAmt,
     roundOff,
     grandTotalNum,
+    paidAmountNum,
+    balanceDueNum,
     amountInWords,
     formattedDate,
   } = metrics;
@@ -472,10 +531,11 @@ export const generateWholesaleBillHtml = (bill: BillPrintData): string => {
         </div>
         ${wholesaleSettings.tagline.trim() ? `<div style="font-size:12px;font-weight:700;margin-top:2px;">${esc(wholesaleSettings.tagline.trim())}</div>` : ''}
         ${addressLines.length > 0 ? `<div style="font-size:11.5px;font-weight:600;margin-top:3px;">&#128205; ${addressLines.map(esc).join('<br/>')}</div>` : ''}
-        ${(wholesaleSettings.gstin.trim() || wholesaleSettings.phone.trim()) ? `
+        ${((isGstApplied && wholesaleSettings.gstin.trim()) || wholesaleSettings.phone.trim() || wholesaleSettings.email.trim()) ? `
           <div style="font-size:12px;font-weight:700;margin-top:4px;display:flex;justify-content:center;gap:16px;flex-wrap:wrap;">
-            ${wholesaleSettings.gstin.trim() ? `<span>GSTIN : ${esc(wholesaleSettings.gstin.trim().toUpperCase())}</span>` : ''}
+            ${isGstApplied && wholesaleSettings.gstin.trim() ? `<span>GSTIN : ${esc(wholesaleSettings.gstin.trim().toUpperCase())}</span>` : ''}
             ${wholesaleSettings.phone.trim() ? `<span>Mobile : ${esc(wholesaleSettings.phone.trim())}</span>` : ''}
+            ${wholesaleSettings.email.trim() ? `<span>${esc(wholesaleSettings.email.trim())}</span>` : ''}
           </div>
         ` : ''}
       </div>
@@ -491,7 +551,7 @@ export const generateWholesaleBillHtml = (bill: BillPrintData): string => {
               <td style="font-weight:700;vertical-align:top;padding:1px 0;">Address</td>
               <td style="font-weight:600;text-transform:uppercase;padding:1px 0;">: ${esc(bill.customerAddress || bill.customerCity || '')}</td>
             </tr>
-            ${bill.customerGst && bill.customerGst.trim() !== '' && bill.customerGst !== 'N/A' ? `
+            ${isGstApplied && bill.customerGst && bill.customerGst.trim() !== '' && bill.customerGst !== 'N/A' ? `
               <tr>
                 <td style="font-weight:700;vertical-align:top;padding:1px 0;">GSTIN</td>
                 <td style="font-weight:600;text-transform:uppercase;padding:1px 0;">: ${esc(bill.customerGst.trim())}</td>
@@ -536,7 +596,7 @@ export const generateWholesaleBillHtml = (bill: BillPrintData): string => {
 
       <div style="display:flex;align-items:stretch;border-top:1px solid #000;border-bottom:1px solid #000;font-size:12px;">
         <div style="width:70%;border-right:1px solid #000;display:flex;align-items:center;justify-content:center;font-weight:800;padding:10px;">
-          ${wholesaleSettings.hsnCode.trim() ? `HSN CODE : ${esc(wholesaleSettings.hsnCode.trim())}` : 'HSN CODE : 3604'}
+          ${isGstApplied ? (wholesaleSettings.hsnCode.trim() ? `HSN CODE : ${esc(wholesaleSettings.hsnCode.trim())}` : 'HSN CODE : 3604') : ''}
         </div>
         <div style="width:30%;padding:5px 8px;">
           <table style="width:100%;border-collapse:collapse;font-size:12px;">
@@ -557,7 +617,7 @@ export const generateWholesaleBillHtml = (bill: BillPrintData): string => {
                   <td style="font-weight:600;text-align:right;padding:1.5px 0;">${formatCurrency(packingAmount)}</td>
                 </tr>
               ` : ''}
-              ${isIgst ? (
+              ${isGstApplied ? (isIgst ? (
                 igstAmt > 0 ? `
                   <tr>
                     <td style="font-weight:600;padding:1.5px 0;">IGST ${esc(igstPct)} %</td>
@@ -575,7 +635,7 @@ export const generateWholesaleBillHtml = (bill: BillPrintData): string => {
                     <td style="font-weight:600;text-align:right;padding:1.5px 0;">${formatCurrency(sgstAmt)}</td>
                   </tr>
                 ` : ''
-              )}
+              )) : ''}
               <tr>
                 <td style="font-weight:600;padding:1.5px 0;">Round off :</td>
                 <td style="font-weight:600;text-align:right;padding:1.5px 0;">${formatCurrency(roundOff)}</td>
@@ -584,6 +644,16 @@ export const generateWholesaleBillHtml = (bill: BillPrintData): string => {
                 <td style="font-weight:800;font-size:13px;padding-top:6px;">Grant total :</td>
                 <td style="font-weight:800;font-size:13px;text-align:right;padding-top:6px;">${formatCurrency(grandTotalNum)}</td>
               </tr>
+              ${paidAmountNum > 0 ? `
+                <tr>
+                  <td style="font-weight:700;padding-top:3px;color:#166534;">Paid :</td>
+                  <td style="font-weight:700;text-align:right;padding-top:3px;color:#166534;">${formatCurrency(paidAmountNum)}</td>
+                </tr>
+                <tr>
+                  <td style="font-weight:700;padding:1.5px 0;color:#991B1B;">Balance :</td>
+                  <td style="font-weight:700;text-align:right;padding:1.5px 0;color:#991B1B;">${formatCurrency(balanceDueNum)}</td>
+                </tr>
+              ` : ''}
             </tbody>
           </table>
         </div>
@@ -620,30 +690,35 @@ export const printBillDirectly = (bill: BillPrintData) => {
 
 export const generateGstBillHtml = (bill: GstBillPrintData, copiesCount: number = 1): string => {
   const storeSettings = getStoredSettings();
+  const salesInvSettings = getModulePrintSettings('salesInvoice');
   const companyNameLine1 =
-    (storeSettings.companyName && typeof storeSettings.companyName === 'string' && storeSettings.companyName.trim() !== '' && storeSettings.companyName !== 'General' && storeSettings.companyName !== 'false'
+    (salesInvSettings.companyName.trim()
+      ? salesInvSettings.companyName.trim()
+      : storeSettings.companyName && typeof storeSettings.companyName === 'string' && storeSettings.companyName.trim() !== '' && storeSettings.companyName !== 'General' && storeSettings.companyName !== 'false'
       ? storeSettings.companyName.trim()
       : bill.companyName && typeof bill.companyName === 'string' && bill.companyName.trim() !== '' && bill.companyName !== 'General' && bill.companyName !== 'Thulasi Crackers' && bill.companyName !== 'false'
         ? bill.companyName.trim()
         : 'THULASI CRACKERS').toUpperCase();
 
-  const companySubtitle = (storeSettings.tagline || '').trim();
-  const rawAddr = (storeSettings.address || bill.companyAddress || '').trim();
+  const companySubtitle = (salesInvSettings.tagline.trim() || storeSettings.tagline || '').trim();
+  const rawAddr = (salesInvSettings.address.trim() || storeSettings.address || bill.companyAddress || '').trim();
   const addrParts = rawAddr ? rawAddr.split('\n').map((s) => s.trim()).filter(Boolean) : [];
   const companyAddressLine1 = addrParts[0] || '';
   const companyAddressLine2 = addrParts.slice(1).join(', ') || '';
 
   const companyPhones =
-    storeSettings.phone && storeSettings.phone.trim() !== ''
+    salesInvSettings.phone.trim() ||
+    (storeSettings.phone && storeSettings.phone.trim() !== ''
       ? storeSettings.phone
-      : '';
+      : '');
 
   const companyEmail =
-    storeSettings.email && storeSettings.email.trim() !== ''
+    salesInvSettings.email.trim() ||
+    (storeSettings.email && storeSettings.email.trim() !== ''
       ? storeSettings.email
-      : '';
+      : '');
 
-  const gstinNo = (storeSettings.gstin && typeof storeSettings.gstin === 'string' ? storeSettings.gstin : bill.gstin) || '';
+  const rawConfiguredGstin = (salesInvSettings.gstin.trim() || (storeSettings.gstin && typeof storeSettings.gstin === 'string' ? storeSettings.gstin : bill.gstin) || '').trim();
 
   const customerDisplayName = (bill.customerName || '').trim();
   const customerAddressDisplay = (bill.customerAddress || bill.customerCity || '').trim();
@@ -655,7 +730,7 @@ export const generateGstBillHtml = (bill: GstBillPrintData, copiesCount: number 
     ? bill.customerAadhar.trim()
     : '';
 
-  const despatchFromDisplay = (bill.despatchFrom || bill.dispatchFrom || storeSettings.city || '').trim().toUpperCase();
+  const despatchFromDisplay = (bill.despatchFrom || bill.dispatchFrom || salesInvSettings.despatchFrom.trim() || storeSettings.city || '').trim().toUpperCase();
   const despatchToDisplay = (bill.despatchTo || bill.dispatchTo || customerAddressDisplay || '').trim().toUpperCase();
   const lorryTransportDisplay = (bill.lorryTransport || (bill.transport && bill.transport !== '-' && bill.transport !== '0') ? (bill.lorryTransport || bill.transport) : '') || '';
 
@@ -714,8 +789,16 @@ export const generateGstBillHtml = (bill: GstBillPrintData, copiesCount: number 
 
   // Tax calculations
   const taxableBase = Math.max(0, subtotal - discountAmount + packingAmount);
-  const taxType = bill.taxType || (parseFloat(String(bill.igstTotal || 0)) > 0 ? 'IGST' : (parseFloat(String(bill.cgstTotal || 0)) > 0 ? 'CGST_SGST' : 'IGST'));
-  const isIgst = taxType === 'IGST' || (parseFloat(String(bill.igstTotal || 0)) > 0 && parseFloat(String(bill.cgstTotal || 0)) === 0);
+  const rawTaxPctCheck = bill.taxPercent !== undefined && bill.taxPercent !== null ? parseFloat(String(bill.taxPercent)) : undefined;
+  const rawIgstCheck = parseFloat(String(bill.igstTotal || 0).replace(/,/g, '')) || 0;
+  const rawCgstCheck = parseFloat(String(bill.cgstTotal || 0).replace(/,/g, '')) || 0;
+  const isGstApplied =
+    bill.applyGst !== undefined
+      ? Boolean(bill.applyGst)
+      : (rawIgstCheck > 0 || rawCgstCheck > 0 || (rawTaxPctCheck !== undefined && rawTaxPctCheck > 0) || rawTaxPctCheck === undefined);
+  const gstinNo = isGstApplied ? rawConfiguredGstin : '';
+  const taxType = bill.taxType || (rawIgstCheck > 0 ? 'IGST' : (rawCgstCheck > 0 ? 'CGST_SGST' : 'IGST'));
+  const isIgst = taxType === 'IGST' || (rawIgstCheck > 0 && rawCgstCheck === 0);
 
   let cgstPct = '0';
   let cgstAmt = 0;
@@ -724,45 +807,47 @@ export const generateGstBillHtml = (bill: GstBillPrintData, copiesCount: number 
   let igstPct = '0';
   let igstAmt = 0;
 
-  if (isIgst) {
-    if (bill.igstPercent !== undefined && bill.igstPercent !== null && bill.igstPercent !== '') {
-      igstPct = String(bill.igstPercent);
-      igstAmt = (taxableBase * (parseFloat(igstPct) || 0)) / 100;
-    } else if (bill.igstTotal !== undefined && bill.igstTotal !== null && bill.igstTotal !== '') {
-      igstAmt = parseFloat(String(bill.igstTotal).replace(/,/g, '')) || 0;
-      igstPct = taxableBase > 0 ? ((igstAmt / taxableBase) * 100).toFixed(0) : '18';
-    } else if (bill.taxPercent !== undefined && bill.taxPercent !== null && bill.taxPercent !== '') {
-      igstPct = String(bill.taxPercent);
-      igstAmt = (taxableBase * (parseFloat(igstPct) || 0)) / 100;
+  if (isGstApplied) {
+    if (isIgst) {
+      if (bill.igstPercent !== undefined && bill.igstPercent !== null && String(bill.igstPercent).trim() !== '') {
+        igstPct = String(bill.igstPercent);
+        igstAmt = (taxableBase * (parseFloat(igstPct) || 0)) / 100;
+      } else if (bill.igstTotal !== undefined && bill.igstTotal !== null && String(bill.igstTotal).trim() !== '') {
+        igstAmt = parseFloat(String(bill.igstTotal).replace(/,/g, '')) || 0;
+        igstPct = taxableBase > 0 ? ((igstAmt / taxableBase) * 100).toFixed(0) : '18';
+      } else if (bill.taxPercent !== undefined && bill.taxPercent !== null && String(bill.taxPercent).trim() !== '') {
+        igstPct = String(bill.taxPercent);
+        igstAmt = (taxableBase * (parseFloat(igstPct) || 0)) / 100;
+      } else {
+        igstPct = '18';
+        igstAmt = (taxableBase * 18) / 100;
+      }
     } else {
-      igstPct = '18';
-      igstAmt = (taxableBase * 18) / 100;
-    }
-  } else {
-    if (bill.cgstPercent !== undefined && bill.cgstPercent !== null && bill.cgstPercent !== '') {
-      cgstPct = String(bill.cgstPercent);
-      cgstAmt = (taxableBase * (parseFloat(cgstPct) || 0)) / 100;
-    } else if (bill.cgstTotal !== undefined && bill.cgstTotal !== null && bill.cgstTotal !== '') {
-      cgstAmt = parseFloat(String(bill.cgstTotal).replace(/,/g, '')) || 0;
-      cgstPct = taxableBase > 0 ? ((cgstAmt / taxableBase) * 100).toFixed(0) : '9';
-    } else {
-      cgstPct = '9';
-      cgstAmt = (taxableBase * 9) / 100;
-    }
+      if (bill.cgstPercent !== undefined && bill.cgstPercent !== null && String(bill.cgstPercent).trim() !== '') {
+        cgstPct = String(bill.cgstPercent);
+        cgstAmt = (taxableBase * (parseFloat(cgstPct) || 0)) / 100;
+      } else if (bill.cgstTotal !== undefined && bill.cgstTotal !== null && String(bill.cgstTotal).trim() !== '') {
+        cgstAmt = parseFloat(String(bill.cgstTotal).replace(/,/g, '')) || 0;
+        cgstPct = taxableBase > 0 ? ((cgstAmt / taxableBase) * 100).toFixed(0) : '9';
+      } else {
+        cgstPct = '9';
+        cgstAmt = (taxableBase * 9) / 100;
+      }
 
-    if (bill.sgstPercent !== undefined && bill.sgstPercent !== null && bill.sgstPercent !== '') {
-      sgstPct = String(bill.sgstPercent);
-      sgstAmt = (taxableBase * (parseFloat(sgstPct) || 0)) / 100;
-    } else if (bill.sgstTotal !== undefined && bill.sgstTotal !== null && bill.sgstTotal !== '') {
-      sgstAmt = parseFloat(String(bill.sgstTotal).replace(/,/g, '')) || 0;
-      sgstPct = taxableBase > 0 ? ((sgstAmt / taxableBase) * 100).toFixed(0) : '9';
-    } else {
-      sgstPct = '9';
-      sgstAmt = (taxableBase * 9) / 100;
+      if (bill.sgstPercent !== undefined && bill.sgstPercent !== null && String(bill.sgstPercent).trim() !== '') {
+        sgstPct = String(bill.sgstPercent);
+        sgstAmt = (taxableBase * (parseFloat(sgstPct) || 0)) / 100;
+      } else if (bill.sgstTotal !== undefined && bill.sgstTotal !== null && String(bill.sgstTotal).trim() !== '') {
+        sgstAmt = parseFloat(String(bill.sgstTotal).replace(/,/g, '')) || 0;
+        sgstPct = taxableBase > 0 ? ((sgstAmt / taxableBase) * 100).toFixed(0) : '9';
+      } else {
+        sgstPct = '9';
+        sgstAmt = (taxableBase * 9) / 100;
+      }
     }
   }
 
-  const taxSum = isIgst ? igstAmt : cgstAmt + sgstAmt;
+  const taxSum = isGstApplied ? (isIgst ? igstAmt : cgstAmt + sgstAmt) : 0;
   const netCalculated = taxableBase + taxSum;
 
   const rawTotalNum = parseFloat(String(bill.total || bill.netAmount || 0).replace(/,/g, '')) || 0;
@@ -772,11 +857,14 @@ export const generateGstBillHtml = (bill: GstBillPrintData, copiesCount: number 
       ? parseFloat(String(bill.roundOff)) || 0
       : Math.round((grandTotalNum - netCalculated) * 100) / 100;
 
+  const paidAmountNum = Math.max(0, parseFloat(String(bill.paidAmount || 0).replace(/,/g, '')) || 0);
+  const balanceDueNum = Math.max(0, grandTotalNum - paidAmountNum);
+
   const amountInWords = numberToIndianWords(Math.round(grandTotalNum));
   const wordsWithOnly = amountInWords.replace(/\s*Rupees\s*/gi, ' ').replace(/\s+/g, ' ').trim();
-  const hsnDisplayHeader = bill.hsnNo || products[0]?.hsnCode || '3604';
+  const hsnDisplayHeader = bill.hsnNo || salesInvSettings.hsnCode.trim() || products[0]?.hsnCode || '3604';
 
-  const taxIdentDisplay = customerGstDisplay
+  const taxIdentDisplay = (isGstApplied ? customerGstDisplay : '')
     ? customerGstDisplay
     : customerAadharDisplay
     ? `AADHAR ${customerAadharDisplay}`
@@ -920,7 +1008,7 @@ export const generateGstBillHtml = (bill: GstBillPrintData, copiesCount: number 
       <!-- Summary Footer Row: Left HSN CODE | Right Sub Total, Tax, Round off, Grant total -->
       <div style="display: flex; align-items: stretch; border-top: 1px solid #000000; border-bottom: 1px solid #000000; font-size: 12px;">
         <div style="width: 70%; border-right: 1px solid #000000; display: flex; align-items: center; justify-content: center; font-weight: 800; padding: 10px;">
-          HSN CODE : ${hsnDisplayHeader}
+          ${isGstApplied ? `HSN CODE : ${hsnDisplayHeader}` : ''}
         </div>
         <div style="width: 30%; padding: 5px 8px;">
           <table style="width: 100%; border-collapse: collapse; font-size: 12px;">
@@ -941,7 +1029,7 @@ export const generateGstBillHtml = (bill: GstBillPrintData, copiesCount: number 
                   <td style="font-weight: 600; text-align: right; padding: 1.5px 0;">${formatCur(packingAmount)}</td>
                 </tr>
               ` : ''}
-              ${isIgst ? `
+              ${isGstApplied ? (isIgst ? `
                 <tr>
                   <td style="font-weight: 600; padding: 1.5px 0;">IGST ${igstPct} %</td>
                   <td style="font-weight: 600; text-align: right; padding: 1.5px 0;">${formatCur(igstAmt)}</td>
@@ -955,7 +1043,7 @@ export const generateGstBillHtml = (bill: GstBillPrintData, copiesCount: number 
                   <td style="font-weight: 600; padding: 1.5px 0;">SGST ${sgstPct} %</td>
                   <td style="font-weight: 600; text-align: right; padding: 1.5px 0;">${formatCur(sgstAmt)}</td>
                 </tr>
-              `}
+              `) : ''}
               <tr>
                 <td style="font-weight: 600; padding: 1.5px 0;">Round off</td>
                 <td style="font-weight: 600; text-align: right; padding: 1.5px 0;">${formatCur(roundOffVal)}</td>
@@ -964,6 +1052,16 @@ export const generateGstBillHtml = (bill: GstBillPrintData, copiesCount: number 
                 <td style="font-weight: 800; font-size: 13px; padding-top: 6px;">Grant total :</td>
                 <td style="font-weight: 800; font-size: 13px; text-align: right; padding-top: 6px;">${formatCur(grandTotalNum)}</td>
               </tr>
+              ${paidAmountNum > 0 ? `
+                <tr>
+                  <td style="font-weight: 700; padding-top: 3px; color: #166534;">Paid :</td>
+                  <td style="font-weight: 700; text-align: right; padding-top: 3px; color: #166534;">${formatCur(paidAmountNum)}</td>
+                </tr>
+                <tr>
+                  <td style="font-weight: 700; padding: 1.5px 0; color: #991B1B;">Balance :</td>
+                  <td style="font-weight: 700; text-align: right; padding: 1.5px 0; color: #991B1B;">${formatCur(balanceDueNum)}</td>
+                </tr>
+              ` : ''}
             </tbody>
           </table>
         </div>

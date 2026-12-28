@@ -1,5 +1,6 @@
 import React from 'react';
 import { getStoredSettings } from './SettingsPage';
+import { getModulePrintSettings, MODULE_SETTINGS_KEYS } from '../utils/modulePrintSettings';
 import { numberToIndianWords } from '../utils/numberToWords';
 import { splitProductParticular } from './BillPrintTemplate';
 
@@ -86,6 +87,7 @@ export interface GstBillPrintData {
   paymentStatus?: string;
   paymentMode?: string;
   paidAmount?: string | number;
+  applyGst?: boolean;
   invoiceCopy?: string;
 }
 
@@ -136,41 +138,49 @@ export const formatTurnover = (val: string | number | undefined | null): string 
 
 export const GstBillPrintTemplate: React.FC<GstBillPrintTemplateProps> = ({ bill, copyLabel }) => {
   const [storeSettings, setStoreSettings] = React.useState(() => getStoredSettings());
+  const [salesInvSettings, setSalesInvSettings] = React.useState(() => getModulePrintSettings('salesInvoice'));
 
   React.useEffect(() => {
     const handleSettingsUpdate = () => {
       setStoreSettings(getStoredSettings());
+      setSalesInvSettings(getModulePrintSettings('salesInvoice'));
     };
     window.addEventListener('thulasi_settings_updated', handleSettingsUpdate);
+    window.addEventListener(MODULE_SETTINGS_KEYS.salesInvoice.eventName, handleSettingsUpdate);
     return () => {
       window.removeEventListener('thulasi_settings_updated', handleSettingsUpdate);
+      window.removeEventListener(MODULE_SETTINGS_KEYS.salesInvoice.eventName, handleSettingsUpdate);
     };
   }, []);
 
-  // Company Details
+  // Company Details (Prioritize Sales Invoice Print Settings)
   const companyNameLine1 =
-    (storeSettings.companyName && typeof storeSettings.companyName === 'string' && storeSettings.companyName.trim() !== '' && storeSettings.companyName !== 'General' && storeSettings.companyName !== 'false'
+    (salesInvSettings.companyName.trim()
+      ? salesInvSettings.companyName.trim()
+      : storeSettings.companyName && typeof storeSettings.companyName === 'string' && storeSettings.companyName.trim() !== '' && storeSettings.companyName !== 'General' && storeSettings.companyName !== 'false'
       ? storeSettings.companyName.trim()
       : bill.companyName && typeof bill.companyName === 'string' && bill.companyName.trim() !== '' && bill.companyName !== 'General' && bill.companyName !== 'Thulasi Crackers' && bill.companyName !== 'false'
         ? bill.companyName.trim()
         : 'THULASI CRACKERS').toUpperCase();
 
-  const companySubtitle = (storeSettings.tagline || '').trim();
-  const parsedAddrLines = formatCompanyAddressLines(storeSettings.address || bill.companyAddress);
+  const companySubtitle = (salesInvSettings.tagline.trim() || storeSettings.tagline || '').trim();
+  const parsedAddrLines = formatCompanyAddressLines(salesInvSettings.address.trim() || storeSettings.address || bill.companyAddress);
   const companyAddressLine1 = parsedAddrLines[0] || '';
   const companyAddressLine2 = parsedAddrLines.slice(1).join(', ') || '';
 
   const companyPhones =
-    storeSettings.phone && storeSettings.phone.trim() !== ''
+    salesInvSettings.phone.trim() ||
+    (storeSettings.phone && storeSettings.phone.trim() !== ''
       ? storeSettings.phone
-      : '';
+      : '');
 
   const companyEmail =
-    storeSettings.email && storeSettings.email.trim() !== ''
+    salesInvSettings.email.trim() ||
+    (storeSettings.email && storeSettings.email.trim() !== ''
       ? storeSettings.email
-      : '';
+      : '');
 
-  const gstinNo = (storeSettings.gstin && typeof storeSettings.gstin === 'string' ? storeSettings.gstin : bill.gstin) || '';
+  const rawConfiguredGstin = (salesInvSettings.gstin.trim() || (storeSettings.gstin && typeof storeSettings.gstin === 'string' ? storeSettings.gstin : bill.gstin) || '').trim();
 
   // Customer Details
   const customerDisplayName = (bill.customerName || '').trim();
@@ -184,7 +194,7 @@ export const GstBillPrintTemplate: React.FC<GstBillPrintTemplateProps> = ({ bill
     : '';
 
   // Despatch / Transport Info
-  const despatchFromDisplay = (bill.despatchFrom || bill.dispatchFrom || storeSettings.city || '').trim().toUpperCase();
+  const despatchFromDisplay = (bill.despatchFrom || bill.dispatchFrom || salesInvSettings.despatchFrom.trim() || storeSettings.city || '').trim().toUpperCase();
   const despatchToDisplay = (bill.despatchTo || bill.dispatchTo || customerAddressDisplay || '').trim().toUpperCase();
   const lorryTransportDisplay = (bill.lorryTransport || (bill.transport && bill.transport !== '-' && bill.transport !== '0') ? (bill.lorryTransport || bill.transport) : '') || '';
 
@@ -236,8 +246,16 @@ export const GstBillPrintTemplate: React.FC<GstBillPrintTemplateProps> = ({ bill
 
   // Tax calculations
   const taxableBase = Math.max(0, subtotal - discountAmount + packingAmount);
-  const taxType = bill.taxType || (parseFloat(String(bill.igstTotal || 0)) > 0 ? 'IGST' : (parseFloat(String(bill.cgstTotal || 0)) > 0 ? 'CGST_SGST' : 'IGST'));
-  const isIgst = taxType === 'IGST' || (parseFloat(String(bill.igstTotal || 0)) > 0 && parseFloat(String(bill.cgstTotal || 0)) === 0);
+  const rawTaxPctCheck = bill.taxPercent !== undefined && bill.taxPercent !== null ? parseFloat(String(bill.taxPercent)) : undefined;
+  const rawIgstCheck = parseFloat(String(bill.igstTotal || 0).replace(/,/g, '')) || 0;
+  const rawCgstCheck = parseFloat(String(bill.cgstTotal || 0).replace(/,/g, '')) || 0;
+  const isGstApplied =
+    bill.applyGst !== undefined
+      ? Boolean(bill.applyGst)
+      : (rawIgstCheck > 0 || rawCgstCheck > 0 || (rawTaxPctCheck !== undefined && rawTaxPctCheck > 0) || rawTaxPctCheck === undefined);
+  const gstinNo = isGstApplied ? rawConfiguredGstin : '';
+  const taxType = bill.taxType || (rawIgstCheck > 0 ? 'IGST' : (rawCgstCheck > 0 ? 'CGST_SGST' : 'IGST'));
+  const isIgst = taxType === 'IGST' || (rawIgstCheck > 0 && rawCgstCheck === 0);
 
   let cgstPct = '0';
   let cgstAmt = 0;
@@ -246,45 +264,47 @@ export const GstBillPrintTemplate: React.FC<GstBillPrintTemplateProps> = ({ bill
   let igstPct = '0';
   let igstAmt = 0;
 
-  if (isIgst) {
-    if (bill.igstPercent !== undefined && bill.igstPercent !== null && bill.igstPercent !== '') {
-      igstPct = String(bill.igstPercent);
-      igstAmt = (taxableBase * (parseFloat(igstPct) || 0)) / 100;
-    } else if (bill.igstTotal !== undefined && bill.igstTotal !== null && bill.igstTotal !== '') {
-      igstAmt = parseFloat(String(bill.igstTotal).replace(/,/g, '')) || 0;
-      igstPct = taxableBase > 0 ? ((igstAmt / taxableBase) * 100).toFixed(0) : '18';
-    } else if (bill.taxPercent !== undefined && bill.taxPercent !== null && bill.taxPercent !== '') {
-      igstPct = String(bill.taxPercent);
-      igstAmt = (taxableBase * (parseFloat(igstPct) || 0)) / 100;
+  if (isGstApplied) {
+    if (isIgst) {
+      if (bill.igstPercent !== undefined && bill.igstPercent !== null && String(bill.igstPercent).trim() !== '') {
+        igstPct = String(bill.igstPercent);
+        igstAmt = (taxableBase * (parseFloat(igstPct) || 0)) / 100;
+      } else if (bill.igstTotal !== undefined && bill.igstTotal !== null && String(bill.igstTotal).trim() !== '') {
+        igstAmt = parseFloat(String(bill.igstTotal).replace(/,/g, '')) || 0;
+        igstPct = taxableBase > 0 ? ((igstAmt / taxableBase) * 100).toFixed(0) : '18';
+      } else if (bill.taxPercent !== undefined && bill.taxPercent !== null && String(bill.taxPercent).trim() !== '') {
+        igstPct = String(bill.taxPercent);
+        igstAmt = (taxableBase * (parseFloat(igstPct) || 0)) / 100;
+      } else {
+        igstPct = '18';
+        igstAmt = (taxableBase * 18) / 100;
+      }
     } else {
-      igstPct = '18';
-      igstAmt = (taxableBase * 18) / 100;
-    }
-  } else {
-    if (bill.cgstPercent !== undefined && bill.cgstPercent !== null && bill.cgstPercent !== '') {
-      cgstPct = String(bill.cgstPercent);
-      cgstAmt = (taxableBase * (parseFloat(cgstPct) || 0)) / 100;
-    } else if (bill.cgstTotal !== undefined && bill.cgstTotal !== null && bill.cgstTotal !== '') {
-      cgstAmt = parseFloat(String(bill.cgstTotal).replace(/,/g, '')) || 0;
-      cgstPct = taxableBase > 0 ? ((cgstAmt / taxableBase) * 100).toFixed(0) : '9';
-    } else {
-      cgstPct = '9';
-      cgstAmt = (taxableBase * 9) / 100;
-    }
+      if (bill.cgstPercent !== undefined && bill.cgstPercent !== null && String(bill.cgstPercent).trim() !== '') {
+        cgstPct = String(bill.cgstPercent);
+        cgstAmt = (taxableBase * (parseFloat(cgstPct) || 0)) / 100;
+      } else if (bill.cgstTotal !== undefined && bill.cgstTotal !== null && String(bill.cgstTotal).trim() !== '') {
+        cgstAmt = parseFloat(String(bill.cgstTotal).replace(/,/g, '')) || 0;
+        cgstPct = taxableBase > 0 ? ((cgstAmt / taxableBase) * 100).toFixed(0) : '9';
+      } else {
+        cgstPct = '9';
+        cgstAmt = (taxableBase * 9) / 100;
+      }
 
-    if (bill.sgstPercent !== undefined && bill.sgstPercent !== null && bill.sgstPercent !== '') {
-      sgstPct = String(bill.sgstPercent);
-      sgstAmt = (taxableBase * (parseFloat(sgstPct) || 0)) / 100;
-    } else if (bill.sgstTotal !== undefined && bill.sgstTotal !== null && bill.sgstTotal !== '') {
-      sgstAmt = parseFloat(String(bill.sgstTotal).replace(/,/g, '')) || 0;
-      sgstPct = taxableBase > 0 ? ((sgstAmt / taxableBase) * 100).toFixed(0) : '9';
-    } else {
-      sgstPct = '9';
-      sgstAmt = (taxableBase * 9) / 100;
+      if (bill.sgstPercent !== undefined && bill.sgstPercent !== null && String(bill.sgstPercent).trim() !== '') {
+        sgstPct = String(bill.sgstPercent);
+        sgstAmt = (taxableBase * (parseFloat(sgstPct) || 0)) / 100;
+      } else if (bill.sgstTotal !== undefined && bill.sgstTotal !== null && String(bill.sgstTotal).trim() !== '') {
+        sgstAmt = parseFloat(String(bill.sgstTotal).replace(/,/g, '')) || 0;
+        sgstPct = taxableBase > 0 ? ((sgstAmt / taxableBase) * 100).toFixed(0) : '9';
+      } else {
+        sgstPct = '9';
+        sgstAmt = (taxableBase * 9) / 100;
+      }
     }
   }
 
-  const taxSum = isIgst ? igstAmt : cgstAmt + sgstAmt;
+  const taxSum = isGstApplied ? (isIgst ? igstAmt : cgstAmt + sgstAmt) : 0;
   const netCalculated = taxableBase + taxSum;
 
   const rawTotalNum = parseFloat(String(bill.total || bill.netAmount || 0).replace(/,/g, '')) || 0;
@@ -294,11 +314,14 @@ export const GstBillPrintTemplate: React.FC<GstBillPrintTemplateProps> = ({ bill
       ? parseFloat(String(bill.roundOff)) || 0
       : Math.round((grandTotalNum - netCalculated) * 100) / 100;
 
+  const paidAmountNum = Math.max(0, parseFloat(String(bill.paidAmount || 0).replace(/,/g, '')) || 0);
+  const balanceDueNum = Math.max(0, grandTotalNum - paidAmountNum);
+
   const amountInWords = numberToIndianWords(Math.round(grandTotalNum));
   const wordsWithOnly = amountInWords.replace(/\s*Rupees\s*/gi, ' ').replace(/\s+/g, ' ').trim();
-  const hsnDisplayHeader = bill.hsnNo || products[0]?.hsnCode || '3604';
+  const hsnDisplayHeader = bill.hsnNo || salesInvSettings.hsnCode.trim() || products[0]?.hsnCode || '3604';
 
-  const taxIdentDisplay = customerGstDisplay
+  const taxIdentDisplay = (isGstApplied ? customerGstDisplay : '')
     ? customerGstDisplay
     : customerAadharDisplay
     ? `AADHAR ${customerAadharDisplay}`
@@ -603,7 +626,7 @@ export const GstBillPrintTemplate: React.FC<GstBillPrintTemplateProps> = ({ bill
               padding: '10px',
             }}
           >
-            HSN CODE : {hsnDisplayHeader}
+            {isGstApplied ? `HSN CODE : ${hsnDisplayHeader}` : ''}
           </div>
 
           <div style={{ width: '30%', padding: '5px 8px' }}>
@@ -635,7 +658,7 @@ export const GstBillPrintTemplate: React.FC<GstBillPrintTemplateProps> = ({ bill
                     </td>
                   </tr>
                 )}
-                {isIgst ? (
+                {isGstApplied && (isIgst ? (
                   <tr>
                     <td style={{ fontWeight: 600, padding: '1.5px 0' }}>IGST {igstPct} %</td>
                     <td style={{ fontWeight: 600, textAlign: 'right', padding: '1.5px 0' }}>
@@ -657,7 +680,7 @@ export const GstBillPrintTemplate: React.FC<GstBillPrintTemplateProps> = ({ bill
                       </td>
                     </tr>
                   </>
-                )}
+                ))}
                 <tr>
                   <td style={{ fontWeight: 600, padding: '1.5px 0' }}>Round off</td>
                   <td style={{ fontWeight: 600, textAlign: 'right', padding: '1.5px 0' }}>
@@ -670,6 +693,22 @@ export const GstBillPrintTemplate: React.FC<GstBillPrintTemplateProps> = ({ bill
                     {formatCurrency(grandTotalNum)}
                   </td>
                 </tr>
+                {paidAmountNum > 0 && (
+                  <>
+                    <tr>
+                      <td style={{ fontWeight: 700, paddingTop: '3px', color: '#166534' }}>Paid :</td>
+                      <td style={{ fontWeight: 700, textAlign: 'right', paddingTop: '3px', color: '#166534' }}>
+                        {formatCurrency(paidAmountNum)}
+                      </td>
+                    </tr>
+                    <tr>
+                      <td style={{ fontWeight: 700, padding: '1.5px 0', color: '#991B1B' }}>Balance :</td>
+                      <td style={{ fontWeight: 700, textAlign: 'right', padding: '1.5px 0', color: '#991B1B' }}>
+                        {formatCurrency(balanceDueNum)}
+                      </td>
+                    </tr>
+                  </>
+                )}
               </tbody>
             </table>
           </div>
