@@ -358,11 +358,15 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
   const [selectedCatalogProduct, setSelectedCatalogProduct] = useState<ProductCatalogOption | null>(null);
   const [quickUnit, setQuickUnit] = useState<string>(unitDefault);
   const [quickQty, setQuickQty] = useState<string>('1');
+  const [quickPcsInCase, setQuickPcsInCase] = useState<string>('');
+  const [quickPcsValue, setQuickPcsValue] = useState<string>('');
   const [productCatalogModalOpen, setProductCatalogModalOpen] = useState<boolean>(false);
   const [catalogSearchTerm, setCatalogSearchTerm] = useState<string>('');
 
   const codeInputRef = useRef<HTMLInputElement>(null);
   const qtyInputRef = useRef<HTMLInputElement>(null);
+  const pcsInCaseInputRef = useRef<HTMLInputElement>(null);
+  const pcsValueInputRef = useRef<HTMLInputElement>(null);
 
   // 4. Products Table Rows (Starts clean with empty rows or restored rows)
   const [productRows, setProductRows] = useState<ProductRowItem[]>(() => {
@@ -1031,6 +1035,9 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
           p.name.toLowerCase().trim() === prevSelected.name.toLowerCase().trim() ||
           (p.slNo && prevSelected.slNo && String(p.slNo) === String(prevSelected.slNo))
       );
+      if (matched && isWholesale) {
+        setQuickPcsValue(String(getRateForType(matched, rateType, Boolean(mapVal))));
+      }
       return matched || prevSelected;
     });
 
@@ -1046,7 +1053,8 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
         if (matched) {
           const newRate = getRateForType(matched, rateType, Boolean(mapVal));
           const q = parseFloat(row.quantity) || 1;
-          const amt = String(Math.round(q * newRate));
+          const pcsInCaseVal = isWholesale ? (parseFloat(row.pcs || '1') || 1) : 1;
+          const amt = String(Math.round(q * pcsInCaseVal * newRate));
           return {
             ...row,
             rate: String(newRate),
@@ -1396,9 +1404,13 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
     return productRows.reduce((sum, r) => {
       const q = parseFloat(r.quantity) || 0;
       const rateVal = parseFloat(r.rate) || 0;
+      if (isWholesale) {
+        const pcsInCaseVal = parseFloat(r.pcs || '0') || 0;
+        return sum + q * pcsInCaseVal * rateVal;
+      }
       return sum + q * rateVal;
     }, 0);
-  }, [productRows]);
+  }, [productRows, isWholesale]);
 
   const hasDiscountRs = (parseFloat(discountRs) || 0) > 0;
   const hasDiscountPercent = !hasDiscountRs && (parseFloat(discountPercent) || 0) > 0;
@@ -1528,7 +1540,9 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
               ? String(match.slNo)
               : String(match.sku || (match as any).code || '');
             if (matchCode) updated.code = matchCode;
-            if (match.pcs !== undefined && match.pcs !== null && match.pcs > 0) {
+            if (isWholesale) {
+              updated.pcs = match.pcs && match.pcs > 0 ? String(match.pcs) : '1';
+            } else if (match.pcs !== undefined && match.pcs !== null && match.pcs > 0) {
               const qVal = parseFloat(updated.quantity) || 1;
               updated.pcs = String(Number(match.pcs) * qVal);
             } else if (match.pcs !== undefined) {
@@ -1557,16 +1571,21 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
           }
         }
 
-        updated.amount = String(Math.round(q * r));
+        if (isWholesale) {
+          const pcsInCaseVal = parseFloat(field === 'pcs' ? val : (updated.pcs ?? '0')) || 0;
+          updated.amount = String(Math.round(q * pcsInCaseVal * r));
+        } else {
+          updated.amount = String(Math.round(q * r));
 
-        // When quantity changes, auto update pieces if product has pcs defined
-        if (field === 'quantity') {
-          const currentOptions = productOptionsRef.current.length > 0 ? productOptionsRef.current : productOptions;
-          const match =
-            currentOptions.find((p) => p.name.trim().toLowerCase() === updated.particular.trim().toLowerCase()) ||
-            findProductByCode(updated.code, currentOptions);
-          if (match && match.pcs !== undefined && match.pcs !== null && match.pcs > 0) {
-            updated.pcs = String(Number(match.pcs) * (q || 1));
+          // When quantity changes, auto update pieces if product has pcs defined
+          if (field === 'quantity') {
+            const currentOptions = productOptionsRef.current.length > 0 ? productOptionsRef.current : productOptions;
+            const match =
+              currentOptions.find((p) => p.name.trim().toLowerCase() === updated.particular.trim().toLowerCase()) ||
+              findProductByCode(updated.code, currentOptions);
+            if (match && match.pcs !== undefined && match.pcs !== null && match.pcs > 0) {
+              updated.pcs = String(Number(match.pcs) * (q || 1));
+            }
           }
         }
 
@@ -1841,7 +1860,23 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
 
     const rateVal = getRateForType(freshProd, rateType, Boolean(activeMap));
     const validQ = isNaN(q) || q <= 0 ? 1 : q;
-    const computedPcs = freshProd.pcs ? String(Number(freshProd.pcs) * validQ) : '0';
+    const wholesalePcsInCase = Math.max(
+      0,
+      parseFloat(quickPcsInCase) || (freshProd.pcs && freshProd.pcs > 0 ? Number(freshProd.pcs) : 1)
+    );
+    const wholesalePcsVal =
+      quickPcsValue.trim() !== '' && !isNaN(parseFloat(quickPcsValue))
+        ? Math.max(0, parseFloat(quickPcsValue))
+        : rateVal;
+    const effectiveRowRate = isWholesale ? wholesalePcsVal : rateVal;
+    const computedPcs = isWholesale
+      ? String(wholesalePcsInCase)
+      : freshProd.pcs
+      ? String(Number(freshProd.pcs) * validQ)
+      : '0';
+    const computedAmount = isWholesale
+      ? String(Math.round(validQ * wholesalePcsInCase * wholesalePcsVal))
+      : String(Math.round(validQ * rateVal));
     const codeVal = freshProd.slNo !== undefined && freshProd.slNo !== null && String(freshProd.slNo) !== ''
       ? String(freshProd.slNo)
       : String(freshProd.sku || (freshProd as any).code || '');
@@ -1880,9 +1915,9 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
       particular: freshProd.name,
       pktUnit: freshProd.unit || quickUnit || '1 Box',
       pcs: computedPcs,
-      rate: String(rateVal),
+      rate: String(effectiveRowRate),
       quantity: String(validQ),
-      amount: String(Math.round(validQ * rateVal)),
+      amount: computedAmount,
     };
 
     setProductRows((prev) => {
@@ -1898,6 +1933,17 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
           if (idx !== existingIdx) return r;
           const prevQ = parseFloat(r.quantity) || 0;
           const newQ = prevQ + validQ;
+          if (isWholesale) {
+            const effPcsInCase = wholesalePcsInCase > 0 ? wholesalePcsInCase : (parseFloat(r.pcs || '1') || 1);
+            const effPcsVal = wholesalePcsVal > 0 ? wholesalePcsVal : (parseFloat(r.rate) || 0);
+            return {
+              ...r,
+              quantity: String(newQ),
+              pcs: String(effPcsInCase),
+              rate: String(effPcsVal),
+              amount: String(Math.round(newQ * effPcsInCase * effPcsVal)),
+            };
+          }
           const prevPcs = parseFloat(r.pcs || '0') || 0;
           const addPcs = parseFloat(computedPcs) || 0;
           const prevRate = parseFloat(r.rate);
@@ -1920,6 +1966,8 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
     setSelectedCatalogProduct(null);
     setQuickCode('');
     setQuickQty('1');
+    setQuickPcsInCase('');
+    setQuickPcsValue('');
     setTimeout(() => {
       codeInputRef.current?.focus();
     }, 50);
@@ -1933,8 +1981,16 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
     if (match) {
       setSelectedCatalogProduct(match);
       if (match.unit) setQuickUnit(match.unit);
+      if (isWholesale) {
+        setQuickPcsInCase(match.pcs && match.pcs > 0 ? String(match.pcs) : '1');
+        setQuickPcsValue(String(getRateForType(match, rateType, Boolean(selectedPriceMapRef.current))));
+      }
     } else {
       setSelectedCatalogProduct(null);
+      if (isWholesale) {
+        setQuickPcsInCase('');
+        setQuickPcsValue('');
+      }
     }
   };
 
@@ -1946,7 +2002,11 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
       if (match) {
         setSelectedCatalogProduct(match);
         if (match.unit) setQuickUnit(match.unit);
-        // Move focus directly to Quantity field and select its value for rapid typing
+        if (isWholesale) {
+          setQuickPcsInCase(match.pcs && match.pcs > 0 ? String(match.pcs) : '1');
+          setQuickPcsValue(String(getRateForType(match, rateType, Boolean(selectedPriceMapRef.current))));
+        }
+        // Move focus directly to Quantity / No. of Cases field and select its value for rapid typing
         qtyInputRef.current?.focus();
         qtyInputRef.current?.select();
       }
@@ -1956,6 +2016,11 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
   const handleQuickQtyKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
     if (e.key === 'Enter') {
       e.preventDefault();
+      if (isWholesale) {
+        pcsInCaseInputRef.current?.focus();
+        pcsInCaseInputRef.current?.select();
+        return;
+      }
       const currentOptions = productOptionsRef.current.length > 0 ? productOptionsRef.current : productOptions;
       const prod = selectedCatalogProduct || findProductByCode(quickCode, currentOptions);
       if (prod) {
@@ -2401,6 +2466,8 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
     setSelectedCatalogProduct(null);
     setQuickUnit(unitDefault);
     setQuickQty('1');
+    setQuickPcsInCase('');
+    setQuickPcsValue('');
     setProductRows([]);
     setRateType('Befor Rate');
     setDiscountRs('0');
@@ -3440,10 +3507,19 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
                   if (opt.slNo) setQuickCode(String(opt.slNo));
                   else if (opt.sku) setQuickCode(String(opt.sku));
                   if (opt.unit) setQuickUnit(opt.unit);
+                  if (isWholesale) {
+                    setQuickPcsInCase(opt.pcs && opt.pcs > 0 ? String(opt.pcs) : '1');
+                    setQuickPcsValue(
+                      String(getRateForType(opt, rateType, Boolean(selectedPriceMapRef.current)))
+                    );
+                  }
                   setTimeout(() => {
                     qtyInputRef.current?.focus();
                     qtyInputRef.current?.select();
                   }, 50);
+                } else if (isWholesale) {
+                  setQuickPcsInCase('');
+                  setQuickPcsValue('');
                 }
               }}
               renderInput={(params) => (
@@ -3462,22 +3538,26 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
               )}
             />
 
-            {/* A/cy / Content */}
-            <Typography sx={{ fontSize: '12px', fontWeight: 600, color: '#0F172A', ml: 1 }}>
-              A/cy
-            </Typography>
-            <input
-              type="text"
-              value={quickUnit}
-              onChange={(e) => setQuickUnit(e.target.value)}
-              placeholder="1 Box"
-              className="erp-input"
-              style={{ width: '85px' }}
-            />
+            {/* A/cy / Content (Retail & Quotation) */}
+            {!isWholesale && (
+              <>
+                <Typography sx={{ fontSize: '12px', fontWeight: 600, color: '#0F172A', ml: 1 }}>
+                  A/cy
+                </Typography>
+                <input
+                  type="text"
+                  value={quickUnit}
+                  onChange={(e) => setQuickUnit(e.target.value)}
+                  placeholder="1 Box"
+                  className="erp-input"
+                  style={{ width: '85px' }}
+                />
+              </>
+            )}
 
-            {/* Quantity / Case Field */}
+            {/* Quantity / No. of Cases Field */}
             <Typography sx={{ fontSize: '12px', fontWeight: 700, color: '#1E40AF', ml: 1 }}>
-              {isWholesale ? 'Case' : 'Qty'}
+              {isWholesale ? 'No. of Cases' : 'Qty'}
             </Typography>
             <input
               ref={qtyInputRef}
@@ -3485,19 +3565,89 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
               min="1"
               value={quickQty}
               onChange={(e) => setQuickQty(e.target.value)}
+              onWheel={(e) => (e.target as HTMLElement).blur()}
               onKeyDown={handleQuickQtyKeyDown}
-              placeholder={isWholesale ? 'Case' : 'Qty'}
+              placeholder={isWholesale ? 'Cases' : 'Qty'}
               className="erp-input"
               style={{
-                width: '75px',
+                width: '72px',
                 textAlign: 'center',
                 fontWeight: 700,
                 color: '#0F172A',
                 border: '1.5px solid #1E40AF',
                 backgroundColor: '#EFF6FF',
               }}
-              title={isWholesale ? 'Enter case count and press Enter to add product' : 'Enter quantity and press Enter to add product'}
+              title={isWholesale ? 'Enter no. of cases and press Enter' : 'Enter quantity and press Enter to add product'}
             />
+
+            {/* Wholesale Only: Total Pcs in Case + Pcs Value */}
+            {isWholesale && (
+              <>
+                <Typography sx={{ fontSize: '12px', fontWeight: 700, color: '#1E40AF', ml: 0.5 }}>
+                  Total Pcs in Case
+                </Typography>
+                <input
+                  ref={pcsInCaseInputRef}
+                  type="number"
+                  min="1"
+                  value={quickPcsInCase}
+                  onChange={(e) => setQuickPcsInCase(e.target.value)}
+                  onWheel={(e) => (e.target as HTMLElement).blur()}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                      pcsValueInputRef.current?.focus();
+                      pcsValueInputRef.current?.select();
+                    }
+                  }}
+                  placeholder="Pcs/Case"
+                  className="erp-input"
+                  style={{
+                    width: '80px',
+                    textAlign: 'center',
+                    fontWeight: 700,
+                    color: '#0F172A',
+                    border: '1.5px solid #1E40AF',
+                    backgroundColor: '#EFF6FF',
+                  }}
+                  title="Enter total pieces in 1 case and press Enter"
+                />
+
+                <Typography sx={{ fontSize: '12px', fontWeight: 700, color: '#15803D', ml: 0.5 }}>
+                  Pcs Value (₹)
+                </Typography>
+                <input
+                  ref={pcsValueInputRef}
+                  type="number"
+                  min="0"
+                  step="0.01"
+                  value={quickPcsValue}
+                  onChange={(e) => setQuickPcsValue(e.target.value)}
+                  onWheel={(e) => (e.target as HTMLElement).blur()}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                      const currentOptions = productOptionsRef.current.length > 0 ? productOptionsRef.current : productOptions;
+                      const prod = selectedCatalogProduct || findProductByCode(quickCode, currentOptions);
+                      if (prod) {
+                        handleAddProductFromBar(prod, quickQty);
+                      }
+                    }
+                  }}
+                  placeholder="Pcs Value"
+                  className="erp-input"
+                  style={{
+                    width: '90px',
+                    textAlign: 'right',
+                    fontWeight: 800,
+                    color: '#15803D',
+                    border: '1.5px solid #15803D',
+                    backgroundColor: '#F0FDF4',
+                  }}
+                  title="Pcs value from Product Price Map (Press Enter to add product)"
+                />
+              </>
+            )}
 
             {/* Add / Enter Action Button */}
             <Button
@@ -3588,26 +3738,52 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
                       <TableCell sx={{ width: '85px', fontWeight: 700, bgcolor: '#DCE7F5' }}>
                         Content
                       </TableCell>
-                      <TableCell
-                        sx={{
-                          width: '115px',
-                          minWidth: '110px',
-                          whiteSpace: 'nowrap',
-                          textAlign: 'right',
-                          fontWeight: 700,
-                          bgcolor: '#DCE7F5',
-                          color: '#1E40AF',
-                        }}
-                      >
-                        Rate (Rs.)
-                      </TableCell>
-                      <TableCell sx={{ width: '65px', textAlign: 'center', fontWeight: 700, bgcolor: '#DCE7F5' }}>
-                        {isWholesale ? 'Case' : 'Qty'}
-                      </TableCell>
-                      <TableCell sx={{ width: '65px', textAlign: 'center', fontWeight: 700, bgcolor: '#DCE7F5' }}>
-                        Pcs
-                      </TableCell>
-                      <TableCell sx={{ width: '90px', textAlign: 'right', fontWeight: 700, bgcolor: '#DCE7F5' }}>
+                      {isWholesale ? (
+                        <>
+                          <TableCell sx={{ width: '95px', textAlign: 'center', fontWeight: 700, bgcolor: '#DCE7F5' }}>
+                            No. of Cases
+                          </TableCell>
+                          <TableCell sx={{ width: '115px', textAlign: 'center', fontWeight: 700, bgcolor: '#DCE7F5' }}>
+                            Total Pcs in Case
+                          </TableCell>
+                          <TableCell
+                            sx={{
+                              width: '110px',
+                              minWidth: '105px',
+                              whiteSpace: 'nowrap',
+                              textAlign: 'right',
+                              fontWeight: 700,
+                              bgcolor: '#DCE7F5',
+                              color: '#1E40AF',
+                            }}
+                          >
+                            Pcs Value (₹)
+                          </TableCell>
+                        </>
+                      ) : (
+                        <>
+                          <TableCell
+                            sx={{
+                              width: '115px',
+                              minWidth: '110px',
+                              whiteSpace: 'nowrap',
+                              textAlign: 'right',
+                              fontWeight: 700,
+                              bgcolor: '#DCE7F5',
+                              color: '#1E40AF',
+                            }}
+                          >
+                            Rate (Rs.)
+                          </TableCell>
+                          <TableCell sx={{ width: '65px', textAlign: 'center', fontWeight: 700, bgcolor: '#DCE7F5' }}>
+                            Qty
+                          </TableCell>
+                          <TableCell sx={{ width: '65px', textAlign: 'center', fontWeight: 700, bgcolor: '#DCE7F5' }}>
+                            Pcs
+                          </TableCell>
+                        </>
+                      )}
+                      <TableCell sx={{ width: '95px', textAlign: 'right', fontWeight: 700, bgcolor: '#DCE7F5' }}>
                         Total
                       </TableCell>
                       <TableCell sx={{ width: '35px', textAlign: 'center', bgcolor: '#DCE7F5', p: 0.5 }} />
@@ -3664,67 +3840,135 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
                           />
                         </TableCell>
 
-                        {/* Rate */}
-                        <TableCell sx={{ textAlign: 'right', p: 0.5 }}>
-                          <input
-                            type="number"
-                            value={row.rate}
-                            onChange={(e) => handleRowChange(row.id, 'rate', e.target.value)}
-                            onWheel={(e) => (e.target as HTMLElement).blur()}
-                            style={{
-                              width: '100%',
-                              border: 'none',
-                              outline: 'none',
-                              background: 'transparent',
-                              fontSize: '12.5px',
-                              textAlign: 'right',
-                              fontWeight: 600,
-                              color: '#0F172A',
-                            }}
-                          />
-                        </TableCell>
+                        {isWholesale ? (
+                          <>
+                            {/* No. of Cases */}
+                            <TableCell sx={{ textAlign: 'center', p: 0.5 }}>
+                              <input
+                                type="number"
+                                min="1"
+                                value={row.quantity}
+                                onChange={(e) => handleRowChange(row.id, 'quantity', e.target.value)}
+                                onWheel={(e) => (e.target as HTMLElement).blur()}
+                                style={{
+                                  width: '100%',
+                                  border: 'none',
+                                  outline: 'none',
+                                  background: 'transparent',
+                                  fontSize: '12.5px',
+                                  textAlign: 'center',
+                                  fontWeight: 600,
+                                  color: !row.quantity || parseFloat(row.quantity) <= 0 ? '#DC2626' : '#0F172A',
+                                }}
+                              />
+                            </TableCell>
 
-                        {/* Qty */}
-                        <TableCell sx={{ textAlign: 'center', p: 0.5 }}>
-                          <input
-                            type="number"
-                            min="1"
-                            value={row.quantity}
-                            onChange={(e) => handleRowChange(row.id, 'quantity', e.target.value)}
-                            onWheel={(e) => (e.target as HTMLElement).blur()}
-                            style={{
-                              width: '100%',
-                              border: 'none',
-                              outline: 'none',
-                              background: 'transparent',
-                              fontSize: '12.5px',
-                              textAlign: 'center',
-                              fontWeight: 600,
-                              color: !row.quantity || parseFloat(row.quantity) <= 0 ? '#DC2626' : '#0F172A',
-                            }}
-                          />
-                        </TableCell>
+                            {/* Total Pcs in Case */}
+                            <TableCell sx={{ textAlign: 'center', p: 0.5 }}>
+                              <input
+                                type="number"
+                                min="0"
+                                value={row.pcs ?? '0'}
+                                onChange={(e) => handleRowChange(row.id, 'pcs', e.target.value)}
+                                onWheel={(e) => (e.target as HTMLElement).blur()}
+                                style={{
+                                  width: '100%',
+                                  border: 'none',
+                                  outline: 'none',
+                                  background: 'transparent',
+                                  fontSize: '12.5px',
+                                  textAlign: 'center',
+                                  fontWeight: 600,
+                                  color: '#2563EB',
+                                }}
+                              />
+                            </TableCell>
 
-                        {/* Pcs */}
-                        <TableCell sx={{ textAlign: 'center', p: 0.5 }}>
-                          <input
-                            type="number"
-                            min="0"
-                            value={row.pcs ?? '0'}
-                            onChange={(e) => handleRowChange(row.id, 'pcs', e.target.value)}
-                            onWheel={(e) => (e.target as HTMLElement).blur()}
-                            style={{
-                              width: '100%',
-                              border: 'none',
-                              outline: 'none',
-                              background: 'transparent',
-                              fontSize: '12.5px',
-                              textAlign: 'center',
-                              fontWeight: 600,
-                              color: '#2563EB',
-                            }}
-                          />
-                        </TableCell>
+                            {/* Pcs Value (Rs.) */}
+                            <TableCell sx={{ textAlign: 'right', p: 0.5 }}>
+                              <input
+                                type="number"
+                                value={row.rate}
+                                onChange={(e) => handleRowChange(row.id, 'rate', e.target.value)}
+                                onWheel={(e) => (e.target as HTMLElement).blur()}
+                                style={{
+                                  width: '100%',
+                                  border: 'none',
+                                  outline: 'none',
+                                  background: 'transparent',
+                                  fontSize: '12.5px',
+                                  textAlign: 'right',
+                                  fontWeight: 600,
+                                  color: '#15803D',
+                                }}
+                              />
+                            </TableCell>
+                          </>
+                        ) : (
+                          <>
+                            {/* Rate */}
+                            <TableCell sx={{ textAlign: 'right', p: 0.5 }}>
+                              <input
+                                type="number"
+                                value={row.rate}
+                                onChange={(e) => handleRowChange(row.id, 'rate', e.target.value)}
+                                onWheel={(e) => (e.target as HTMLElement).blur()}
+                                style={{
+                                  width: '100%',
+                                  border: 'none',
+                                  outline: 'none',
+                                  background: 'transparent',
+                                  fontSize: '12.5px',
+                                  textAlign: 'right',
+                                  fontWeight: 600,
+                                  color: '#0F172A',
+                                }}
+                              />
+                            </TableCell>
+
+                            {/* Qty */}
+                            <TableCell sx={{ textAlign: 'center', p: 0.5 }}>
+                              <input
+                                type="number"
+                                min="1"
+                                value={row.quantity}
+                                onChange={(e) => handleRowChange(row.id, 'quantity', e.target.value)}
+                                onWheel={(e) => (e.target as HTMLElement).blur()}
+                                style={{
+                                  width: '100%',
+                                  border: 'none',
+                                  outline: 'none',
+                                  background: 'transparent',
+                                  fontSize: '12.5px',
+                                  textAlign: 'center',
+                                  fontWeight: 600,
+                                  color: !row.quantity || parseFloat(row.quantity) <= 0 ? '#DC2626' : '#0F172A',
+                                }}
+                              />
+                            </TableCell>
+
+                            {/* Pcs */}
+                            <TableCell sx={{ textAlign: 'center', p: 0.5 }}>
+                              <input
+                                type="number"
+                                min="0"
+                                value={row.pcs ?? '0'}
+                                onChange={(e) => handleRowChange(row.id, 'pcs', e.target.value)}
+                                onWheel={(e) => (e.target as HTMLElement).blur()}
+                                style={{
+                                  width: '100%',
+                                  border: 'none',
+                                  outline: 'none',
+                                  background: 'transparent',
+                                  fontSize: '12.5px',
+                                  textAlign: 'center',
+                                  fontWeight: 600,
+                                  color: '#2563EB',
+                                }}
+                              />
+                            </TableCell>
+                          </>
+                        )}
 
                         {/* Total */}
                         <TableCell sx={{ textAlign: 'right', fontSize: '12.5px', fontWeight: 700, color: '#0F172A' }}>
