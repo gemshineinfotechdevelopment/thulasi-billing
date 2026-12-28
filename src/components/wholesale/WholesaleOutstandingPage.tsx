@@ -23,7 +23,6 @@ import {
 import AccountBalanceRoundedIcon from '@mui/icons-material/AccountBalanceRounded';
 import ReceiptLongRoundedIcon from '@mui/icons-material/ReceiptLongRounded';
 import PaymentsRoundedIcon from '@mui/icons-material/PaymentsRounded';
-import RefreshRoundedIcon from '@mui/icons-material/RefreshRounded';
 import FileDownloadRoundedIcon from '@mui/icons-material/FileDownloadRounded';
 import PrintOutlinedIcon from '@mui/icons-material/PrintOutlined';
 import VisibilityRoundedIcon from '@mui/icons-material/VisibilityRounded';
@@ -48,6 +47,7 @@ import {
   getTodayIsoDate,
 } from './wholesaleFormatters';
 import { getStoredSettings } from '../SettingsPage';
+import { triggerBrowserPrint } from '../../utils/printUtils';
 
 interface WholesaleOutstandingPageProps {
   onNavigateModule?: (tab: WholesaleModuleTab) => void;
@@ -245,13 +245,7 @@ export const WholesaleOutstandingPage: FC<WholesaleOutstandingPageProps> = ({
       </html>
     `;
 
-    const win = window.open('', '_blank', 'width=820,height=900');
-    if (!win) return;
-    win.document.open();
-    win.document.write(html);
-    win.document.close();
-    win.focus();
-    setTimeout(() => win.print(), 300);
+    triggerBrowserPrint(html);
   };
 
   const handleViewCustomerDetails = async (customer: WholesaleCustomerRecord) => {
@@ -309,8 +303,10 @@ export const WholesaleOutstandingPage: FC<WholesaleOutstandingPageProps> = ({
         .join('');
 
       const container = document.createElement('div');
-      container.style.width = '760px';
-      container.style.padding = '14px';
+      container.style.width = '680px';
+      container.style.maxWidth = '680px';
+      container.style.boxSizing = 'border-box';
+      container.style.padding = '10px';
       container.style.backgroundColor = '#FFFFFF';
       container.style.fontFamily = 'Arial, sans-serif';
       container.style.fontSize = '11px';
@@ -354,10 +350,10 @@ export const WholesaleOutstandingPage: FC<WholesaleOutstandingPageProps> = ({
       const safeFileName = `Wholesale_Outstanding_${custName.replace(/[^a-zA-Z0-9_-]/g, '_')}_${getTodayIsoDate()}.pdf`;
       await html2pdf()
         .set({
-          margin: [6, 6, 6, 6],
+          margin: [10, 10, 10, 10],
           filename: safeFileName,
           image: { type: 'jpeg', quality: 0.98 },
-          html2canvas: { scale: 2, backgroundColor: '#FFFFFF' },
+          html2canvas: { scale: 2, width: 680, windowWidth: 680, backgroundColor: '#FFFFFF' },
           jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' },
         })
         .from(container)
@@ -511,22 +507,6 @@ export const WholesaleOutstandingPage: FC<WholesaleOutstandingPageProps> = ({
               }}
             >
               Export Excel
-            </Button>
-            <Button
-              size="small"
-              onClick={loadSummary}
-              startIcon={<RefreshRoundedIcon sx={{ fontSize: 15 }} />}
-              sx={{
-                height: '28px',
-                bgcolor: '#EDF4FB',
-                border: '1px solid #94A3B8',
-                color: '#0F172A',
-                fontWeight: 700,
-                fontSize: '11.5px',
-                textTransform: 'none',
-              }}
-            >
-              Refresh
             </Button>
           </Box>
         </Box>

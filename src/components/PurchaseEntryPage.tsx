@@ -321,8 +321,10 @@ export const PurchaseEntryPage: FC = () => {
         .join('');
 
       const container = document.createElement('div');
-      container.style.width = '760px';
-      container.style.padding = '16px';
+      container.style.width = '680px';
+      container.style.maxWidth = '680px';
+      container.style.boxSizing = 'border-box';
+      container.style.padding = '12px';
       container.style.backgroundColor = '#FFFFFF';
       container.style.fontFamily = 'Arial, sans-serif';
       container.style.fontSize = '11px';
@@ -377,10 +379,10 @@ export const PurchaseEntryPage: FC = () => {
 
       await html2pdf()
         .set({
-          margin: [8, 8, 8, 8],
+          margin: [10, 10, 10, 10],
           filename: `Purchase_${safePurch}_${safeSupplier}.pdf`,
           image: { type: 'jpeg', quality: 0.98 },
-          html2canvas: { scale: 2, backgroundColor: '#FFFFFF' },
+          html2canvas: { scale: 2, width: 680, windowWidth: 680, backgroundColor: '#FFFFFF' },
           jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' },
         })
         .from(container)

@@ -15,7 +15,6 @@ import {
   InputAdornment,
 } from '@mui/material';
 import MenuBookRoundedIcon from '@mui/icons-material/MenuBookRounded';
-import RefreshRoundedIcon from '@mui/icons-material/RefreshRounded';
 import PrintOutlinedIcon from '@mui/icons-material/PrintOutlined';
 import FileDownloadRoundedIcon from '@mui/icons-material/FileDownloadRounded';
 import SearchRoundedIcon from '@mui/icons-material/SearchRounded';
@@ -30,6 +29,7 @@ import {
 } from '../services/api';
 import { YEAR_CHANGE_EVENT } from '../utils/yearContext';
 import { getStoredSettings } from './SettingsPage';
+import { triggerBrowserPrint } from '../utils/printUtils';
 
 type DayBookRangePreset = 'TODAY' | 'YESTERDAY' | 'WEEK' | 'MONTH' | 'ALL' | 'CUSTOM';
 type VoucherFilterType =
@@ -579,14 +579,7 @@ export const DayBookView: FC = () => {
 </body>
 </html>`;
 
-    const win = window.open('', '_blank', 'width=820,height=900');
-    if (win) {
-      win.document.open();
-      win.document.write(html);
-      win.document.close();
-      win.focus();
-      setTimeout(() => win.print(), 250);
-    }
+    triggerBrowserPrint(html);
   };
 
   return (
@@ -722,23 +715,6 @@ export const DayBookView: FC = () => {
               }}
             >
               Print Day Book
-            </Button>
-            <Button
-              size="small"
-              startIcon={<RefreshRoundedIcon sx={{ fontSize: 14 }} />}
-              onClick={fetchDayBookData}
-              sx={{
-                height: '26px',
-                bgcolor: '#EDF4FB',
-                border: '1px solid #94A3B8',
-                color: '#0F172A',
-                fontSize: '11.5px',
-                fontWeight: 700,
-                textTransform: 'none',
-                px: 1.1,
-              }}
-            >
-              Refresh
             </Button>
           </Box>
         </Box>

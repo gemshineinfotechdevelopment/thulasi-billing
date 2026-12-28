@@ -15,7 +15,6 @@ import {
   ListItemText,
 } from '@mui/material';
 import SaveRoundedIcon from '@mui/icons-material/SaveRounded';
-import RestartAltRoundedIcon from '@mui/icons-material/RestartAltRounded';
 import CloudUploadRoundedIcon from '@mui/icons-material/CloudUploadRounded';
 import DeleteOutlineRoundedIcon from '@mui/icons-material/DeleteOutlineRounded';
 import SettingsRoundedIcon from '@mui/icons-material/SettingsRounded';
@@ -513,34 +512,6 @@ export const SettingsPage: React.FC = () => {
     }
   };
 
-  const handleResetToDefault = async () => {
-    if (window.confirm('Reset company profile details to default values?')) {
-      const resetFyPeriod = getFinancialYearPeriod(serverSystemDate || undefined);
-      const resetSettings: CompanySettings = {
-        ...DEFAULT_COMPANY_SETTINGS,
-        billingYear: serverSystemYear,
-        billingStartDate: resetFyPeriod.billingStartDate,
-        billingEndDate: resetFyPeriod.billingEndDate,
-        billingStatus: 'Active',
-        systemDate: serverSystemDate,
-        systemYear: serverSystemYear,
-      };
-      setSettings(resetSettings);
-      localStorage.setItem('thulasi_app_settings', JSON.stringify(resetSettings));
-      window.dispatchEvent(new Event('thulasi_settings_updated'));
-      try {
-        await SettingsApi.update(resetSettings);
-      } catch (e) {
-        console.error(e);
-      }
-      setToast({
-        open: true,
-        message: 'Company profile reset to default.',
-        severity: 'info',
-      });
-    }
-  };
-
   return (
     <Box
       sx={{
@@ -685,26 +656,6 @@ export const SettingsPage: React.FC = () => {
                 </MenuItem>
               ))}
             </Menu>
-            <Button
-              size="small"
-              onClick={handleResetToDefault}
-              startIcon={<RestartAltRoundedIcon sx={{ fontSize: 15 }} />}
-              sx={{
-                bgcolor: '#EDF4FB',
-                border: '1px solid #94A3B8',
-                color: '#0F172A',
-                fontSize: '11.5px',
-                fontWeight: 700,
-                textTransform: 'none',
-                borderRadius: '3px',
-                px: 1.2,
-                py: 0.3,
-                height: '26px',
-                '&:hover': { bgcolor: '#E2E8F0' },
-              }}
-            >
-              Reset Default
-            </Button>
             <Button
               size="small"
               variant="contained"
