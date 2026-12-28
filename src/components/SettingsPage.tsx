@@ -33,11 +33,13 @@ import {
   getAvailableBillViewYears,
 } from '../utils/billYearUtils';
 import { triggerYearRestrictionDialog } from './YearRestrictionDialog';
+import { getFinancialYearPeriod } from '../utils/yearContext';
 
 const initNow = new Date();
 const initYear = initNow.getFullYear();
 const initDay = String(initNow.getDate()).padStart(2, '0');
 const initMonth = String(initNow.getMonth() + 1).padStart(2, '0');
+const initFyPeriod = getFinancialYearPeriod(initNow);
 
 export interface CompanySettings {
   companyName: string;
@@ -88,8 +90,8 @@ export const DEFAULT_COMPANY_SETTINGS: CompanySettings = {
   systemDate: `${initDay}-${initMonth}-${initYear}`,
   systemYear: initYear,
   billingYear: initYear,
-  billingStartDate: `01-01-${initYear}`,
-  billingEndDate: `31-12-${initYear}`,
+  billingStartDate: initFyPeriod.billingStartDate,
+  billingEndDate: initFyPeriod.billingEndDate,
   billingStatus: 'Active',
 };
 
@@ -210,12 +212,19 @@ export const getStoredSettings = (): CompanySettings => {
       if (!parsed.address || typeof parsed.address !== 'string' || parsed.address === 'false' || parsed.address === 'true' || parsed.address.toLowerCase().includes('tirupur') || parsed.address.toLowerCase().includes('varun') || parsed.address.toLowerCase().includes('rajivgandhi') || parsed.address.toLowerCase().includes('67 - h/e')) {
         parsed.address = '';
       }
+      const fyPeriod = getFinancialYearPeriod();
       return {
         ...DEFAULT_COMPANY_SETTINGS,
         ...parsed,
         billingYear: parsed.billingYear || currentYear,
-        billingStartDate: parsed.billingStartDate || `01-01-${currentYear}`,
-        billingEndDate: parsed.billingEndDate || `31-12-${currentYear}`,
+        billingStartDate:
+          parsed.billingStartDate && /^01\.04\.\d{4}$/.test(parsed.billingStartDate)
+            ? parsed.billingStartDate
+            : fyPeriod.billingStartDate,
+        billingEndDate:
+          parsed.billingEndDate && /^31\.03\.\d{4}$/.test(parsed.billingEndDate)
+            ? parsed.billingEndDate
+            : fyPeriod.billingEndDate,
         billingStatus: parsed.billingStatus || 'Active',
       };
     }
@@ -301,6 +310,7 @@ export const SettingsPage: React.FC = () => {
           setServerSystemYear(sysYear);
           setServerSystemDate(sysDate);
 
+          const remoteFyPeriod = getFinancialYearPeriod(sysDate);
           const remoteSettings: CompanySettings = {
             companyName: compName,
             tagline: data.tagline || DEFAULT_COMPANY_SETTINGS.tagline,
@@ -319,8 +329,8 @@ export const SettingsPage: React.FC = () => {
             enableTax: Boolean(data.enableTax),
             defaultTaxRate: data.defaultTaxRate || '18',
             billingYear: data.billingYear || sysYear,
-            billingStartDate: data.billingStartDate || `01-01-${sysYear}`,
-            billingEndDate: data.billingEndDate || `31-12-${sysYear}`,
+            billingStartDate: data.billingStartDate || remoteFyPeriod.billingStartDate,
+            billingEndDate: data.billingEndDate || remoteFyPeriod.billingEndDate,
             billingStatus: data.billingStatus || 'Active',
             systemDate: sysDate,
             systemYear: sysYear,
@@ -437,11 +447,12 @@ export const SettingsPage: React.FC = () => {
   const handleSave = async () => {
     try {
       setIsSaving(true);
+      const saveFyPeriod = getFinancialYearPeriod(serverSystemDate || undefined);
       const savePayload: CompanySettings = {
         ...settings,
         billingYear: serverSystemYear,
-        billingStartDate: `01-01-${serverSystemYear}`,
-        billingEndDate: `31-12-${serverSystemYear}`,
+        billingStartDate: saveFyPeriod.billingStartDate,
+        billingEndDate: saveFyPeriod.billingEndDate,
         billingStatus: 'Active',
       };
 
@@ -456,6 +467,7 @@ export const SettingsPage: React.FC = () => {
         setServerSystemYear(syncedSysYear);
         setServerSystemDate(syncedSysDate);
 
+        const syncedFyPeriod = getFinancialYearPeriod(syncedSysDate || undefined);
         const syncedSettings: CompanySettings = {
           companyName: data.companyName ?? settings.companyName,
           tagline: data.tagline ?? settings.tagline,
@@ -473,8 +485,8 @@ export const SettingsPage: React.FC = () => {
           enableTax: Boolean(data.enableTax ?? settings.enableTax),
           defaultTaxRate: data.defaultTaxRate ?? settings.defaultTaxRate ?? '18',
           billingYear: data.billingYear || syncedSysYear,
-          billingStartDate: data.billingStartDate || `01-01-${syncedSysYear}`,
-          billingEndDate: data.billingEndDate || `31-12-${syncedSysYear}`,
+          billingStartDate: data.billingStartDate || syncedFyPeriod.billingStartDate,
+          billingEndDate: data.billingEndDate || syncedFyPeriod.billingEndDate,
           billingStatus: data.billingStatus || 'Active',
           systemDate: syncedSysDate,
           systemYear: syncedSysYear,
@@ -503,11 +515,12 @@ export const SettingsPage: React.FC = () => {
 
   const handleResetToDefault = async () => {
     if (window.confirm('Reset company profile details to default values?')) {
+      const resetFyPeriod = getFinancialYearPeriod(serverSystemDate || undefined);
       const resetSettings: CompanySettings = {
         ...DEFAULT_COMPANY_SETTINGS,
         billingYear: serverSystemYear,
-        billingStartDate: `01-01-${serverSystemYear}`,
-        billingEndDate: `31-12-${serverSystemYear}`,
+        billingStartDate: resetFyPeriod.billingStartDate,
+        billingEndDate: resetFyPeriod.billingEndDate,
         billingStatus: 'Active',
         systemDate: serverSystemDate,
         systemYear: serverSystemYear,
@@ -1180,11 +1193,11 @@ export const SettingsPage: React.FC = () => {
                     type="text"
                     readOnly
                     className="erp-input"
-                    value={settings.billingStartDate || `01-01-${serverSystemYear}`}
+                    value={settings.billingStartDate || getFinancialYearPeriod(settings.systemDate || undefined).billingStartDate}
                     style={{ width: '100%', backgroundColor: '#F1F5F9' }}
                   />
                   <Typography sx={{ fontSize: '10.5px', color: '#64748B', mt: 0.3 }}>
-                    January 1 of current billing year
+                    1st April of financial year ({getFinancialYearPeriod(settings.systemDate || undefined).startYear})
                   </Typography>
                 </Grid>
 
@@ -1196,11 +1209,11 @@ export const SettingsPage: React.FC = () => {
                     type="text"
                     readOnly
                     className="erp-input"
-                    value={settings.billingEndDate || `31-12-${serverSystemYear}`}
+                    value={settings.billingEndDate || getFinancialYearPeriod(settings.systemDate || undefined).billingEndDate}
                     style={{ width: '100%', backgroundColor: '#F1F5F9' }}
                   />
                   <Typography sx={{ fontSize: '10.5px', color: '#64748B', mt: 0.3 }}>
-                    December 31 of current billing year
+                    31st March of next year ({getFinancialYearPeriod(settings.systemDate || undefined).endYear})
                   </Typography>
                 </Grid>
               </Grid>

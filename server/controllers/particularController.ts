@@ -267,9 +267,12 @@ export const getNextBillNo = async (req: Request, res: Response, next: NextFunct
     const inputYear = req.query.year ? parseInt(String(req.query.year), 10) : undefined;
 
     // Determine target financial year (April 1 to March 31)
-    const financialYear = inputYear && !isNaN(inputYear)
+    const currentCalendarYear = new Date().getFullYear();
+    const financialYear = rawDate
+      ? getFinancialYear(rawDate)
+      : inputYear && !isNaN(inputYear) && !(type === 'GST' && inputYear === currentCalendarYear)
       ? inputYear
-      : getFinancialYear(rawDate || new Date());
+      : getFinancialYear(new Date());
 
     if (type === 'GST') {
       const allGstBills = await Particular.find({
@@ -278,7 +281,9 @@ export const getNextBillNo = async (req: Request, res: Response, next: NextFunct
 
       let maxNum = 0;
       for (const p of allGstBills) {
-        const billFY = p.year ? Number(p.year) : getFinancialYear(p.date || p.createdAt);
+        const billFY = p.date
+          ? getFinancialYear(p.date)
+          : (p.year ? Number(p.year) : getFinancialYear(p.createdAt));
         if (billFY === financialYear && p.billNo) {
           const match = p.billNo.match(/\d+/);
           if (match) {
@@ -287,8 +292,8 @@ export const getNextBillNo = async (req: Request, res: Response, next: NextFunct
           }
         }
       }
-      // Starts from 1 (i.e. '0001') when April 01 arrives or for any fresh financial year
-      const nextBillNo = (maxNum + 1).toString().padStart(4, '0');
+      // Starts from 1 ('001') when April 01 arrives or for any fresh financial year
+      const nextBillNo = (maxNum + 1).toString().padStart(3, '0');
       res.status(200).json({ success: true, data: { nextBillNo, financialYear } });
       return;
     }
@@ -397,8 +402,11 @@ export const createParticular = async (req: Request, res: Response, next: NextFu
     } = req.body;
 
     const rawDate = date || new Date().toISOString().split('T')[0];
+    const dateCalendarYear = extractYearFromDate(rawDate, currentSystemYear);
     const dateFY = getFinancialYear(rawDate);
-    const targetYear = req.body.year ? Number(req.body.year) : dateFY;
+    const targetYear = billType === 'GST'
+      ? dateFY
+      : (req.body.year ? Number(req.body.year) : dateCalendarYear);
 
     let finalBillNo = billNo ? String(billNo).trim() : '';
     if (!finalBillNo) {
@@ -408,7 +416,9 @@ export const createParticular = async (req: Request, res: Response, next: NextFu
         }, 'billNo date year createdAt');
         let maxNum = 0;
         for (const p of gstParticulars) {
-          const bFY = p.year ? Number(p.year) : getFinancialYear(p.date || p.createdAt);
+          const bFY = p.date
+            ? getFinancialYear(p.date)
+            : (p.year ? Number(p.year) : getFinancialYear(p.createdAt));
           if (bFY === targetYear && p.billNo) {
             const match = p.billNo.match(/\d+/);
             if (match) {
@@ -417,7 +427,7 @@ export const createParticular = async (req: Request, res: Response, next: NextFu
             }
           }
         }
-        finalBillNo = (maxNum + 1).toString().padStart(4, '0');
+        finalBillNo = (maxNum + 1).toString().padStart(3, '0');
       } else if (billType === 'QUOTATION') {
         const quotationParticulars = await Particular.find({
           billType: 'QUOTATION'
@@ -594,12 +604,18 @@ export const createParticular = async (req: Request, res: Response, next: NextFu
       computedStatus = 'PARTIAL';
     }
 
-    if (req.body.year && dateFY !== Number(req.body.year)) {
-      res.status(400).json({
-        success: false,
-        error: `Bill date does not belong to the selected financial year (${req.body.year}). Please select a date from financial year ${req.body.year}.`,
-      });
-      return;
+    if (req.body.year) {
+      const reqYr = Number(req.body.year);
+      const matches = billType === 'GST'
+        ? (dateFY === reqYr || dateCalendarYear === reqYr)
+        : (dateCalendarYear === reqYr);
+      if (!matches) {
+        res.status(400).json({
+          success: false,
+          error: `Bill date does not belong to the selected financial year (${req.body.year}). Please select a date from financial year ${req.body.year}.`,
+        });
+        return;
+      }
     }
 
     const normalizeMode = (m?: any) => {

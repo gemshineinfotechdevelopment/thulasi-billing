@@ -158,10 +158,10 @@ export const GstBillPrintTemplate: React.FC<GstBillPrintTemplateProps> = ({ bill
     (salesInvSettings.companyName.trim()
       ? salesInvSettings.companyName.trim()
       : storeSettings.companyName && typeof storeSettings.companyName === 'string' && storeSettings.companyName.trim() !== '' && storeSettings.companyName !== 'General' && storeSettings.companyName !== 'false'
-      ? storeSettings.companyName.trim()
-      : bill.companyName && typeof bill.companyName === 'string' && bill.companyName.trim() !== '' && bill.companyName !== 'General' && bill.companyName !== 'Thulasi Crackers' && bill.companyName !== 'false'
-        ? bill.companyName.trim()
-        : 'THULASI CRACKERS').toUpperCase();
+        ? storeSettings.companyName.trim()
+        : bill.companyName && typeof bill.companyName === 'string' && bill.companyName.trim() !== '' && bill.companyName !== 'General' && bill.companyName !== 'Thulasi Crackers' && bill.companyName !== 'false'
+          ? bill.companyName.trim()
+          : 'THULASI CRACKERS').toUpperCase();
 
   const companySubtitle = (salesInvSettings.tagline.trim() || storeSettings.tagline || '').trim();
   const parsedAddrLines = formatCompanyAddressLines(salesInvSettings.address.trim() || storeSettings.address || bill.companyAddress);
@@ -324,8 +324,8 @@ export const GstBillPrintTemplate: React.FC<GstBillPrintTemplateProps> = ({ bill
   const taxIdentDisplay = (isGstApplied ? customerGstDisplay : '')
     ? customerGstDisplay
     : customerAadharDisplay
-    ? `AADHAR ${customerAadharDisplay}`
-    : '';
+      ? `AADHAR ${customerAadharDisplay}`
+      : '';
 
   // Spacer calculation to push vertical lines down
   const spacerMinHeight = Math.max(60, (18 - products.length) * 24);
@@ -424,7 +424,6 @@ export const GstBillPrintTemplate: React.FC<GstBillPrintTemplateProps> = ({ bill
 
           {(companyAddressLine1 || companyAddressLine2) && (
             <div style={{ fontSize: '11.5px', fontWeight: 600, marginTop: '3px' }}>
-              <span style={{ marginRight: '4px' }}>📍</span>
               {companyAddressLine1}
               {companyAddressLine1 && companyAddressLine2 && <br />}
               {companyAddressLine2}

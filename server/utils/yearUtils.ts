@@ -14,15 +14,15 @@ export const extractYearFromDate = (dateStr: string | Date | undefined, fallback
   }
   const clean = String(dateStr).trim();
 
-  // Format: DD-MM-YYYY or DD/MM/YYYY
-  const dmyMatch = clean.match(/^\d{1,2}[-/]\d{1,2}[-/](\d{4})/);
+  // Format: DD-MM-YYYY, DD.MM.YYYY or DD/MM/YYYY
+  const dmyMatch = clean.match(/^\d{1,2}[-/.]\d{1,2}[-/.](\d{4})/);
   if (dmyMatch) {
     const y = parseInt(dmyMatch[1], 10);
     if (!isNaN(y) && y >= 2000 && y <= 2100) return y;
   }
 
-  // Format: YYYY-MM-DD or YYYY/MM/DD
-  const ymdMatch = clean.match(/^(\d{4})[-/]\d{1,2}[-/]\d{1,2}/);
+  // Format: YYYY-MM-DD, YYYY.MM.DD or YYYY/MM/DD
+  const ymdMatch = clean.match(/^(\d{4})[-/.]\d{1,2}[-/.]\d{1,2}/);
   if (ymdMatch) {
     const y = parseInt(ymdMatch[1], 10);
     if (!isNaN(y) && y >= 2000 && y <= 2100) return y;
@@ -45,9 +45,79 @@ export const extractYearFromDate = (dateStr: string | Date | undefined, fallback
  */
 export const getFinancialYear = (
   dateStr?: string | Date | undefined,
-  fallbackYear = new Date().getFullYear()
+  fallbackYear?: number
 ): number => {
-  return extractYearFromDate(dateStr, fallbackYear);
+  const resolveFromDate = (d: Date): number => {
+    const y = d.getFullYear();
+    const m = d.getMonth(); // 0 = Jan, 1 = Feb, 2 = Mar, 3 = Apr
+    return m < 3 ? y - 1 : y;
+  };
+
+  if (!dateStr) {
+    if (typeof fallbackYear === 'number' && !isNaN(fallbackYear)) {
+      return fallbackYear;
+    }
+    return resolveFromDate(new Date());
+  }
+
+  if (dateStr instanceof Date) {
+    if (!isNaN(dateStr.getTime())) {
+      return resolveFromDate(dateStr);
+    }
+    return typeof fallbackYear === 'number' ? fallbackYear : resolveFromDate(new Date());
+  }
+
+  const clean = String(dateStr).trim();
+
+  // DD-MM-YYYY, DD.MM.YYYY, DD/MM/YYYY
+  const dmyMatch = clean.match(/^(\d{1,2})[-/.](\d{1,2})[-/.](\d{2,4})/);
+  if (dmyMatch) {
+    let y = parseInt(dmyMatch[3], 10);
+    if (y < 100) y += 2000;
+    const mo = parseInt(dmyMatch[2], 10) - 1;
+    const day = parseInt(dmyMatch[1], 10);
+    const parsed = new Date(y, mo, day);
+    if (!isNaN(parsed.getTime()) && parsed.getFullYear() >= 2000 && parsed.getFullYear() <= 2100) {
+      return resolveFromDate(parsed);
+    }
+  }
+
+  // YYYY-MM-DD, YYYY.MM.DD, YYYY/MM/DD
+  const ymdMatch = clean.match(/^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})/);
+  if (ymdMatch) {
+    const y = parseInt(ymdMatch[1], 10);
+    const mo = parseInt(ymdMatch[2], 10) - 1;
+    const day = parseInt(ymdMatch[3], 10);
+    const parsed = new Date(y, mo, day);
+    if (!isNaN(parsed.getTime()) && parsed.getFullYear() >= 2000 && parsed.getFullYear() <= 2100) {
+      return resolveFromDate(parsed);
+    }
+  }
+
+  const parsedMs = Date.parse(clean);
+  if (!isNaN(parsedMs)) {
+    const parsed = new Date(parsedMs);
+    if (parsed.getFullYear() >= 2000 && parsed.getFullYear() <= 2100) {
+      return resolveFromDate(parsed);
+    }
+  }
+
+  return typeof fallbackYear === 'number' ? fallbackYear : resolveFromDate(new Date());
+};
+
+/**
+ * Returns Indian Financial Year start/end dates formatted as DD.MM.YYYY (01.04.YYYY to 31.03.(YYYY+1)).
+ */
+export const getFinancialYearPeriod = (dateStr?: string | Date) => {
+  const fyStart = getFinancialYear(dateStr);
+  const fyEnd = fyStart + 1;
+  return {
+    financialYear: fyStart,
+    startYear: fyStart,
+    endYear: fyEnd,
+    billingStartDate: `01.04.${fyStart}`,
+    billingEndDate: `31.03.${fyEnd}`,
+  };
 };
 
 /**

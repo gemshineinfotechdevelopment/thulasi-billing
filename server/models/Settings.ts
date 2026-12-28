@@ -1,4 +1,5 @@
 import mongoose, { Schema, Document } from 'mongoose';
+import { getFinancialYear } from '../utils/yearUtils';
 
 export interface ISettings extends Document {
   companyName: string;
@@ -56,8 +57,8 @@ const SettingsSchema: Schema = new Schema(
     gstTurnoverBaseline: { type: String, default: '0.00', trim: true },
     gstTurnoverCurrent: { type: String, default: '0.00', trim: true },
     billingYear: { type: Schema.Types.Mixed, default: () => new Date().getFullYear() },
-    billingStartDate: { type: String, default: () => `01-01-${new Date().getFullYear()}`, trim: true },
-    billingEndDate: { type: String, default: () => `31-12-${new Date().getFullYear()}`, trim: true },
+    billingStartDate: { type: String, default: () => `01.04.${getFinancialYear()}`, trim: true },
+    billingEndDate: { type: String, default: () => `31.03.${getFinancialYear() + 1}`, trim: true },
     billingStatus: { type: String, default: 'Active', trim: true },
     // Wholesale Bill Print Specific Settings
     wholesaleCompanyName: { type: String, default: '', trim: true },

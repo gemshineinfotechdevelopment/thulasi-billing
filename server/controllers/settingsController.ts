@@ -1,23 +1,27 @@
 import type { Request, Response, NextFunction } from 'express';
 import { Settings } from '../models/Settings';
+import { getFinancialYear } from '../utils/yearUtils';
 
 /**
- * Get system date and annual billing information derived from authoritative server date.
+ * Get system date and annual financial-year billing information derived from authoritative server date.
+ * Financial year runs from 1st April (01.04.YYYY) to 31st March of next year (31.03.YYYY+1).
  */
 export const getBillingPeriodInfo = (customDate?: Date) => {
   const now = customDate || new Date();
   const currentYear = now.getFullYear();
+  const financialYear = getFinancialYear(now);
   const systemYear = currentYear.toString();
   const day = String(now.getDate()).padStart(2, '0');
   const month = String(now.getMonth() + 1).padStart(2, '0');
   const systemDateStr = `${day}-${month}-${systemYear}`;
-  
+
   return {
     systemDate: systemDateStr,
     systemYear: currentYear,
+    financialYear,
     billingYear: currentYear,
-    billingStartDate: `01-01-${currentYear}`,
-    billingEndDate: `31-12-${currentYear}`,
+    billingStartDate: `01.04.${financialYear}`,
+    billingEndDate: `31.03.${financialYear + 1}`,
     billingStatus: 'Active',
   };
 };
@@ -52,11 +56,11 @@ export const getSettings = async (_req: Request, res: Response, next: NextFuncti
         needsSave = true;
       }
 
-      // Auto-sync billing fields if year rolled over or fields missing
+      // Auto-sync billing fields if year rolled over or fields missing / outdated format
       if (
         String(settings.billingYear) !== String(billingInfo.billingYear) ||
-        !settings.billingStartDate ||
-        !settings.billingEndDate
+        settings.billingStartDate !== billingInfo.billingStartDate ||
+        settings.billingEndDate !== billingInfo.billingEndDate
       ) {
         settings.billingYear = billingInfo.billingYear;
         settings.billingStartDate = billingInfo.billingStartDate;

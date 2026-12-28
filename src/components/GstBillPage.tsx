@@ -187,7 +187,7 @@ export const GstBillPage: FC = () => {
   }, []);
 
   // 1. Bill Info State (Top Left Box)
-  const [billNo, setBillNo] = useState<string>(() => initialDraft?.billNo || '0001');
+  const [billNo, setBillNo] = useState<string>(() => initialDraft?.billNo || '001');
   const [billDate, setBillDate] = useState<string>(() => getTodayDateStr());
   const billDatePickerRef = useRef<HTMLInputElement>(null);
   const lrDatePickerRef = useRef<HTMLInputElement>(null);
@@ -339,13 +339,18 @@ export const GstBillPage: FC = () => {
 
   // Create a brand new bill session (preserves existing bill sessions)
   const handleCreateNewSession = async (targetYear: number | string = selectedYear) => {
-    let nextNum = '292';
+    const todayStr = getTodayDateStr();
+    const activeFY =
+      Number(targetYear) === new Date().getFullYear()
+        ? getCurrentFinancialYear(todayStr)
+        : targetYear;
+    let nextNum = '001';
     try {
-      const res = await ParticularsApi.getNextBillNo('GST', targetYear);
+      const res = await ParticularsApi.getNextBillNo('GST', activeFY, todayStr);
       const rawNo = (res && typeof res === 'object' && 'nextBillNo' in res) ? res.nextBillNo : res;
       if (typeof rawNo === 'string' && rawNo.trim()) {
         const cleanNo = rawNo.replace(/^GST[-_ ]*/i, '');
-        nextNum = cleanNo || '292';
+        nextNum = cleanNo || '001';
       }
     } catch {
       // fallback
@@ -742,7 +747,12 @@ export const GstBillPage: FC = () => {
       }
 
       setProductOptions(buildGstProductOptions(prodRes, priceMapsRes));
-      await fetchNextGstBillNo(effectiveYear);
+      const dateForFY = billDate || getTodayDateStr();
+      const gstTargetYear =
+        Number(effectiveYear) === new Date().getFullYear()
+          ? getCurrentFinancialYear(dateForFY)
+          : effectiveYear;
+      await fetchNextGstBillNo(gstTargetYear, dateForFY);
     } catch (e) {
       console.warn('Failed to load initial GST bill data', e);
     }
@@ -751,17 +761,20 @@ export const GstBillPage: FC = () => {
   const fetchNextGstBillNo = async (targetYear?: number | string, targetDate?: string) => {
     try {
       const dateForFY = targetDate || billDate || getTodayDateStr();
-      const effectiveFY = targetYear || getCurrentFinancialYear(dateForFY);
-      const res = await ParticularsApi.getNextBillNo('GST', effectiveFY);
+      const effectiveFY =
+        targetYear !== undefined && Number(targetYear) !== new Date().getFullYear()
+          ? targetYear
+          : getCurrentFinancialYear(dateForFY);
+      const res = await ParticularsApi.getNextBillNo('GST', effectiveFY, dateForFY);
       const rawNo = (res && typeof res === 'object' && 'nextBillNo' in res) ? res.nextBillNo : res;
       if (typeof rawNo === 'string' && rawNo.trim()) {
         const cleanNo = rawNo.replace(/^GST[-_ ]*/i, '');
-        setBillNo(cleanNo || '0001');
+        setBillNo(cleanNo || '001');
       } else {
-        setBillNo('0001');
+        setBillNo('001');
       }
     } catch {
-      setBillNo('0001');
+      setBillNo('001');
     }
   };
 
@@ -914,7 +927,12 @@ export const GstBillPage: FC = () => {
     setQuickPcs('0');
     setProductRows([]);
     setSelectedRowId(null);
-    await fetchNextGstBillNo(targetYear);
+    const todayStr = getTodayDateStr();
+    const resetFY =
+      Number(targetYear) === new Date().getFullYear()
+        ? getCurrentFinancialYear(todayStr)
+        : targetYear;
+    await fetchNextGstBillNo(resetFY, todayStr);
   };
 
   // Edit Bill from History

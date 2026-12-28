@@ -250,12 +250,13 @@ export const ParticularsApi = {
     }
     return null;
   },
-  getNextBillNo: (type?: string, year?: number | string) => {
+  getNextBillNo: (type?: string, year?: number | string, date?: string) => {
     const params = new URLSearchParams();
     if (type) params.append('type', type);
     if (year !== undefined && year !== null && year !== 'ALL') params.append('year', String(year));
+    if (date) params.append('date', date);
     const qs = params.toString();
-    return request<{ nextBillNo: string }>(`/particulars/next-bill-no${qs ? `?${qs}` : ''}`);
+    return request<{ nextBillNo: string; financialYear?: number }>(`/particulars/next-bill-no${qs ? `?${qs}` : ''}`);
   },
   getCustomerHistory: (customerName: string, currentYear?: number) => {
     const params = new URLSearchParams();

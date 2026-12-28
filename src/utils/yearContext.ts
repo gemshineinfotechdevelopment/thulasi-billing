@@ -164,14 +164,14 @@ export const validateDateMatchesYear = (dateStr: string, targetYear: number | st
   const target = typeof targetYear === 'number' ? targetYear : parseInt(targetYear, 10);
   if (isNaN(target)) return true;
 
-  // DD-MM-YYYY or DD/MM/YYYY
-  const dmyMatch = dateStr.match(/^(\d{1,2})[-/](\d{1,2})[-/](\d{4})/);
+  // DD-MM-YYYY, DD.MM.YYYY or DD/MM/YYYY
+  const dmyMatch = dateStr.match(/^(\d{1,2})[-/.](\d{1,2})[-/.](\d{4})/);
   if (dmyMatch && dmyMatch[3]) {
     return parseInt(dmyMatch[3], 10) === target;
   }
 
-  // YYYY-MM-DD
-  const ymdMatch = dateStr.match(/^(\d{4})[-/](\d{1,2})[-/](\d{1,2})/);
+  // YYYY-MM-DD, YYYY.MM.DD or YYYY/MM/DD
+  const ymdMatch = dateStr.match(/^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})/);
   if (ymdMatch && ymdMatch[1]) {
     return parseInt(ymdMatch[1], 10) === target;
   }
@@ -227,4 +227,19 @@ export const getCurrentFinancialYear = (dateInput?: string | Date): number => {
     return year - 1;
   }
   return year;
+};
+
+/**
+ * Returns Indian Financial Year start/end dates formatted as DD.MM.YYYY (01.04.YYYY to 31.03.(YYYY+1)).
+ */
+export const getFinancialYearPeriod = (dateInput?: string | Date) => {
+  const fyStart = getCurrentFinancialYear(dateInput);
+  const fyEnd = fyStart + 1;
+  return {
+    financialYear: fyStart,
+    startYear: fyStart,
+    endYear: fyEnd,
+    billingStartDate: `01.04.${fyStart}`,
+    billingEndDate: `31.03.${fyEnd}`,
+  };
 };
