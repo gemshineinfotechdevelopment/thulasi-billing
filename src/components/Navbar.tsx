@@ -66,6 +66,8 @@ export type NavTab =
   | 'Wholesale Ledger'
   | 'Wholesale Outstanding'
   | 'Reports'
+  | 'Wholesale Bill'
+  | 'GST Bills'
   | 'Day Book'
   | 'Purchase Report'
   | 'Analytics Report'
@@ -88,7 +90,7 @@ interface NavbarProps {
   onSelectProductSubPage?: (subPage: ProductSubPage) => void;
 }
 
-type HoverDropdownKey = 'master' | 'sales' | 'transaction' | 'reports';
+type HoverDropdownKey = 'master' | 'sales' | 'transaction' | 'reports' | 'bills';
 
 interface ErpMenuItem {
   label: string;
@@ -117,11 +119,15 @@ const DROPDOWN_MENUS: Record<HoverDropdownKey, Array<{ label: string; tabKey: Na
   ],
   reports: [
     { label: 'Day Book', tabKey: 'Day Book' },
-    { label: 'Sales Bill', tabKey: 'Reports' },
     { label: 'Customer Ledger', tabKey: 'Wholesale Ledger' },
     { label: 'Wholesale Outstanding', tabKey: 'Wholesale Outstanding' },
     { label: 'Purchase Report', tabKey: 'Purchase Report' },
     { label: 'Analytics Report', tabKey: 'Analytics Report' },
+  ],
+  bills: [
+    { label: 'Sales Bill', tabKey: 'Reports' },
+    { label: 'Wholesales Bills', tabKey: 'Wholesale Bill' },
+    { label: 'GST Bills', tabKey: 'GST Bills' },
   ],
 };
 
@@ -280,6 +286,7 @@ export const Navbar: FC<NavbarProps> = ({
     // { label: 'Stock', tabKey: 'Stock' },
     { label: 'Despatch', icon: despatchIcon, tabKey: 'Despatch' },
     { label: 'Reports', icon: salesReportIcon, dropdownKey: 'reports' },
+    { label: 'Bills', icon: salesInvoiceIcon, dropdownKey: 'bills' },
     // ...(isSuperAdmin ? [{ label: 'Chits', tabKey: 'Chits' as NavTab }] : []),
     { label: 'Settings', icon: settingsIcon, tabKey: 'Settings' },
   ];
@@ -864,9 +871,11 @@ export const Navbar: FC<NavbarProps> = ({
             // { label: 'Stock (Sales)', tab: 'Stock' as NavTab, icon: <TrendingUpRoundedIcon sx={{ fontSize: 18 }} /> },
             { label: 'Despatch', tab: 'Despatch' as NavTab, icon: <LocalShippingRoundedIcon sx={{ fontSize: 18 }} /> },
             { label: 'Day Book (Reports)', tab: 'Day Book' as NavTab, icon: <MenuBookRoundedIcon sx={{ fontSize: 18 }} /> },
-            { label: 'Sales Bill (Reports)', tab: 'Reports' as NavTab, icon: <AssessmentRoundedIcon sx={{ fontSize: 18 }} /> },
             { label: 'Purchase Report', tab: 'Purchase Report' as NavTab, icon: <AddShoppingCartRoundedIcon sx={{ fontSize: 18 }} /> },
             { label: 'Analytics Report', tab: 'Analytics Report' as NavTab, icon: <AnalyticsRoundedIcon sx={{ fontSize: 18 }} /> },
+            { label: 'Sales Bill (Bills)', tab: 'Reports' as NavTab, icon: <AssessmentRoundedIcon sx={{ fontSize: 18 }} /> },
+            { label: 'Wholesales Bills (Bills)', tab: 'Wholesale Bill' as NavTab, icon: <StorefrontRoundedIcon sx={{ fontSize: 18 }} /> },
+            { label: 'GST Bills (Bills)', tab: 'GST Bills' as NavTab, icon: <DescriptionRoundedIcon sx={{ fontSize: 18 }} /> },
             // ...(isSuperAdmin ? [{ label: 'Chits', tab: 'Chits' as NavTab, icon: <SavingsRoundedIcon sx={{ fontSize: 18 }} /> }] : []),
             { label: 'Settings', tab: 'Settings' as NavTab, icon: <SettingsRoundedIcon sx={{ fontSize: 18 }} /> },
           ].map((item) => (

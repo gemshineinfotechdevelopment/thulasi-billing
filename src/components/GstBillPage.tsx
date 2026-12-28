@@ -30,7 +30,6 @@ import HistoryRoundedIcon from '@mui/icons-material/HistoryRounded';
 import ArrowBackRoundedIcon from '@mui/icons-material/ArrowBackRounded';
 import RefreshRoundedIcon from '@mui/icons-material/RefreshRounded';
 import CalendarMonthRoundedIcon from '@mui/icons-material/CalendarMonthRounded';
-import ContentCopyRoundedIcon from '@mui/icons-material/ContentCopyRounded';
 import EditRoundedIcon from '@mui/icons-material/EditRounded';
 import SettingsRoundedIcon from '@mui/icons-material/SettingsRounded';
 import { ModulePrintSettingsDialog } from './ModulePrintSettingsDialog';
@@ -53,7 +52,6 @@ import {
 import { getStoredSettings, type CompanySettings } from './SettingsPage';
 import { GstBillPrintModal } from './GstBillPrintModal';
 import type { GstBillPrintData, GstProductItem } from './GstBillPrintTemplate';
-import { DuplicateBillModal } from './DuplicateBillModal';
 import { numberToIndianWords } from '../utils/numberToWords';
 import {
   getActiveBillingYear,
@@ -144,8 +142,14 @@ export const fromIsoDate = (isoStr: string) => {
   return isoStr;
 };
 
-export const GstBillPage: FC = () => {
+interface GstBillPageProps {
+  editBillData?: any;
+  onEditSuccess?: () => void;
+}
+
+export const GstBillPage: FC<GstBillPageProps> = ({ editBillData, onEditSuccess }) => {
   const [storeSettings, setStoreSettings] = useState<CompanySettings>(() => getStoredSettings());
+  const [redirectOnPrintClose, setRedirectOnPrintClose] = useState<boolean>(false);
 
   useEffect(() => {
     const handleSettingsUpdate = () => {
@@ -752,7 +756,9 @@ export const GstBillPage: FC = () => {
         Number(effectiveYear) === new Date().getFullYear()
           ? getCurrentFinancialYear(dateForFY)
           : effectiveYear;
-      await fetchNextGstBillNo(gstTargetYear, dateForFY);
+      if (!editBillData) {
+        await fetchNextGstBillNo(gstTargetYear, dateForFY);
+      }
     } catch (e) {
       console.warn('Failed to load initial GST bill data', e);
     }
@@ -998,6 +1004,13 @@ export const GstBillPage: FC = () => {
     setSnackbarMessage(`Loaded Sales Invoice #${b.billNo} for editing. Modify any details and click Update Bill.`);
     setSnackbarOpen(true);
   };
+
+  useEffect(() => {
+    if (editBillData) {
+      handleEditBill(editBillData);
+    }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [editBillData]);
 
   // Product Code Lookup Helper
   const findProductByCode = (codeStr: string): ProductCatalogOption | undefined => {
@@ -1438,91 +1451,6 @@ export const GstBillPage: FC = () => {
     };
   };
 
-  // Duplicate for Multiple Customers State & Memo
-  const [duplicateModalOpen, setDuplicateModalOpen] = useState(false);
-
-  const handleOpenDuplicateModal = () => {
-    const validProducts = productRows.filter((r) => r.particular.trim() !== '');
-    if (validProducts.length === 0) {
-      setSnackbarMessage('Please add at least one product with name before duplicating.');
-      setSnackbarOpen(true);
-      return;
-    }
-    setDuplicateModalOpen(true);
-  };
-
-  const currentGstTemplateBill = useMemo(() => {
-    const billData = buildCurrentGstBillData();
-    return {
-      billNo: billData.billNo,
-      date: billData.date,
-      year: selectedYear,
-      customerName: billData.customerName,
-      agent: billData.agent || '',
-      customerPhone: billData.customerPhone || '',
-      customerAddress: billData.customerAddress || '',
-      customerGst: billData.customerGst || '',
-      customerAadhar: billData.customerAadhar || '',
-      despatchTo: billData.despatchTo || '',
-      lorryTransport: billData.lorryTransport || '',
-      lrNo: billData.lrNo || '',
-      lrDate: billData.lrDate || '',
-      caseCount: String(billData.caseCount || '0'),
-      companyName: billData.companyName || 'Thulasi Crackers',
-      taxType,
-      taxPercent,
-      cgstPercent: calculations.cgstPct,
-      cgstTotal: calculations.cgstRs,
-      sgstPercent: calculations.sgstPct,
-      sgstTotal: calculations.sgstRs,
-      igstPercent: calculations.igstPct,
-      igstTotal: calculations.igstRs,
-      subTotal: calculations.subTotal,
-      amount: calculations.subTotal,
-      total: calculations.netAmount,
-      netAmount: calculations.netAmount,
-      roundOff: calculations.roundOff,
-      inWords: calculations.inWords,
-      billFlag: billFlag ? 'YES' : 'NO',
-      billType: 'GST',
-      products: billData.products.map((p) => ({
-        particular: p.particular,
-        quantity: String(p.quantity),
-        pcs: String(p.pcs || '0'),
-        rate: String(p.rate),
-        pktUnit: String(p.unit || 'Case'),
-        amount: String(p.amount),
-        hsnCode: String(p.hsnCode || '3604'),
-        taxableAmount: String(p.taxableAmount || p.amount),
-        gstRate: taxPercent,
-        cgst: calculations.cgstRs,
-        sgst: calculations.sgstRs,
-        igst: calculations.igstRs,
-      })),
-    };
-  }, [
-    billNo,
-    billDate,
-    selectedYear,
-    customerName,
-    agent,
-    customerPhone,
-    customerAddress,
-    customerGst,
-    customerAadhar,
-    despatchedTo,
-    lorryTransport,
-    lrNo,
-    lrDate,
-    totalCases,
-    taxType,
-    taxPercent,
-    calculations,
-    billFlag,
-    productRows,
-    storeSettings,
-  ]);
-
   // Execute Save Bill
   const executeSaveBill = async () => {
     // Validate bill date against selected year
@@ -1700,7 +1628,11 @@ export const GstBillPage: FC = () => {
       setSelectedBillForPrint(billData);
       setPrintModalOpen(true);
 
+      const wasEditing = Boolean(editingBillId);
       setEditingBillId(null);
+      if (wasEditing && onEditSuccess) {
+        setRedirectOnPrintClose(true);
+      }
       window.dispatchEvent(new Event('thulasi_bill_saved'));
       fetchGstHistory();
       if (sessions.length > 1) {
@@ -2001,27 +1933,6 @@ export const GstBillPage: FC = () => {
                 }}
               >
                 + New Bill Session
-              </Button>
-
-              {/* Duplicate for Multiple Customers Quick Button in GST Session Bar */}
-              <Button
-                size="small"
-                onClick={handleOpenDuplicateModal}
-                startIcon={<ContentCopyRoundedIcon sx={{ fontSize: 13 }} />}
-                sx={{
-                  bgcolor: '#EFF6FF',
-                  border: '1px solid #93C5FD',
-                  color: '#1E40AF',
-                  fontSize: '11px',
-                  fontWeight: 700,
-                  textTransform: 'none',
-                  height: '26px',
-                  px: 1.2,
-                  whiteSpace: 'nowrap',
-                  '&:hover': { bgcolor: '#DBEAFE' },
-                }}
-              >
-                Duplicate to Customers
               </Button>
             </Box>
 
@@ -3390,28 +3301,6 @@ export const GstBillPage: FC = () => {
                         Print
                       </Button>
                     </Box>
-
-                    {/* Action Buttons Row 2: Duplicate to Customers */}
-                    <Button
-                      onClick={handleOpenDuplicateModal}
-                      variant="contained"
-                      fullWidth
-                      startIcon={<ContentCopyRoundedIcon sx={{ fontSize: 14 }} />}
-                      sx={{
-                        bgcolor: '#1E40AF',
-                        color: '#FFFFFF',
-                        fontWeight: 700,
-                        fontSize: '12px',
-                        textTransform: 'none',
-                        py: 0.65,
-                        borderRadius: '3px',
-                        whiteSpace: 'nowrap',
-                        boxShadow: 'none',
-                        '&:hover': { bgcolor: '#1D4ED8' },
-                      }}
-                    >
-                      Duplicate to Customers
-                    </Button>
                   </Box>
                 </Box>
               </fieldset>
@@ -3830,23 +3719,12 @@ export const GstBillPage: FC = () => {
           onClose={() => {
             setPrintModalOpen(false);
             setSelectedBillForPrint(null);
+            if (redirectOnPrintClose && onEditSuccess) {
+              setRedirectOnPrintClose(false);
+              onEditSuccess();
+            }
           }}
           bill={selectedBillForPrint}
-        />
-      )}
-      {/* Duplicate Bill to Multiple Customers Modal */}
-      {duplicateModalOpen && (
-        <DuplicateBillModal
-          open={duplicateModalOpen}
-          onClose={() => setDuplicateModalOpen(false)}
-          templateBill={currentGstTemplateBill}
-          mode="GST"
-          selectedYear={selectedYear}
-          onSuccess={(createdBills) => {
-            setSnackbarMessage(`Successfully duplicated GST bill to ${createdBills.length} customers!`);
-            setSnackbarOpen(true);
-            fetchGstHistory();
-          }}
         />
       )}
 

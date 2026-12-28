@@ -26,7 +26,6 @@ import SearchRoundedIcon from '@mui/icons-material/SearchRounded';
 import HubRoundedIcon from '@mui/icons-material/HubRounded';
 import AddRoundedIcon from '@mui/icons-material/AddRounded';
 import ReceiptLongRoundedIcon from '@mui/icons-material/ReceiptLongRounded';
-import ContentCopyRoundedIcon from '@mui/icons-material/ContentCopyRounded';
 import PrintOutlinedIcon from '@mui/icons-material/PrintOutlined';
 import CalendarMonthRoundedIcon from '@mui/icons-material/CalendarMonthRounded';
 import SettingsRoundedIcon from '@mui/icons-material/SettingsRounded';
@@ -55,7 +54,6 @@ import { sanitizeMobileInput, validateMobileNumber } from '../utils/inputValidat
 import { getStoredSettings } from './SettingsPage';
 import { BillPrintModal } from './BillPrintModal';
 import { type BillPrintData, DEFAULT_CRACKER_CODES } from './BillPrintTemplate';
-import { DuplicateBillModal } from './DuplicateBillModal';
 import { toIsoDate, fromIsoDate } from './GstBillPage';
 import {
   getActiveBillingYear,
@@ -1485,78 +1483,6 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
     return (isWholesale || applyGst) ? wholesaleGst.netAmountRounded : taxableBase;
   }, [isWholesale, applyGst, wholesaleGst.netAmountRounded, taxableBase]);
 
-  // Duplicate for Multiple Customers State & Memo
-  const [duplicateModalOpen, setDuplicateModalOpen] = useState(false);
-
-  const handleOpenDuplicateModal = () => {
-    const validRows = productRows.filter((r) => r.particular.trim() !== '');
-    if (validRows.length === 0) {
-      setSnackbarMessage('Please add at least one product item before duplicating.');
-      setSnackbarOpen(true);
-      return;
-    }
-    setDuplicateModalOpen(true);
-  };
-
-  const currentTemplateBill = useMemo(() => {
-    const validRows = productRows.filter((r) => r.particular.trim() !== '');
-    return {
-      billNo: billNo || '',
-      date: billDate,
-      rateType: rateType,
-      customerName: customerName.trim(),
-      agent: agent.trim(),
-      customerPhone: customerMobile.trim(),
-      customerAddress: customerAddress.trim(),
-      customerGst: customerGst.trim(),
-      companyName: companyName || storeSettings.companyName || 'THULASI CRACKERS',
-      discount: String(discountAmount),
-      packing: String(packingAmount),
-      transport: '0',
-      tax: '0',
-      amount: subtotal.toFixed(2),
-      total: netPayment.toFixed(2),
-      netAmount: netPayment.toFixed(2),
-      paymentMode: paymentMode || 'Cash',
-      paymentStatus: paymentMode === 'Cash' || paymentMode === 'UPI' ? 'PAID' : 'UNPAID',
-      paidAmount: paymentMode === 'Cash' || paymentMode === 'UPI' ? netPayment.toFixed(2) : '0.00',
-      notes: remarks,
-      priceMap: selectedPriceMap,
-      billType: isQuotation ? 'QUOTATION' : isWholesale ? 'WHOLESALE' : 'REGULAR',
-      caseCount: String(
-        validRows.reduce((sum, r) => sum + (parseFloat(r.quantity) || 0), 0)
-      ),
-      products: validRows.map((r) => ({
-        code: r.code || '',
-        particular: r.particular,
-        quantity: r.quantity,
-        rate: r.rate,
-        pktUnit: r.pktUnit,
-        amount: r.amount,
-      })),
-    };
-  }, [
-    billNo,
-    billDate,
-    rateType,
-    customerName,
-    customerMobile,
-    customerAddress,
-    customerGst,
-    companyName,
-    storeSettings.companyName,
-    discountAmount,
-    packingAmount,
-    subtotal,
-    netPayment,
-    paymentMode,
-    remarks,
-    selectedPriceMap,
-    mode,
-    productRows,
-  ]);
-
-
   // Row Management
   const handleRowChange = (id: string, field: keyof ProductRowItem, val: string) => {
     let inlineStockWarning: QtyWarningItem | null = null;
@@ -2827,27 +2753,6 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
                 }}
               >
                 + New {sessionLabelPrefix} Session
-              </Button>
-
-              {/* Duplicate for Multiple Customers Quick Button in Session Bar */}
-              <Button
-                size="small"
-                onClick={handleOpenDuplicateModal}
-                startIcon={<ContentCopyRoundedIcon sx={{ fontSize: 13 }} />}
-                sx={{
-                  bgcolor: '#EFF6FF',
-                  border: '1px solid #93C5FD',
-                  color: '#1E40AF',
-                  fontSize: '11px',
-                  fontWeight: 700,
-                  textTransform: 'none',
-                  height: '26px',
-                  px: 1.2,
-                  whiteSpace: 'nowrap',
-                  '&:hover': { bgcolor: '#DBEAFE' },
-                }}
-              >
-                Duplicate to Customers
               </Button>
             </Box>
           )}
@@ -4378,27 +4283,6 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
                     Convert to Estimate / Bill
                   </Button>
                 )}
-
-                <Button
-                  onClick={handleOpenDuplicateModal}
-                  variant="contained"
-                  fullWidth
-                  startIcon={<ContentCopyRoundedIcon sx={{ fontSize: 14 }} />}
-                  sx={{
-                    bgcolor: '#1E40AF',
-                    color: '#FFFFFF',
-                    fontWeight: 700,
-                    fontSize: '12px',
-                    py: 0.65,
-                    borderRadius: '3px',
-                    textTransform: 'none',
-                    whiteSpace: 'nowrap',
-                    boxShadow: 'none',
-                    '&:hover': { bgcolor: '#1D4ED8' },
-                  }}
-                >
-                  Duplicate to Customers
-                </Button>
               </Box>
             </Box>
           </Box>
@@ -4633,24 +4517,6 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
           </Button>
         </DialogActions>
       </Dialog>
-
-
-
-      {/* Duplicate Bill to Multiple Customers Modal */}
-      {duplicateModalOpen && (
-        <DuplicateBillModal
-          open={duplicateModalOpen}
-          onClose={() => setDuplicateModalOpen(false)}
-          templateBill={currentTemplateBill}
-          mode={mode}
-          selectedYear={selectedYear}
-          onSuccess={(createdBills) => {
-            setSnackbarMessage(`Successfully duplicated bill to ${createdBills.length} customers!`);
-            setSnackbarOpen(true);
-            if (onEditSuccess) onEditSuccess();
-          }}
-        />
-      )}
 
       {/* ========================================================= */}
       {/* PRODUCT QUANTITY WARNING + DIRECT ADD STOCK DIALOG        */}

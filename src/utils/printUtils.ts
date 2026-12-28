@@ -1598,7 +1598,11 @@ export const printLedgerStatementDirectly = (customerName: string, ledgerEntries
 /**
  * Print Particulars Bills Master List (A4 Standard)
  */
-export const generateParticularsListPrintHtml = (particulars: any[], dateRangeText?: string): string => {
+export const generateParticularsListPrintHtml = (
+  particulars: any[],
+  dateRangeText?: string,
+  reportTitle = 'PARTICULARS BILLS MASTER REPORT'
+): string => {
   const storeSettings = getStoredSettings();
   const compName = (storeSettings.companyName || 'THULASI CRACKERS').toUpperCase();
   const compSub = storeSettings.tagline || `Wholesale & Retail Trading • ${storeSettings.city || 'Sivakasi'}`;
@@ -1633,7 +1637,7 @@ export const generateParticularsListPrintHtml = (particulars: any[], dateRangeTe
 <html>
 <head>
   <meta charset="utf-8" />
-  <title>Particulars Bills Master Report - ${compName} - ${currentDate}</title>
+  <title>${reportTitle} - ${compName} - ${currentDate}</title>
   <style>
     @page { size: A4 portrait; margin: 10mm 8mm; }
     * { box-sizing: border-box; }
@@ -1655,7 +1659,7 @@ export const generateParticularsListPrintHtml = (particulars: any[], dateRangeTe
     <div>
       <div class="title">${compName}</div>
       <div style="font-size:12px; font-weight:700; color:#475569; text-transform:uppercase;">${compSub}</div>
-      <h2 style="font-size:16px; margin-top:4px;">PARTICULARS BILLS MASTER REPORT</h2>
+      <h2 style="font-size:16px; margin-top:4px;">${reportTitle}</h2>
       ${dateRangeText ? `<div class="date-badge">${dateRangeText}</div>` : ''}
     </div>
     <div style="text-align:right; font-size:12.5px; font-weight:700;">
@@ -1692,8 +1696,12 @@ export const generateParticularsListPrintHtml = (particulars: any[], dateRangeTe
   `;
 };
 
-export const printParticularsListDirectly = (particulars: any[], dateRangeText?: string) => {
-  const htmlContent = generateParticularsListPrintHtml(particulars, dateRangeText);
+export const printParticularsListDirectly = (
+  particulars: any[],
+  dateRangeText?: string,
+  reportTitle?: string
+) => {
+  const htmlContent = generateParticularsListPrintHtml(particulars, dateRangeText, reportTitle);
   triggerBrowserPrint(htmlContent);
 };
 

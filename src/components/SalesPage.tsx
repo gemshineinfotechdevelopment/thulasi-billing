@@ -28,7 +28,6 @@ import PrintOutlinedIcon from '@mui/icons-material/PrintOutlined';
 import ReceiptLongRoundedIcon from '@mui/icons-material/ReceiptLongRounded';
 import RefreshRoundedIcon from '@mui/icons-material/RefreshRounded';
 import ClearRoundedIcon from '@mui/icons-material/ClearRounded';
-import ContentCopyRoundedIcon from '@mui/icons-material/ContentCopyRounded';
 import FileDownloadRoundedIcon from '@mui/icons-material/FileDownloadRounded';
 import VisibilityRoundedIcon from '@mui/icons-material/VisibilityRounded';
 import ArrowUpwardRoundedIcon from '@mui/icons-material/ArrowUpwardRounded';
@@ -43,7 +42,8 @@ import { WholesaleLedgerPage } from './wholesale/WholesaleLedgerPage';
 import { WholesaleOutstandingPage } from './wholesale/WholesaleOutstandingPage';
 import { BillPrintModal } from './BillPrintModal';
 import type { BillPrintData } from './BillPrintTemplate';
-import { DuplicateBillModal } from './DuplicateBillModal';
+import { GstBillPrintModal } from './GstBillPrintModal';
+import type { GstBillPrintData } from './GstBillPrintTemplate';
 import { DateRangePrintModal } from './DateRangePrintModal';
 import { printParticularsListDirectly, parseDateToTimestamp } from '../utils/printUtils';
 import { getStoredSettings } from './SettingsPage';
@@ -55,15 +55,35 @@ import {
 } from '../utils/yearContext';
 import { getSelectedBillYear } from '../utils/billYearUtils';
 
-type ReportSubTab = 'day-book' | 'sales-bill' | 'wholesale-ledger' | 'wholesale-outstanding' | 'purchase-report' | 'analytics';
+type ReportSubTab =
+  | 'day-book'
+  | 'sales-bill'
+  | 'wholesale-bill'
+  | 'gst-bill'
+  | 'wholesale-ledger'
+  | 'wholesale-outstanding'
+  | 'purchase-report'
+  | 'analytics';
 
 interface SalesPageProps {
   initialSubTab?: ReportSubTab;
   initialWholesaleCustomerId?: string;
-  onSelectReportNavTab?: (tab: 'Day Book' | 'Reports' | 'Wholesale Ledger' | 'Wholesale Outstanding' | 'Purchase Report' | 'Analytics Report') => void;
+  onSelectReportNavTab?: (
+    tab:
+      | 'Day Book'
+      | 'Reports'
+      | 'Wholesale Bill'
+      | 'GST Bills'
+      | 'Wholesale Ledger'
+      | 'Wholesale Outstanding'
+      | 'Purchase Report'
+      | 'Analytics Report'
+  ) => void;
   onViewWholesaleLedger?: (customerId: string) => void;
   onReceiveWholesalePayment?: (customerId: string) => void;
   onNewEstimate?: () => void;
+  onNewWholesale?: () => void;
+  onNewGstBill?: () => void;
   onNewQuotation?: () => void;
   onEditBill?: (bill: any) => void;
 }
@@ -77,6 +97,8 @@ export const SalesPage: FC<SalesPageProps> = ({
   onViewWholesaleLedger,
   onReceiveWholesalePayment,
   onNewEstimate,
+  onNewWholesale,
+  onNewGstBill,
   onNewQuotation,
   onEditBill,
 }) => {
@@ -88,6 +110,8 @@ export const SalesPage: FC<SalesPageProps> = ({
         saved === 'day-book' ||
         saved === 'analytics' ||
         saved === 'sales-bill' ||
+        saved === 'wholesale-bill' ||
+        saved === 'gst-bill' ||
         saved === 'wholesale-ledger' ||
         saved === 'wholesale-outstanding' ||
         saved === 'purchase-report'
@@ -98,18 +122,33 @@ export const SalesPage: FC<SalesPageProps> = ({
     return 'sales-bill';
   });
 
+  const [searchTerm, setSearchTerm] = useState<string>('');
+  // Particular Bill Filter state ('ALL' or specific Bill No)
+  const [selectedBillNo, setSelectedBillNo] = useState<string>('ALL');
+
   useEffect(() => {
     if (initialSubTab) {
       setActiveReportTab(initialSubTab);
+      setSelectedBillNo('ALL');
+      setSearchTerm('');
       try {
         localStorage.setItem('thulasi_reports_subtab', initialSubTab);
       } catch {}
     }
   }, [initialSubTab]);
 
+  const isWholesaleReport = activeReportTab === 'wholesale-bill';
+  const isGstReport = activeReportTab === 'gst-bill';
+  const isBillRegisterTab =
+    activeReportTab === 'sales-bill' ||
+    activeReportTab === 'wholesale-bill' ||
+    activeReportTab === 'gst-bill';
+
   const reportPageTitleMap: Record<ReportSubTab, string> = {
     'day-book': 'Reports — Day Book',
-    'sales-bill': 'Reports — Sales Bill',
+    'sales-bill': 'Bills — Sales Bill',
+    'wholesale-bill': 'Bills — Wholesales Bills',
+    'gst-bill': 'Bills — GST Bills',
     'wholesale-ledger': 'Reports — Customer Ledger',
     'wholesale-outstanding': 'Reports — Outstanding Summary',
     'purchase-report': 'Reports — Purchase Report',
@@ -119,10 +158,6 @@ export const SalesPage: FC<SalesPageProps> = ({
   const [storeSettings, setStoreSettings] = useState(() => getStoredSettings());
   const [bills, setBills] = useState<any[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
-  const [searchTerm, setSearchTerm] = useState<string>('');
-
-  // Particular Bill Filter state ('ALL' or specific Bill No)
-  const [selectedBillNo, setSelectedBillNo] = useState<string>('ALL');
 
   // Sorting state ('short pannura option')
   const [sortBy, setSortBy] = useState<SortField>('billNo');
@@ -137,6 +172,8 @@ export const SalesPage: FC<SalesPageProps> = ({
   // Print modal state
   const [printModalOpen, setPrintModalOpen] = useState<boolean>(false);
   const [selectedBillForPrint, setSelectedBillForPrint] = useState<BillPrintData | null>(null);
+  const [gstPrintModalOpen, setGstPrintModalOpen] = useState<boolean>(false);
+  const [selectedGstBillForPrint, setSelectedGstBillForPrint] = useState<GstBillPrintData | null>(null);
 
   // View Bill Line Items Data Modal state
   const [detailsModalOpen, setDetailsModalOpen] = useState<boolean>(false);
@@ -145,28 +182,52 @@ export const SalesPage: FC<SalesPageProps> = ({
   // Date Range Print Modal State
   const [openDatePrintModal, setOpenDatePrintModal] = useState<boolean>(false);
 
-  // Duplicate for Multiple Customers state
-  const [duplicateModalOpen, setDuplicateModalOpen] = useState<boolean>(false);
-  const [billToDuplicate, setBillToDuplicate] = useState<any | null>(null);
-
-  const fetchBills = async (yearToFetch?: number | string) => {
+  const fetchBills = async (yearToFetch?: number | string, tabOverride?: ReportSubTab) => {
+    const tabToUse = tabOverride || activeReportTab;
+    if (tabToUse !== 'sales-bill' && tabToUse !== 'wholesale-bill' && tabToUse !== 'gst-bill') {
+      setLoading(false);
+      return;
+    }
+    const wholesaleOnly = tabToUse === 'wholesale-bill';
+    const gstOnly = tabToUse === 'gst-bill';
+    const queryType = gstOnly ? 'GST' : wholesaleOnly ? 'WHOLESALE' : 'REGULAR';
     try {
       setLoading(true);
       const targetYear = yearToFetch !== undefined ? yearToFetch : selectedYear;
-      const data = await ParticularsApi.getAll(undefined, 'REGULAR', targetYear === 'ALL' ? undefined : targetYear);
-      const regularBills = (Array.isArray(data) ? data : []).filter(
-        (b: any) => b.billType !== 'GST' && !(b.billNo && String(b.billNo).toUpperCase().startsWith('GST'))
+      const data = await ParticularsApi.getAll(
+        undefined,
+        queryType,
+        targetYear === 'ALL' ? undefined : targetYear
       );
-      setBills(regularBills);
+      const rawList = Array.isArray(data) ? data : [];
+      const scopedBills = gstOnly
+        ? rawList.filter(
+            (b: any) =>
+              b.billType === 'GST' ||
+              (b.billNo && String(b.billNo).toUpperCase().startsWith('GST'))
+          )
+        : wholesaleOnly
+        ? rawList.filter(
+            (b: any) =>
+              b.billType === 'WHOLESALE' ||
+              (b.billNo && String(b.billNo).toUpperCase().startsWith('WH-'))
+          )
+        : rawList.filter(
+            (b: any) =>
+              b.billType !== 'GST' &&
+              b.billType !== 'WHOLESALE' &&
+              !(b.billNo && /^(GST|WH-)/i.test(String(b.billNo)))
+          );
+      setBills(scopedBills);
     } catch (err) {
-      console.error('Failed to fetch sales bills:', err);
+      console.error(`Failed to fetch ${gstOnly ? 'GST' : wholesaleOnly ? 'wholesale' : 'sales'} bills:`, err);
     } finally {
       setLoading(false);
     }
   };
 
   useEffect(() => {
-    fetchBills(selectedYear);
+    fetchBills(selectedYear, activeReportTab);
 
     const handleSettingsUpdate = () => {
       setStoreSettings(getStoredSettings());
@@ -177,14 +238,14 @@ export const SalesPage: FC<SalesPageProps> = ({
         : (typeof getSelectedBillYear === 'function' ? Number(getSelectedBillYear()) : undefined);
       if (year) {
         setSelectedYear(year);
-        fetchBills(year);
+        fetchBills(year, activeReportTab);
       } else {
-        fetchBills();
+        fetchBills(undefined, activeReportTab);
       }
     };
 
     const handleBillSaved = () => {
-      fetchBills();
+      fetchBills(undefined, activeReportTab);
     };
 
     window.addEventListener('thulasi_settings_updated', handleSettingsUpdate);
@@ -197,7 +258,7 @@ export const SalesPage: FC<SalesPageProps> = ({
       window.removeEventListener('thulasi_bill_year_changed', handleYearChange);
       window.removeEventListener('thulasi_bill_saved', handleBillSaved);
     };
-  }, []);
+  }, [activeReportTab]);
 
   const handleYearChangeFromDropdown = (newYear: string | number) => {
     setSelectedYear(newYear);
@@ -339,7 +400,13 @@ export const SalesPage: FC<SalesPageProps> = ({
   const handleDeleteBill = async (bill: any) => {
     const id = bill._id || bill.id;
     if (!id) return;
-    if (!window.confirm(`Are you sure you want to delete Quotation Bill #${bill.billNo || ''} for ${bill.customerName}?`)) return;
+    const billLabel =
+      bill.billType === 'GST' || isGstReport
+        ? 'GST Bill'
+        : bill.billType === 'WHOLESALE' || isWholesaleReport
+        ? 'Wholesale Bill'
+        : 'Sales Estimate Bill';
+    if (!window.confirm(`Are you sure you want to delete ${billLabel} #${bill.billNo || ''} for ${bill.customerName}?`)) return;
 
     try {
       await ParticularsApi.delete(id);
@@ -354,6 +421,69 @@ export const SalesPage: FC<SalesPageProps> = ({
   };
 
   const handleOpenPrintBillModal = (bill: any) => {
+    if (bill.billType === 'GST' || isGstReport || /^GST/i.test(String(bill.billNo || ''))) {
+      const gstPrintData: GstBillPrintData = {
+        ...bill,
+        billNo: bill.billNo || '',
+        date: bill.date || '',
+        customerName: bill.customerName || '',
+        agent: bill.agent || '',
+        customerPhone: bill.customerPhone || bill.customerMobile || '',
+        customerAddress: bill.customerAddress || bill.address || '',
+        customerGst: bill.customerGst || bill.gst || '',
+        customerAadhar: bill.customerAadhar || '',
+        despatchTo: bill.despatchTo || bill.dispatchTo || '',
+        lorryTransport: bill.lorryTransport || bill.transport || '',
+        lrNo: bill.lrNo || '',
+        lrDate: bill.lrDate || '',
+        caseCount: bill.caseCount || '0',
+        companyName: storeSettings.companyName || bill.companyName || 'THULASI CRACKERS',
+        companyAddress: storeSettings.address || bill.companyAddress,
+        companyCity: storeSettings.city || bill.companyCity,
+        companyPincode: storeSettings.pincode || bill.companyPincode,
+        companyState: storeSettings.state || bill.companyState,
+        companyPhone: bill.companyPhone || storeSettings.phone,
+        companyWhatsapp: bill.companyWhatsapp || storeSettings.whatsapp,
+        gstin: bill.gstin || storeSettings.gstin || '',
+        licNo: bill.licNo || storeSettings.licNo || '',
+        products: (bill.products || []).map((p: any) => ({
+          particular: p.particular || p.name || '',
+          hsnCode: p.hsnCode || p.hsn || '3604',
+          quantity: p.quantity || '0',
+          pcs: p.pcs || '0',
+          unit: p.unit || p.pktUnit || p.per || 'Case',
+          rate: p.rate || '0',
+          taxableAmount: p.taxableAmount || p.amount || '0',
+          gstRate: p.gstRate || bill.taxPercent || '18',
+          amount: p.amount || '0',
+        })),
+        subtotal: bill.subTotal || bill.subtotal || bill.amount || 0,
+        taxType: bill.taxType || (parseFloat(String(bill.igstTotal || 0)) > 0 ? 'IGST' : 'CGST_SGST'),
+        taxPercent: bill.taxPercent,
+        cgstPercent: bill.cgstPercent,
+        cgstTotal: bill.cgstTotal,
+        sgstPercent: bill.sgstPercent,
+        sgstTotal: bill.sgstTotal,
+        igstPercent: bill.igstPercent,
+        igstTotal: bill.igstTotal,
+        roundOff: bill.roundOff,
+        paidAmount: bill.paidAmount,
+        inWords: bill.inWords,
+        billFlag: bill.billFlag,
+        applyGst:
+          bill.applyGst !== undefined
+            ? Boolean(bill.applyGst)
+            : parseFloat(String(bill.igstTotal || 0)) > 0 ||
+              parseFloat(String(bill.cgstTotal || 0)) > 0 ||
+              (bill.taxPercent !== undefined ? parseFloat(String(bill.taxPercent)) > 0 : true),
+        netAmount: bill.netAmount || bill.total || 0,
+        total: bill.netAmount || bill.total || 0,
+      };
+      setSelectedGstBillForPrint(gstPrintData);
+      setGstPrintModalOpen(true);
+      return;
+    }
+
     const printData: BillPrintData = {
       billNo: bill.billNo || '',
       date: bill.date || '',
@@ -422,8 +552,9 @@ export const SalesPage: FC<SalesPageProps> = ({
 
   // Export Bill(s) Data to CSV
   const handleExportCsv = () => {
+    const billTypeNoun = isGstReport ? 'GST' : isWholesaleReport ? 'wholesale' : 'sales';
     if (filteredBills.length === 0) {
-      alert('No sales bills to export.');
+      alert(`No ${billTypeNoun} bills to export.`);
       return;
     }
 
@@ -441,18 +572,24 @@ export const SalesPage: FC<SalesPageProps> = ({
       ]);
 
       const billMeta = [
-        `"SALES BILL DATA EXTRACTION"`,
+        `"${
+          isGstReport
+            ? 'GST BILL DATA EXTRACTION'
+            : isWholesaleReport
+            ? 'WHOLESALE BILL DATA EXTRACTION'
+            : 'SALES BILL DATA EXTRACTION'
+        }"`,
         `"Bill Number", "${b.billNo || ''}"`,
         `"Date", "${b.date || ''}"`,
         `"Customer Name", "${(b.customerName || '').replace(/"/g, '""')}"`,
         `"Mobile / Phone", "${b.customerPhone || b.customerMobile || ''}"`,
         `"Address", "${(b.customerAddress || b.address || '').replace(/"/g, '""')}"`,
         `"Company", "${(b.companyName || storeSettings.companyName || '').replace(/"/g, '""')}"`,
-        `"Subtotal (Rs)", "${b.subtotal || b.amount || '0'}"`,
+        `"Subtotal (Rs)", "${b.subtotal || b.subTotal || b.amount || '0'}"`,
         `"Discount (Rs)", "${b.discount || '0'}"`,
         `"Packing (Rs)", "${b.packing || b.packingCharges || '0'}"`,
         `"Transport (Rs)", "${b.transport || '0'}"`,
-        `"Net Amount (Rs)", "${b.total || b.amount || '0'}"`,
+        `"Net Amount (Rs)", "${b.netAmount || b.total || b.amount || '0'}"`,
         '',
         headers.join(','),
         ...productRows.map((r: any) => r.join(',')),
@@ -461,7 +598,10 @@ export const SalesPage: FC<SalesPageProps> = ({
       const csvContent = 'data:text/csv;charset=utf-8,' + encodeURIComponent(billMeta);
       const link = document.createElement('a');
       link.setAttribute('href', csvContent);
-      link.setAttribute('download', `Bill_${b.billNo || 'Export'}_${b.customerName || 'Customer'}.csv`);
+      link.setAttribute(
+        'download',
+        `${isGstReport ? 'GST_Bill' : isWholesaleReport ? 'Wholesale_Bill' : 'Bill'}_${b.billNo || 'Export'}_${b.customerName || 'Customer'}.csv`
+      );
       document.body.appendChild(link);
       link.click();
       document.body.removeChild(link);
@@ -489,7 +629,7 @@ export const SalesPage: FC<SalesPageProps> = ({
       `"${(b.customerAddress || b.address || '').replace(/"/g, '""')}"`,
       Array.isArray(b.products) ? b.products.length : 0,
       parseFloat(String(b.discount || '0').replace(/,/g, '')) || 0,
-      parseFloat(String(b.total || b.amount || '0').replace(/,/g, '')) || 0,
+      parseFloat(String(b.netAmount || b.total || b.amount || '0').replace(/,/g, '')) || 0,
     ]);
 
     const csvContent =
@@ -497,7 +637,16 @@ export const SalesPage: FC<SalesPageProps> = ({
       encodeURIComponent([headers.join(','), ...rows.map((r) => r.join(','))].join('\n'));
     const link = document.createElement('a');
     link.setAttribute('href', csvContent);
-    link.setAttribute('download', `Sales_Bills_Register_${selectedYear}_${new Date().toISOString().slice(0, 10)}.csv`);
+    link.setAttribute(
+      'download',
+      `${
+        isGstReport
+          ? 'GST_Bills_Register'
+          : isWholesaleReport
+          ? 'Wholesale_Bills_Register'
+          : 'Sales_Bills_Register'
+      }_${selectedYear}_${new Date().toISOString().slice(0, 10)}.csv`
+    );
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
@@ -560,7 +709,7 @@ export const SalesPage: FC<SalesPageProps> = ({
             >
               {reportPageTitleMap[activeReportTab]}
             </Typography>
-            {activeReportTab === 'sales-bill' && (
+            {isBillRegisterTab && (
               <Box
                 sx={{
                   bgcolor: '#1E40AF',
@@ -577,7 +726,7 @@ export const SalesPage: FC<SalesPageProps> = ({
             )}
 
             {/* If filtered to a particular bill, show active chip badge */}
-            {activeReportTab === 'sales-bill' && selectedBillNo !== 'ALL' && (
+            {isBillRegisterTab && selectedBillNo !== 'ALL' && (
               <Chip
                 size="small"
                 label={`Filtered: Bill #${selectedBillNo}`}
@@ -595,8 +744,8 @@ export const SalesPage: FC<SalesPageProps> = ({
             )}
           </Box>
 
-          {/* Right: Year Filter + Quick Actions (Sales Bill Tab) */}
-          {activeReportTab === 'sales-bill' && (
+          {/* Right: Year Filter + Quick Actions (Sales Bill / Wholesale Bill Tab) */}
+          {isBillRegisterTab && (
           <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.8, flexWrap: 'wrap' }}>
             {/* Year Selector */}
             <Box
@@ -642,7 +791,9 @@ export const SalesPage: FC<SalesPageProps> = ({
             </Box>
 
             {/* Export CSV Data Button */}
-            <Tooltip title="Export current sales bill data / particulars to Excel (.csv)">
+            <Tooltip
+              title={`Export current ${isGstReport ? 'GST' : isWholesaleReport ? 'wholesale' : 'sales'} bill data / particulars to Excel (.csv)`}
+            >
               <Button
                 onClick={handleExportCsv}
                 startIcon={<FileDownloadRoundedIcon sx={{ fontSize: 14 }} />}
@@ -706,27 +857,69 @@ export const SalesPage: FC<SalesPageProps> = ({
               Refresh
             </Button>
 
-            {/* New Estimate Button */}
-            {(onNewEstimate || onNewQuotation) && (
-              <Button
-                onClick={onNewEstimate || onNewQuotation}
-                startIcon={<AddRoundedIcon sx={{ fontSize: 15 }} />}
-                size="small"
-                sx={{
-                  height: '26px',
-                  bgcolor: '#1E40AF',
-                  color: '#FFFFFF',
-                  fontSize: '11.5px',
-                  fontWeight: 700,
-                  px: 1.5,
-                  borderRadius: '3px',
-                  textTransform: 'none',
-                  '&:hover': { bgcolor: '#1E3A8A' },
-                }}
-              >
-                + New Estimate
-              </Button>
-            )}
+            {/* New Estimate / New Wholesale / New GST Bill Button */}
+            {isGstReport
+              ? onNewGstBill && (
+                  <Button
+                    onClick={onNewGstBill}
+                    startIcon={<AddRoundedIcon sx={{ fontSize: 15 }} />}
+                    size="small"
+                    sx={{
+                      height: '26px',
+                      bgcolor: '#1E40AF',
+                      color: '#FFFFFF',
+                      fontSize: '11.5px',
+                      fontWeight: 700,
+                      px: 1.5,
+                      borderRadius: '3px',
+                      textTransform: 'none',
+                      '&:hover': { bgcolor: '#1E3A8A' },
+                    }}
+                  >
+                    + New GST Bill
+                  </Button>
+                )
+              : isWholesaleReport
+              ? onNewWholesale && (
+                  <Button
+                    onClick={onNewWholesale}
+                    startIcon={<AddRoundedIcon sx={{ fontSize: 15 }} />}
+                    size="small"
+                    sx={{
+                      height: '26px',
+                      bgcolor: '#1E40AF',
+                      color: '#FFFFFF',
+                      fontSize: '11.5px',
+                      fontWeight: 700,
+                      px: 1.5,
+                      borderRadius: '3px',
+                      textTransform: 'none',
+                      '&:hover': { bgcolor: '#1E3A8A' },
+                    }}
+                  >
+                    + New Wholesale
+                  </Button>
+                )
+              : (onNewEstimate || onNewQuotation) && (
+                  <Button
+                    onClick={onNewEstimate || onNewQuotation}
+                    startIcon={<AddRoundedIcon sx={{ fontSize: 15 }} />}
+                    size="small"
+                    sx={{
+                      height: '26px',
+                      bgcolor: '#1E40AF',
+                      color: '#FFFFFF',
+                      fontSize: '11.5px',
+                      fontWeight: 700,
+                      px: 1.5,
+                      borderRadius: '3px',
+                      textTransform: 'none',
+                      '&:hover': { bgcolor: '#1E3A8A' },
+                    }}
+                  >
+                    + New Estimate
+                  </Button>
+                )}
           </Box>
           )}
         </Box>
@@ -1043,7 +1236,7 @@ export const SalesPage: FC<SalesPageProps> = ({
                       <TableCell colSpan={9} align="center" sx={{ py: 6 }}>
                         <CircularProgress size={28} />
                         <Typography sx={{ mt: 1, fontSize: '12px', color: '#64748B' }}>
-                          Loading Sales Bills...
+                          Loading {isGstReport ? 'GST' : isWholesaleReport ? 'Wholesale' : 'Sales'} Bills...
                         </Typography>
                       </TableCell>
                     </TableRow>
@@ -1054,10 +1247,10 @@ export const SalesPage: FC<SalesPageProps> = ({
                           {selectedBillNo !== 'ALL'
                             ? `Bill #${selectedBillNo} not found in current list.`
                             : searchTerm
-                            ? 'No sales bills matching your search.'
+                            ? `No ${isGstReport ? 'GST' : isWholesaleReport ? 'wholesale' : 'sales'} bills matching your search.`
                             : selectedYear === 'ALL'
-                            ? 'No sales bills found in database.'
-                            : `No sales bills created for Year ${selectedYear}.`}
+                            ? `No ${isGstReport ? 'GST' : isWholesaleReport ? 'wholesale' : 'sales'} bills found in database.`
+                            : `No ${isGstReport ? 'GST' : isWholesaleReport ? 'wholesale' : 'sales'} bills created for Year ${selectedYear}.`}
                         </Typography>
                         <Box sx={{ display: 'flex', gap: 1, justifyContent: 'center', mt: 1.5 }}>
                           {selectedBillNo !== 'ALL' && (
@@ -1080,16 +1273,38 @@ export const SalesPage: FC<SalesPageProps> = ({
                               Show All Years
                             </Button>
                           )}
-                          {(onNewEstimate || onNewQuotation) && !searchTerm && (
-                            <Button
-                              onClick={onNewEstimate || onNewQuotation}
-                              size="small"
-                              variant="contained"
-                              sx={{ bgcolor: '#1E40AF', textTransform: 'none', fontWeight: 700 }}
-                            >
-                              + Create First Estimate Bill
-                            </Button>
-                          )}
+                          {isGstReport
+                            ? onNewGstBill && !searchTerm && (
+                                <Button
+                                  onClick={onNewGstBill}
+                                  size="small"
+                                  variant="contained"
+                                  sx={{ bgcolor: '#1E40AF', textTransform: 'none', fontWeight: 700 }}
+                                >
+                                  + Create First GST Bill
+                                </Button>
+                              )
+                            : isWholesaleReport
+                            ? onNewWholesale && !searchTerm && (
+                                <Button
+                                  onClick={onNewWholesale}
+                                  size="small"
+                                  variant="contained"
+                                  sx={{ bgcolor: '#1E40AF', textTransform: 'none', fontWeight: 700 }}
+                                >
+                                  + Create First Wholesale Bill
+                                </Button>
+                              )
+                            : (onNewEstimate || onNewQuotation) && !searchTerm && (
+                                <Button
+                                  onClick={onNewEstimate || onNewQuotation}
+                                  size="small"
+                                  variant="contained"
+                                  sx={{ bgcolor: '#1E40AF', textTransform: 'none', fontWeight: 700 }}
+                                >
+                                  + Create First Estimate Bill
+                                </Button>
+                              )}
                         </Box>
                       </TableCell>
                     </TableRow>
@@ -1213,27 +1428,6 @@ export const SalesPage: FC<SalesPageProps> = ({
                                 </IconButton>
                               </Tooltip>
 
-                              {/* Duplicate to Multiple Customers Button */}
-                              <Tooltip title="Duplicate for Multiple Customers">
-                                <IconButton
-                                  size="small"
-                                  onClick={() => {
-                                    setBillToDuplicate(bill);
-                                    setDuplicateModalOpen(true);
-                                  }}
-                                  sx={{
-                                    p: 0.4,
-                                    bgcolor: '#ECFDF5',
-                                    border: '1px solid #A7F3D0',
-                                    color: '#047857',
-                                    borderRadius: '3px',
-                                    '&:hover': { bgcolor: '#D1FAE5' },
-                                  }}
-                                >
-                                  <ContentCopyRoundedIcon sx={{ fontSize: 15 }} />
-                                </IconButton>
-                              </Tooltip>
-
                               {/* Edit Button */}
                               {onEditBill && (
                                 <Tooltip title="Edit Bill">
@@ -1318,7 +1512,12 @@ export const SalesPage: FC<SalesPageProps> = ({
               <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
                 <ReceiptLongRoundedIcon sx={{ color: '#1E40AF', fontSize: 20 }} />
                 <Typography sx={{ fontSize: '14px', fontWeight: 800 }}>
-                  Estimate Bill Data: #{selectedBillForDetails.billNo}
+                  {selectedBillForDetails.billType === 'GST' || isGstReport
+                    ? 'GST Bill Data'
+                    : selectedBillForDetails.billType === 'WHOLESALE' || isWholesaleReport
+                    ? 'Wholesale Bill Data'
+                    : 'Estimate Bill Data'}
+                  : #{selectedBillForDetails.billNo}
                 </Typography>
                 <Chip
                   size="small"
@@ -1526,34 +1725,49 @@ export const SalesPage: FC<SalesPageProps> = ({
         bill={selectedBillForPrint}
       />
 
+      {/* GST Bill Print & PDF Modal */}
+      {selectedGstBillForPrint && (
+        <GstBillPrintModal
+          open={gstPrintModalOpen}
+          onClose={() => {
+            setGstPrintModalOpen(false);
+            setSelectedGstBillForPrint(null);
+          }}
+          bill={selectedGstBillForPrint}
+        />
+      )}
+
       {/* Date Range Print Modal */}
       {openDatePrintModal && (
         <DateRangePrintModal
           open={openDatePrintModal}
           onClose={() => setOpenDatePrintModal(false)}
-          title="Reports - Sales & Estimate Bills"
-          subtitle="Filter and print Estimate Bills list on standard A4 format"
+          title={
+            isGstReport
+              ? 'Bills - GST Bills'
+              : isWholesaleReport
+              ? 'Bills - Wholesale Bills'
+              : 'Bills - Sales & Estimate Bills'
+          }
+          subtitle={
+            isGstReport
+              ? 'Filter and print GST Bills list on standard A4 format'
+              : isWholesaleReport
+              ? 'Filter and print Wholesale Bills list on standard A4 format'
+              : 'Filter and print Estimate Bills list on standard A4 format'
+          }
           items={filteredBills}
           getDateFromItem={(item) => item.date || item.createdAt || ''}
           onConfirmPrint={(items, dateRangeText) => {
-            printParticularsListDirectly(items, dateRangeText);
-          }}
-        />
-      )}
-
-      {/* Duplicate Bill to Multiple Customers Modal */}
-      {duplicateModalOpen && billToDuplicate && (
-        <DuplicateBillModal
-          open={duplicateModalOpen}
-          onClose={() => {
-            setDuplicateModalOpen(false);
-            setBillToDuplicate(null);
-          }}
-          templateBill={billToDuplicate}
-          mode="ESTIMATE"
-          selectedYear={selectedYear === 'ALL' ? new Date().getFullYear() : Number(selectedYear)}
-          onSuccess={() => {
-            fetchBills(selectedYear);
+            printParticularsListDirectly(
+              items,
+              dateRangeText,
+              isGstReport
+                ? 'GST BILLS REPORT'
+                : isWholesaleReport
+                ? 'WHOLESALE BILLS REPORT'
+                : 'PARTICULARS BILLS MASTER REPORT'
+            );
           }}
         />
       )}

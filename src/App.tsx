@@ -38,6 +38,8 @@ const VALID_TABS = [
   'Wholesale Ledger',
   'Wholesale Outstanding',
   'Reports',
+  'Wholesale Bill',
+  'GST Bills',
   'Day Book',
   'Purchase Report',
   'Analytics Report',
@@ -233,7 +235,7 @@ function App() {
       setCustomerSubView('list');
       localStorage.setItem(CUSTOMER_SUBVIEW_KEY, 'list');
     }
-    if (tab === 'Estimate' || tab === 'Wholesale') {
+    if (tab === 'Estimate' || tab === 'Wholesale' || tab === 'GST Bill') {
       setSelectedCustomerName('');
       setEditingBill(null);
     }
@@ -276,7 +278,10 @@ function App() {
   const handleEditBill = (bill: any) => {
     setEditingBill(bill);
     setSelectedCustomerName('');
-    if (bill.billType === 'WHOLESALE') {
+    if (bill.billType === 'GST' || /^GST/i.test(String(bill.billNo || ''))) {
+      setActiveTab('GST Bill');
+      localStorage.setItem(ACTIVE_TAB_KEY, 'GST Bill');
+    } else if (bill.billType === 'WHOLESALE') {
       setActiveTab('Wholesale');
       localStorage.setItem(ACTIVE_TAB_KEY, 'Wholesale');
     // } else if (bill.billType === 'QUOTATION') {
@@ -289,9 +294,12 @@ function App() {
   };
 
   const handleEditBillSuccess = () => {
+    const isGst = editingBill?.billType === 'GST' || /^GST/i.test(String(editingBill?.billNo || ''));
+    const wasWholesale = editingBill?.billType === 'WHOLESALE' || /^WH-/i.test(String(editingBill?.billNo || ''));
+    const nextTab: NavTab = isGst ? 'GST Bills' : wasWholesale ? 'Wholesale Bill' : 'Reports';
     setEditingBill(null);
-    setActiveTab('Reports');
-    localStorage.setItem(ACTIVE_TAB_KEY, 'Reports');
+    setActiveTab(nextTab);
+    localStorage.setItem(ACTIVE_TAB_KEY, nextTab);
   };
 
   if (!isAuthenticated) {
@@ -360,8 +368,10 @@ function App() {
             />
           )}
 
-          {/* Reports Tabs: Day Book, Sales Bill, Customer Ledger, Outstanding Summary, Purchase Report & Analytics Report */}
+          {/* Reports & Bills Tabs: Day Book, Sales Bill, Wholesale Bill, GST Bills, Customer Ledger, Outstanding Summary, Purchase Report & Analytics Report */}
           {(activeTab === 'Reports' ||
+            activeTab === 'Wholesale Bill' ||
+            activeTab === 'GST Bills' ||
             activeTab === 'Day Book' ||
             activeTab === 'Wholesale Ledger' ||
             activeTab === 'Wholesale Outstanding' ||
@@ -371,6 +381,10 @@ function App() {
               initialSubTab={
                 activeTab === 'Day Book'
                   ? 'day-book'
+                  : activeTab === 'Wholesale Bill'
+                  ? 'wholesale-bill'
+                  : activeTab === 'GST Bills'
+                  ? 'gst-bill'
                   : activeTab === 'Wholesale Ledger'
                   ? 'wholesale-ledger'
                   : activeTab === 'Wholesale Outstanding'
@@ -386,6 +400,8 @@ function App() {
               onViewWholesaleLedger={(cid) => openWholesaleCustomerTab('Wholesale Ledger', cid)}
               onReceiveWholesalePayment={(cid) => openWholesaleCustomerTab('Wholesale Payments', cid)}
               onNewEstimate={() => handleSelectTab('Estimate')}
+              onNewWholesale={() => handleSelectTab('Wholesale')}
+              onNewGstBill={() => handleSelectTab('GST Bill')}
               onNewQuotation={() => handleSelectTab('Estimate')}
               onEditBill={handleEditBill}
             />
@@ -435,7 +451,9 @@ function App() {
           )} */}
 
           {/* GST Bill Tab */}
-          {activeTab === 'GST Bill' && <GstBillPage />}
+          {activeTab === 'GST Bill' && (
+            <GstBillPage editBillData={editingBill} onEditSuccess={handleEditBillSuccess} />
+          )}
 
           {/* Despatch Tab */}
           {activeTab === 'Despatch' && <DespatchPage />}

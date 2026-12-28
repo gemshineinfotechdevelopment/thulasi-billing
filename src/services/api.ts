@@ -273,11 +273,6 @@ export const ParticularsApi = {
   update: (id: string, data: any) => request<any>(`/particulars/${id}`, { method: 'PUT', body: JSON.stringify(data) }),
   delete: (id: string) => request<any>(`/particulars/${id}`, { method: 'DELETE' }),
   convertToBill: (id: string) => request<any>(`/particulars/${id}/convert-to-bill`, { method: 'POST' }),
-  bulkDuplicate: (data: { templateBill: any; customers: any[]; year?: number | string }) =>
-    request<{ success: boolean; message: string; count: number; data: any[]; billNos: string[] }>('/particulars/bulk-duplicate', {
-      method: 'POST',
-      body: JSON.stringify(data),
-    }),
   uploadPdf: (id: string, pdfData: string, pdfName: string) =>
     request<any>(`/particulars/${id}/pdf`, {
       method: 'POST',

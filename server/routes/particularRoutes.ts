@@ -10,7 +10,6 @@ import {
   uploadParticularPdf,
   deleteParticularPdf,
   convertQuotationToBill,
-  bulkDuplicateParticulars,
 } from '../controllers/particularController';
 
 const router = Router();
@@ -19,7 +18,6 @@ const router = Router();
 router.route('/').get(getParticulars).post(createParticular);
 
 // Specific named routes (placed before generic :id)
-router.route('/bulk-duplicate').post(bulkDuplicateParticulars);
 router.route('/next-bill-no').get(getNextBillNo);
 router.route('/customer-history').get(getCustomerBillingHistory);
 router.route('/customer/:customerName/history').get(getCustomerBillingHistory);

@@ -32,12 +32,10 @@ import SearchRoundedIcon from '@mui/icons-material/SearchRounded';
 import RequestQuoteRoundedIcon from '@mui/icons-material/RequestQuoteRounded';
 import CheckCircleRoundedIcon from '@mui/icons-material/CheckCircleRounded';
 import ReceiptLongRoundedIcon from '@mui/icons-material/ReceiptLongRounded';
-import ContentCopyRoundedIcon from '@mui/icons-material/ContentCopyRounded';
 import { ParticularsApi } from '../services/api';
 import { ParticularsPage } from './ParticularsPage';
 import { BillPrintModal } from './BillPrintModal';
 import type { BillPrintData } from './BillPrintTemplate';
-import { DuplicateBillModal } from './DuplicateBillModal';
 import { getStoredSettings } from './SettingsPage';
 import {
   getActiveBillingYear,
@@ -73,10 +71,6 @@ export const QuotationPage: FC<QuotationPageProps> = ({
   // Print modal state
   const [printModalOpen, setPrintModalOpen] = useState<boolean>(false);
   const [selectedBillForPrint, setSelectedBillForPrint] = useState<BillPrintData | null>(null);
-
-  // Duplicate for Multiple Customers state
-  const [duplicateModalOpen, setDuplicateModalOpen] = useState<boolean>(false);
-  const [quotationToDuplicate, setQuotationToDuplicate] = useState<any | null>(null);
 
   // Convert confirmation dialog state
   const [convertDialogOpen, setConvertDialogOpen] = useState<boolean>(false);
@@ -713,27 +707,6 @@ export const QuotationPage: FC<QuotationPageProps> = ({
                               </IconButton>
                             </Tooltip>
 
-                            {/* Duplicate to Multiple Customers */}
-                            <Tooltip title="Duplicate for Multiple Customers">
-                              <IconButton
-                                size="small"
-                                onClick={() => {
-                                  setQuotationToDuplicate(q);
-                                  setDuplicateModalOpen(true);
-                                }}
-                                sx={{
-                                  color: '#047857',
-                                  bgcolor: '#ECFDF5',
-                                  border: '1px solid #A7F3D0',
-                                  borderRadius: '3px',
-                                  p: 0.4,
-                                  '&:hover': { bgcolor: '#D1FAE5' },
-                                }}
-                              >
-                                <ContentCopyRoundedIcon sx={{ fontSize: 14 }} />
-                              </IconButton>
-                            </Tooltip>
-
                             {/* Edit */}
                             <Tooltip title="Edit Quotation">
                               <IconButton
@@ -864,23 +837,6 @@ export const QuotationPage: FC<QuotationPageProps> = ({
             setSelectedBillForPrint(null);
           }}
           bill={selectedBillForPrint}
-        />
-      )}
-
-      {/* Duplicate Bill Modal */}
-      {duplicateModalOpen && quotationToDuplicate && (
-        <DuplicateBillModal
-          open={duplicateModalOpen}
-          onClose={() => {
-            setDuplicateModalOpen(false);
-            setQuotationToDuplicate(null);
-          }}
-          templateBill={quotationToDuplicate}
-          mode="QUOTATION"
-          selectedYear={selectedYear === 'ALL' ? new Date().getFullYear() : Number(selectedYear)}
-          onSuccess={() => {
-            fetchQuotations(selectedYear);
-          }}
         />
       )}
 
