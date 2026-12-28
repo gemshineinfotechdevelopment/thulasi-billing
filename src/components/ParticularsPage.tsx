@@ -400,17 +400,24 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
     if (hasProductsOrEdit && initialDraft?.applyGst !== undefined) {
       return Boolean(initialDraft.applyGst);
     }
-    return !isQuotation;
+    return false;
   });
-  const [applyCharges, setApplyCharges] = useState<boolean>(() =>
-    Boolean(
-      initialDraft &&
-        ((parseFloat(initialDraft.discountPercent || '0') || 0) > 0 ||
-          (parseFloat(initialDraft.discountRs || '0') || 0) > 0 ||
-          (parseFloat(initialDraft.packingRs || '0') || 0) > 0 ||
-          (parseFloat(initialDraft.packingPercent || '0') || 0) > 0)
-    )
-  );
+  const [applyCharges, setApplyCharges] = useState<boolean>(() => {
+    const hasProductsOrEdit = Boolean(
+      initialDraft && ((initialDraft.productRows?.length || 0) > 0 || initialDraft.isEdit)
+    );
+    if (hasProductsOrEdit) {
+      if (initialDraft?.applyCharges !== undefined) return Boolean(initialDraft.applyCharges);
+      return Boolean(
+        initialDraft &&
+          ((parseFloat(initialDraft.discountPercent || '0') || 0) > 0 ||
+            (parseFloat(initialDraft.discountRs || '0') || 0) > 0 ||
+            (parseFloat(initialDraft.packingRs || '0') || 0) > 0 ||
+            (parseFloat(initialDraft.packingPercent || '0') || 0) > 0)
+      );
+    }
+    return true;
+  });
   const [paidAmount, setPaidAmount] = useState<string>(() => initialDraft?.paidAmount || '');
   const [remarks, setRemarks] = useState<string>(() => initialDraft?.remarks || '');
   const [paymentMode, setPaymentMode] = useState<string>(() => initialDraft?.paymentMode || 'Cash');
@@ -459,13 +466,17 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
     setTaxPercent(sess.taxPercent ?? '18');
     const sessHasProductsOrEdit = Boolean((sess.productRows?.length || 0) > 0 || sess.isEdit);
     setApplyGst(
-      sessHasProductsOrEdit && sess.applyGst !== undefined ? Boolean(sess.applyGst) : !isQuotation
+      sessHasProductsOrEdit && sess.applyGst !== undefined ? Boolean(sess.applyGst) : false
     );
     setApplyCharges(
-      (parseFloat(sess.discountPercent || '0') || 0) > 0 ||
-        (parseFloat(sess.discountRs || '0') || 0) > 0 ||
-        (parseFloat(sess.packingRs || '0') || 0) > 0 ||
-        (parseFloat(sess.packingPercent || '0') || 0) > 0
+      sessHasProductsOrEdit
+        ? sess.applyCharges !== undefined
+          ? Boolean(sess.applyCharges)
+          : (parseFloat(sess.discountPercent || '0') || 0) > 0 ||
+            (parseFloat(sess.discountRs || '0') || 0) > 0 ||
+            (parseFloat(sess.packingRs || '0') || 0) > 0 ||
+            (parseFloat(sess.packingPercent || '0') || 0) > 0
+        : true
     );
     setPaidAmount(sess.paidAmount || '');
     setRemarks(sess.remarks || '');
@@ -513,6 +524,7 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
             taxType,
             taxPercent,
             applyGst,
+            applyCharges,
             paidAmount,
             remarks,
             paymentMode,
@@ -554,6 +566,7 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
     taxType,
     taxPercent,
     applyGst,
+    applyCharges,
     paidAmount,
     remarks,
     paymentMode,
@@ -597,7 +610,8 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
       packingPercent: '',
       taxType: 'IGST',
       taxPercent: '18',
-      applyGst: !isQuotation,
+      applyCharges: true,
+      applyGst: false,
       paidAmount: '',
       remarks: '',
       paymentMode: 'Cash',
@@ -2727,8 +2741,8 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
     setPackingPercent('');
     setTaxType('IGST');
     setTaxPercent('18');
-    setApplyGst(!isQuotation);
-    setApplyCharges(false);
+    setApplyGst(false);
+    setApplyCharges(true);
     setPaidAmount('');
     setRemarks('');
     setPaymentMode('Cash');
@@ -2773,7 +2787,8 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
               packingPercent: '',
               taxType: 'IGST' as const,
               taxPercent: '18',
-              applyGst: !isQuotation,
+              applyCharges: true,
+              applyGst: false,
               paidAmount: '',
               remarks: '',
               paymentMode: 'Cash',

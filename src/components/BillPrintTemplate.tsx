@@ -23,6 +23,7 @@ export interface BillPrintData {
   customerAddress?: string;
   customerCity?: string;
   customerGst?: string;
+  customerAadhar?: string;
   companyName?: string;
   companyAddress?: string;
   companyCity?: string;
@@ -64,6 +65,7 @@ export interface BillPrintData {
   applyGst?: boolean;
   isEstimate?: boolean;
   isWholesale?: boolean;
+  isSalesInvoice?: boolean;
   title?: string;
   invoiceTitle?: string;
 }
@@ -222,6 +224,8 @@ export const paginateProducts = (products: BillPrintProduct[]): BillPrintProduct
 export const BillPrintTemplate: React.FC<BillPrintTemplateProps> = ({ bill }) => {
   const [storeSettings, setStoreSettings] = React.useState(() => getStoredSettings());
   const [estimateSettings, setEstimateSettings] = React.useState(() => getModulePrintSettings('estimate'));
+  const [wholesaleSettings, setWholesaleSettings] = React.useState(() => getModulePrintSettings('wholesale'));
+  const [salesInvoiceSettings, setSalesInvoiceSettings] = React.useState(() => getModulePrintSettings('salesInvoice'));
   const [activeMasterPriceMap, setActiveMasterPriceMap] = React.useState<string>(() => {
     try {
       return localStorage.getItem('thulasi_selected_pricemap_name') || '';
@@ -234,6 +238,8 @@ export const BillPrintTemplate: React.FC<BillPrintTemplateProps> = ({ bill }) =>
     const handleSettingsUpdate = () => {
       setStoreSettings(getStoredSettings());
       setEstimateSettings(getModulePrintSettings('estimate'));
+      setWholesaleSettings(getModulePrintSettings('wholesale'));
+      setSalesInvoiceSettings(getModulePrintSettings('salesInvoice'));
     };
     const handlePriceMapSelectionUpdate = () => {
       try {
@@ -242,56 +248,76 @@ export const BillPrintTemplate: React.FC<BillPrintTemplateProps> = ({ bill }) =>
     };
     window.addEventListener('thulasi_settings_updated', handleSettingsUpdate);
     window.addEventListener(MODULE_SETTINGS_KEYS.estimate.eventName, handleSettingsUpdate);
+    window.addEventListener(MODULE_SETTINGS_KEYS.wholesale.eventName, handleSettingsUpdate);
+    window.addEventListener(MODULE_SETTINGS_KEYS.salesInvoice.eventName, handleSettingsUpdate);
     window.addEventListener('thulasi_pricemaps_updated', handlePriceMapSelectionUpdate);
     window.addEventListener('thulasi_selected_pricemap_changed', handlePriceMapSelectionUpdate);
     return () => {
       window.removeEventListener('thulasi_settings_updated', handleSettingsUpdate);
       window.removeEventListener(MODULE_SETTINGS_KEYS.estimate.eventName, handleSettingsUpdate);
+      window.removeEventListener(MODULE_SETTINGS_KEYS.wholesale.eventName, handleSettingsUpdate);
+      window.removeEventListener(MODULE_SETTINGS_KEYS.salesInvoice.eventName, handleSettingsUpdate);
       window.removeEventListener('thulasi_pricemaps_updated', handlePriceMapSelectionUpdate);
       window.removeEventListener('thulasi_selected_pricemap_changed', handlePriceMapSelectionUpdate);
     };
   }, []);
 
-  // Header Details (Prioritize Estimate Print Settings when configured)
+  const invoiceTitle = bill.invoiceTitle || bill.title || (bill.isSalesInvoice ? 'Sales Invoice' : bill.isWholesale ? 'WHOLESALE ESTIMATE' : 'Estimate');
+  const isSalesInvoiceBill = Boolean(bill.isSalesInvoice || String(invoiceTitle).toUpperCase().includes('INVOICE'));
+  const isWholesaleBill = Boolean(!isSalesInvoiceBill && (bill.isWholesale || String(invoiceTitle).toUpperCase().includes('WHOLESALE')));
+  const activeModuleSettings = isSalesInvoiceBill
+    ? salesInvoiceSettings
+    : isWholesaleBill
+    ? wholesaleSettings
+    : estimateSettings;
+
+  // Header Details (Prioritize active module Print Settings when configured)
   const companyNameLine1 =
-    (estimateSettings.companyName.trim()
-      ? estimateSettings.companyName.trim()
+    (activeModuleSettings.companyName.trim()
+      ? activeModuleSettings.companyName.trim()
       : storeSettings.companyName && storeSettings.companyName !== 'General' && storeSettings.companyName !== 'false'
       ? storeSettings.companyName
       : bill.companyName && bill.companyName !== 'General' && bill.companyName !== 'false'
       ? bill.companyName
       : 'THULASI CRACKERS').toUpperCase();
 
-  const companySubtitle = (bill.priceMap || activeMasterPriceMap || estimateSettings.tagline || '').trim();
-  const estAddrLines = estimateSettings.address.trim()
-    ? estimateSettings.address.split('\n').map((l) => l.trim()).filter(Boolean)
+  const companySubtitle = (bill.priceMap || activeMasterPriceMap || activeModuleSettings.tagline || '').trim();
+  const estAddrLines = activeModuleSettings.address.trim()
+    ? activeModuleSettings.address.split('\n').map((l) => l.trim()).filter(Boolean)
     : [];
-  const companyAddressLine1 = estAddrLines[0] || '2/A13-14, SIVAKASI-VIRUDHUNAGAR MAIN ROAD,';
+  const companyAddressLine1 = estAddrLines[0] || storeSettings.address || '2/A13-14, SIVAKASI-VIRUDHUNAGAR MAIN ROAD,';
   const companyAddressLine2 = estAddrLines.slice(1).join(', ') || (estAddrLines.length > 0 ? '' : 'THIRUTHANGAL, SIVAKASI - 626130.');
 
   const companyPhones =
-    estimateSettings.phone.trim() ||
+    activeModuleSettings.phone.trim() ||
     (storeSettings.phone && storeSettings.phone.trim() !== ''
       ? storeSettings.phone
       : '+91 96292 85344, 97900 62612');
 
   const companyEmail =
-    estimateSettings.email.trim() ||
+    activeModuleSettings.email.trim() ||
     (storeSettings.email && storeSettings.email.trim() !== ''
       ? storeSettings.email
       : 'crackersbazarsivakasi@gmail.com');
 
+  const cgstNum = parseFloat(String(bill.cgstTotal || 0).replace(/,/g, '')) || 0;
+  const sgstNum = parseFloat(String(bill.sgstTotal || 0).replace(/,/g, '')) || 0;
+  const igstNum = parseFloat(String(bill.igstTotal || 0).replace(/,/g, '')) || 0;
+  const explicitTaxNum = parseFloat(String(bill.tax || 0).replace(/,/g, '')) || 0;
+
   const isGstApplied =
     bill.applyGst === true ||
-    parseFloat(String(bill.igstTotal || 0).replace(/,/g, '')) > 0 ||
-    parseFloat(String(bill.cgstTotal || 0).replace(/,/g, '')) > 0 ||
-    parseFloat(String(bill.sgstTotal || 0).replace(/,/g, '')) > 0 ||
-    parseFloat(String(bill.tax || 0).replace(/,/g, '')) > 0;
+    igstNum > 0 ||
+    cgstNum > 0 ||
+    sgstNum > 0 ||
+    explicitTaxNum > 0;
 
   const companyGstinDisplay = isGstApplied
-    ? (estimateSettings.gstin.trim() || storeSettings.gstin || '').toUpperCase()
+    ? (activeModuleSettings.gstin.trim() || storeSettings.gstin || '').toUpperCase()
     : '';
-  const gstTaxNum = isGstApplied ? (parseFloat(String(bill.tax || 0).replace(/,/g, '')) || 0) : 0;
+  const gstTaxNum = isGstApplied
+    ? (explicitTaxNum > 0 ? explicitTaxNum : cgstNum + sgstNum + igstNum)
+    : 0;
   const gstTaxLabel =
     bill.taxType === 'CGST_SGST'
       ? `CGST (${bill.cgstPercent || 0}%) + SGST (${bill.sgstPercent || 0}%)`
@@ -362,8 +388,6 @@ export const BillPrintTemplate: React.FC<BillPrintTemplateProps> = ({ bill }) =>
   const grandTotalNum = rawTotalNum > 0 ? rawTotalNum : Math.round(netCalculated);
 
   const formattedDate = formatBillDate(bill.date);
-  const invoiceTitle = bill.invoiceTitle || bill.title || (bill.isWholesale ? 'WHOLESALE ESTIMATE' : bill.isEstimate ? 'Estimate' : 'Estimate');
-  const isWholesaleBill = Boolean(bill.isWholesale || String(invoiceTitle).toUpperCase().includes('WHOLESALE'));
 
   // Paginate items to guarantee exact match with photo
   const pages = paginateProducts(products);
@@ -634,9 +658,19 @@ export const BillPrintTemplate: React.FC<BillPrintTemplateProps> = ({ bill }) =>
                           {bill.customerPhone}
                         </div>
                       )}
+                      {bill.customerGst && bill.customerGst.trim() !== '' && bill.customerGst !== '-' && (
+                        <div style={{ paddingLeft: '32px', fontWeight: 700 }}>
+                          GSTIN: {bill.customerGst.trim().toUpperCase()}
+                        </div>
+                      )}
+                      {bill.customerAadhar && bill.customerAadhar.trim() !== '' && bill.customerAadhar !== '-' && (
+                        <div style={{ paddingLeft: '32px', fontWeight: 700 }}>
+                          Aadhar: {bill.customerAadhar.trim()}
+                        </div>
+                      )}
                     </div>
 
-                    {/* Right: Estimate No & Date */}
+                    {/* Right: Bill No & Date */}
                     <div
                       style={{
                         width: '35%',
@@ -648,7 +682,9 @@ export const BillPrintTemplate: React.FC<BillPrintTemplateProps> = ({ bill }) =>
                       }}
                     >
                       <div style={{ display: 'flex', justifyContent: 'flex-start', gap: '8px' }}>
-                        <span style={{ fontWeight: 700 }}>Estimate No:</span>
+                        <span style={{ fontWeight: 700 }}>
+                          {isSalesInvoiceBill ? 'Invoice No:' : isWholesaleBill ? 'Wholesale No:' : 'Estimate No:'}
+                        </span>
                         <span style={{ fontWeight: 700 }}>{bill.billNo || '1'}</span>
                       </div>
                       <div
@@ -903,9 +939,9 @@ export const BillPrintTemplate: React.FC<BillPrintTemplateProps> = ({ bill }) =>
                             padding: '4px 8px',
                           }}
                         >
-                          {isGstApplied && estimateSettings.hsnCode.trim() ? (
+                          {isGstApplied && activeModuleSettings.hsnCode.trim() ? (
                             <div style={{ fontSize: '11px', fontWeight: 700 }}>
-                              HSN CODE : {estimateSettings.hsnCode.trim()}
+                              HSN CODE : {activeModuleSettings.hsnCode.trim()}
                             </div>
                           ) : (
                             '\u00A0'

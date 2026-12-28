@@ -14,7 +14,6 @@ import WhatsAppIcon from '@mui/icons-material/WhatsApp';
 import PictureAsPdfRoundedIcon from '@mui/icons-material/PictureAsPdfRounded';
 import CircularProgress from '@mui/material/CircularProgress';
 import { BillPrintTemplate, type BillPrintData } from './BillPrintTemplate';
-import { WholesaleBillPrintTemplate } from './WholesaleBillPrintTemplate';
 import { getWholesalePrintSettings } from '../utils/wholesaleSettings';
 import { getModulePrintSettings } from '../utils/modulePrintSettings';
 import { printBillDirectly } from '../utils/printUtils';
@@ -216,11 +215,7 @@ export const BillPrintModal: React.FC<BillPrintModalProps> = ({ open, onClose, b
               maxWidth: '820px',
             }}
           >
-            {isWholesaleBill ? (
-              <WholesaleBillPrintTemplate bill={bill} />
-            ) : (
-              <BillPrintTemplate bill={bill} />
-            )}
+            <BillPrintTemplate bill={bill} />
           </Box>
         </DialogContent>
 
