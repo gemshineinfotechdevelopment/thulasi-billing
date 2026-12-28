@@ -29,6 +29,10 @@ import ReceiptLongRoundedIcon from '@mui/icons-material/ReceiptLongRounded';
 import PrintOutlinedIcon from '@mui/icons-material/PrintOutlined';
 import CalendarMonthRoundedIcon from '@mui/icons-material/CalendarMonthRounded';
 import SettingsRoundedIcon from '@mui/icons-material/SettingsRounded';
+import HistoryRoundedIcon from '@mui/icons-material/HistoryRounded';
+import ArrowBackRoundedIcon from '@mui/icons-material/ArrowBackRounded';
+import EditRoundedIcon from '@mui/icons-material/EditRounded';
+import RefreshRoundedIcon from '@mui/icons-material/RefreshRounded';
 import {
   CustomersApi,
   CompaniesApi,
@@ -243,6 +247,12 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
 
   // Per-Module Print Settings Modal State (Estimate & Wholesale)
   const [moduleSettingsOpen, setModuleSettingsOpen] = useState(false);
+
+  // History View State (Estimate & Wholesale)
+  const [activeSubTab, setActiveSubTab] = useState<'create' | 'history'>('create');
+  const [historyList, setHistoryList] = useState<any[]>([]);
+  const [loadingHistory, setLoadingHistory] = useState<boolean>(false);
+  const [historySearchTerm, setHistorySearchTerm] = useState<string>('');
 
   const handleOpenModuleSettings = () => {
     setModuleSettingsOpen(true);
@@ -1252,6 +1262,247 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedYear]);
+
+  const fetchBillHistory = async (targetYear: number | string = selectedYear) => {
+    setLoadingHistory(true);
+    try {
+      const queryType = isWholesale ? 'WHOLESALE' : isQuotation ? 'QUOTATION' : 'REGULAR';
+      const res = await ParticularsApi.getAll(undefined, queryType, targetYear);
+      const raw = Array.isArray(res) ? res : [];
+      const filtered = isWholesale
+        ? raw.filter(
+            (b: any) =>
+              b.billType === 'WHOLESALE' ||
+              (b.billNo && String(b.billNo).toUpperCase().startsWith('WH-'))
+          )
+        : isQuotation
+        ? raw.filter((b: any) => b.billType === 'QUOTATION')
+        : raw.filter(
+            (b: any) =>
+              b.billType !== 'GST' &&
+              b.billType !== 'WHOLESALE' &&
+              b.billType !== 'QUOTATION' &&
+              !(b.billNo && /^(GST|WH-)/i.test(String(b.billNo)))
+          );
+      setHistoryList(filtered);
+    } catch (err) {
+      console.error('Failed to fetch bill history:', err);
+    } finally {
+      setLoadingHistory(false);
+    }
+  };
+
+  useEffect(() => {
+    fetchBillHistory(selectedYear);
+    const onSaved = () => fetchBillHistory(selectedYear);
+    window.addEventListener('thulasi_bill_saved', onSaved);
+    return () => window.removeEventListener('thulasi_bill_saved', onSaved);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [mode, selectedYear]);
+
+  const handleEditBillFromHistory = (foundBill: any) => {
+    const foundId = String(foundBill._id || foundBill.id || '');
+    const loadedRows: ProductRowItem[] =
+      Array.isArray(foundBill.products) && foundBill.products.length > 0
+        ? foundBill.products.map((p: any, i: number) => ({
+            id: `edit-row-${i}-${Date.now()}`,
+            code: p.code
+              ? String(p.code)
+              : p.itemCode
+              ? String(p.itemCode)
+              : p.slNo
+              ? String(p.slNo)
+              : resolveProductCode(
+                  { particular: p.particular || p.productName || p.name || '' },
+                  productOptionsRef.current,
+                  rawProductsRef.current
+                ),
+            particular: p.particular || p.productName || p.name || '',
+            pktUnit: p.pktUnit || p.unit || unitDefault,
+            rate: String(p.rate ?? '0'),
+            quantity: String(p.quantity ?? '1'),
+            pcs: String(p.pcs ?? '0'),
+            amount: String(
+              p.amount ?? (Number(p.quantity || 1) * Number(p.rate || 0)).toFixed(2)
+            ),
+          }))
+        : [{ id: '1', particular: '', pktUnit: unitDefault, rate: '0', quantity: '1', pcs: '0', amount: '0' }];
+
+    const isCurrentSessionUntouched =
+      !activeEditingBillId &&
+      productRows.every((r) => !r.particular.trim()) &&
+      !customerName.trim();
+
+    const targetSessionId =
+      isCurrentSessionUntouched && activeSessionId
+        ? activeSessionId
+        : `session_${Date.now()}_${sessions.length + 1}`;
+
+    const billSession: ParticularDraftSession = {
+      id: targetSessionId,
+      title: `${isWholesale ? 'Wholesale' : isQuotation ? 'Quot' : 'Bill'} #${foundBill.billNo}`,
+      mode,
+      customerNo: foundBill.customerNo || '',
+      billDate: foundBill.date || getInitialDateStr(),
+      billNo: String(foundBill.billNo || ''),
+      assignedBillNo: String(foundBill.billNo || ''),
+      rateType: foundBill.rateType || 'Befor Rate',
+      customerGst: foundBill.customerGst || '',
+      customerName: foundBill.customerName || '',
+      wholesaleCustomerId: foundBill.wholesaleCustomerId ? String(foundBill.wholesaleCustomerId) : '',
+      customerCompanyName: foundBill.customerCompanyName || '',
+      customerState: foundBill.customerState || '',
+      customerCity: foundBill.customerCity || '',
+      agent: foundBill.agent || '',
+      customerMobile: foundBill.customerPhone || '',
+      customerAddress: foundBill.customerAddress || '',
+      companyName: foundBill.companyName || storeSettings.companyName || 'THULASI CRACKERS',
+      productRows: loadedRows,
+      discountPercent: String(foundBill.discountPercent ?? '0'),
+      discountRs: String(foundBill.discount ?? '0'),
+      packingRs:
+        (parseFloat(String(foundBill.packingPercent ?? '0')) || 0) > 0
+          ? ''
+          : String(foundBill.packing ?? ''),
+      packingPercent: String(foundBill.packingPercent ?? ''),
+      taxType:
+        (foundBill.taxType as any) ||
+        (parseFloat(String(foundBill.cgstTotal || 0)) > 0 ? 'CGST_SGST' : 'IGST'),
+      taxPercent: String(foundBill.taxPercent ?? foundBill.gstRate ?? '18'),
+      applyGst:
+        foundBill.applyGst !== undefined
+          ? Boolean(foundBill.applyGst)
+          : parseFloat(String(foundBill.cgstTotal || 0)) > 0 ||
+            parseFloat(String(foundBill.igstTotal || 0)) > 0 ||
+            parseFloat(String(foundBill.tax || 0)) > 0,
+      paidAmount:
+        foundBill.paidAmount && parseFloat(String(foundBill.paidAmount)) > 0
+          ? String(foundBill.paidAmount)
+          : '',
+      remarks: foundBill.notes || '',
+      paymentMode: foundBill.paymentMode || 'Cash',
+      priceMap: foundBill.priceMap || selectedPriceMap || 'Thulasi',
+      selectedYear: foundBill.year ? Number(foundBill.year) : selectedYear,
+      lastUpdated: Date.now(),
+      isEdit: true,
+      editingBillId: foundId,
+    };
+
+    const existingIdx = sessions.findIndex(
+      (s) => s.editingBillId === foundId || (s.isEdit && s.billNo === billSession.billNo)
+    );
+    let updatedSessions: ParticularDraftSession[];
+    let finalSessionId = targetSessionId;
+    if (existingIdx >= 0) {
+      finalSessionId = sessions[existingIdx].id;
+      updatedSessions = sessions.map((s, i) =>
+        i === existingIdx ? { ...billSession, id: finalSessionId } : s
+      );
+    } else if (isCurrentSessionUntouched && activeSessionId) {
+      updatedSessions = sessions.map((s) => (s.id === activeSessionId ? billSession : s));
+    } else {
+      updatedSessions = [...sessions, billSession];
+    }
+
+    setSessions(updatedSessions);
+    setActiveSessionId(finalSessionId);
+    setActiveEditingBillId(foundId || null);
+    activeSessionAssignedBillNoRef.current = String(foundBill.billNo || '');
+    saveParticularSessions(mode, updatedSessions, finalSessionId);
+    applySessionToForm({ ...billSession, id: finalSessionId });
+    setActiveSubTab('create');
+    setSnackbarMessage(
+      `Loaded ${isWholesale ? 'Wholesale' : isQuotation ? 'Quotation' : 'Estimate'} Bill #${foundBill.billNo} for editing.`
+    );
+    setSnackbarOpen(true);
+  };
+
+  const handlePrintBillFromHistory = (bill: any) => {
+    const printData: BillPrintData = {
+      billNo: bill.billNo || '',
+      date: bill.date || '',
+      customerName: bill.customerName || '',
+      agent: bill.agent || '',
+      customerPhone: bill.customerPhone || bill.customerMobile || '',
+      customerAddress: bill.customerAddress || bill.address || '',
+      customerGst: bill.customerGst || bill.gst || '',
+      companyName:
+        bill.companyName && bill.companyName.trim() !== '' && bill.companyName !== 'General'
+          ? bill.companyName
+          : storeSettings.companyName || 'THULASI CRACKERS',
+      companyAddress: storeSettings.address,
+      companyCity: storeSettings.city,
+      companyPincode: storeSettings.pincode,
+      companyState: storeSettings.state,
+      companyPhone: storeSettings.phone,
+      companyWhatsapp: storeSettings.whatsapp,
+      logoUrl: storeSettings.logoUrl,
+      transport: String(bill.transport || '0'),
+      caseCount: String(bill.caseCount || '0'),
+      discount: String(bill.discount || '0'),
+      discountPercent: bill.discountPercent !== undefined ? bill.discountPercent : undefined,
+      packing: String(bill.packing || bill.packingCharges || '0'),
+      packingCharges: bill.packingCharges,
+      packingPercent: bill.packingPercent,
+      tax: String(bill.tax || '0'),
+      taxType: bill.taxType,
+      taxPercent: bill.taxPercent,
+      gstRate: bill.gstRate,
+      cgstPercent: bill.cgstPercent,
+      cgstTotal: bill.cgstTotal,
+      sgstPercent: bill.sgstPercent,
+      sgstTotal: bill.sgstTotal,
+      igstPercent: bill.igstPercent,
+      igstTotal: bill.igstTotal,
+      roundOff: bill.roundOff,
+      subtotal: bill.subtotal || bill.amount,
+      amount: String(bill.amount || bill.total || '0'),
+      total: String(bill.total || '0'),
+      paidAmount: bill.paidAmount,
+      applyGst: bill.applyGst,
+      isWholesale: isWholesale || bill.billType === 'WHOLESALE',
+      priceMap: bill.priceMap || '',
+      invoiceTitle: isWholesale || bill.billType === 'WHOLESALE'
+        ? 'WHOLESALE ESTIMATE'
+        : isQuotation
+        ? 'QUOTATION'
+        : 'ESTIMATE',
+      pdfData: bill.pdfData || bill.pdfUrl || '',
+      pdfUrl: bill.pdfUrl || '',
+      products: (bill.products || []).map((p: any) => ({
+        code: p.code || p.itemCode || p.slNo || '',
+        particular: p.particular || p.name || '',
+        quantity: p.quantity || '0',
+        rate: p.rate || '0',
+        pktUnit: p.pktUnit || p.unit || '1',
+        content: p.content || p.unit || p.pktUnit || '1',
+        amount: p.amount || '0',
+      })),
+    };
+    setSelectedBillForPrint(printData);
+    setPrintModalOpen(true);
+  };
+
+  const handleDeleteBillFromHistory = async (bill: any) => {
+    const id = bill._id || bill.id;
+    if (!id) return;
+    const label = isWholesale ? 'Wholesale Bill' : isQuotation ? 'Quotation' : 'Estimate Bill';
+    if (!window.confirm(`Delete ${label} #${bill.billNo || ''} for ${bill.customerName || 'Customer'}?`)) return;
+    try {
+      await ParticularsApi.delete(id);
+      setHistoryList((prev) => prev.filter((item) => (item._id || item.id) !== id));
+      window.dispatchEvent(new Event('thulasi_bill_saved'));
+      if (isWholesale) {
+        window.dispatchEvent(new Event('thulasi_wholesale_ledger_updated'));
+      }
+      setSnackbarMessage(`${label} #${bill.billNo} deleted successfully.`);
+      setSnackbarOpen(true);
+    } catch (err: any) {
+      console.error('Failed to delete bill:', err);
+      setSnackbarMessage(err?.message || 'Failed to delete bill');
+      setSnackbarOpen(true);
+    }
+  };
 
   // Re-sync sessions if mode changes (ESTIMATE <-> QUOTATION)
   useEffect(() => {
@@ -2668,35 +2919,74 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
             </Typography>
           </Box>
 
-          {/* Per-Module Print Settings Button (Top-right of Estimate & Wholesale header) */}
-          {!isQuotation && (
+          {/* Top-right Actions: History Toggle + Per-Module Print Settings */}
+          <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.8 }}>
             <Button
               size="small"
-              variant="outlined"
-              startIcon={<SettingsRoundedIcon sx={{ fontSize: 15 }} />}
-              onClick={handleOpenModuleSettings}
+              onClick={() => {
+                const nextTab = activeSubTab === 'create' ? 'history' : 'create';
+                setActiveSubTab(nextTab);
+                if (nextTab === 'history') fetchBillHistory(selectedYear);
+              }}
+              startIcon={
+                activeSubTab === 'create' ? (
+                  <HistoryRoundedIcon sx={{ fontSize: 14 }} />
+                ) : (
+                  <ArrowBackRoundedIcon sx={{ fontSize: 14 }} />
+                )
+              }
               sx={{
                 height: '26px',
-                px: 1.2,
-                bgcolor: '#FFFFFF',
-                borderColor: isWholesale ? '#7C3AED' : '#047857',
-                color: isWholesale ? '#6D28D9' : '#047857',
                 fontSize: '11.5px',
                 fontWeight: 700,
                 textTransform: 'none',
+                bgcolor: activeSubTab === 'history' ? '#1E40AF' : '#EDF4FB',
+                color: activeSubTab === 'history' ? '#FFFFFF' : '#1E3A8A',
+                border: '1px solid #94A3B8',
+                px: 1.2,
                 borderRadius: '3px',
-                '&:hover': {
-                  bgcolor: isWholesale ? '#F3E8FF' : '#ECFDF5',
-                  borderColor: isWholesale ? '#5B21B6' : '#065F46',
-                },
+                '&:hover': { bgcolor: activeSubTab === 'history' ? '#1D4ED8' : '#D9E4F2' },
               }}
             >
-              Settings
+              {activeSubTab === 'create'
+                ? `History (${historyList.length})`
+                : isWholesale
+                ? 'Wholesale Form'
+                : isQuotation
+                ? 'Quotation Form'
+                : 'Estimate Form'}
             </Button>
-          )}
+
+            {!isQuotation && (
+              <Button
+                size="small"
+                variant="outlined"
+                startIcon={<SettingsRoundedIcon sx={{ fontSize: 15 }} />}
+                onClick={handleOpenModuleSettings}
+                sx={{
+                  height: '26px',
+                  px: 1.2,
+                  bgcolor: '#FFFFFF',
+                  borderColor: isWholesale ? '#7C3AED' : '#047857',
+                  color: isWholesale ? '#6D28D9' : '#047857',
+                  fontSize: '11.5px',
+                  fontWeight: 700,
+                  textTransform: 'none',
+                  borderRadius: '3px',
+                  '&:hover': {
+                    bgcolor: isWholesale ? '#F3E8FF' : '#ECFDF5',
+                    borderColor: isWholesale ? '#5B21B6' : '#065F46',
+                  },
+                }}
+              >
+                Settings
+              </Button>
+            )}
+          </Box>
         </Box>
 
-        {/* Inner Form Content */}
+        {/* Inner Form vs History Content */}
+        {activeSubTab === 'create' ? (
         <Box sx={{ p: { xs: 1, sm: 1.5 }, bgcolor: '#F0F5FA' }}>
           {/* ========================================================= */}
           {/* BILLING SESSIONS / MULTI-BILL DRAFT TABS BAR */}
@@ -4531,6 +4821,165 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
             </Box>
           </Box>
         </Box>
+        ) : (
+          /* ========================================================= */
+          /* BILLS HISTORY VIEW (ESTIMATE / WHOLESALE)                 */
+          /* ========================================================= */
+          <Box sx={{ p: { xs: 1.5, sm: 2 }, bgcolor: '#F0F5FA' }}>
+            <Box
+              sx={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                mb: 2,
+                flexWrap: 'wrap',
+                gap: 1,
+              }}
+            >
+              <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                <Typography sx={{ fontSize: '14px', fontWeight: 700, color: '#0F172A' }}>
+                  {isWholesale ? 'Wholesale Bills History' : isQuotation ? 'Quotation History' : 'Estimate Bills History'}
+                </Typography>
+                <Typography sx={{ fontSize: '12px', color: '#64748B', fontWeight: 600 }}>
+                  ({historyList.length} Bills Found)
+                </Typography>
+              </Box>
+
+              <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                <TextField
+                  size="small"
+                  placeholder="Search by Bill No, Customer, Mobile or City..."
+                  value={historySearchTerm}
+                  onChange={(e) => setHistorySearchTerm(e.target.value)}
+                  slotProps={{
+                    input: {
+                      startAdornment: <SearchRoundedIcon sx={{ fontSize: 18, color: '#64748B', mr: 1 }} />,
+                    },
+                  }}
+                  sx={{
+                    width: { xs: '220px', sm: '320px' },
+                    bgcolor: '#FFFFFF',
+                    '& .MuiOutlinedInput-root': { height: '32px', fontSize: '12.5px' },
+                  }}
+                />
+                <IconButton
+                  size="small"
+                  onClick={() => fetchBillHistory(selectedYear)}
+                  sx={{ bgcolor: '#EDF4FB', border: '1px solid #94A3B8' }}
+                  title="Refresh History"
+                >
+                  <RefreshRoundedIcon sx={{ fontSize: 18 }} />
+                </IconButton>
+              </Box>
+            </Box>
+
+            <Box sx={{ bgcolor: '#FFFFFF', border: '1px solid #B0C4DE', borderRadius: '4px', overflow: 'hidden' }}>
+              <TableContainer sx={{ maxHeight: '520px' }}>
+                <Table size="small" stickyHeader>
+                  <TableHead>
+                    <TableRow sx={{ bgcolor: '#DCE7F5' }}>
+                      <TableCell sx={{ bgcolor: '#DCE7F5', fontWeight: 700, width: '40px', textAlign: 'center' }}>#</TableCell>
+                      <TableCell sx={{ bgcolor: '#DCE7F5', fontWeight: 700, width: '100px' }}>Bill No</TableCell>
+                      <TableCell sx={{ bgcolor: '#DCE7F5', fontWeight: 700, width: '105px' }}>Date</TableCell>
+                      <TableCell sx={{ bgcolor: '#DCE7F5', fontWeight: 700 }}>Customer Name</TableCell>
+                      <TableCell sx={{ bgcolor: '#DCE7F5', fontWeight: 700, width: '120px' }}>Mobile</TableCell>
+                      <TableCell sx={{ bgcolor: '#DCE7F5', fontWeight: 700 }}>Address / City</TableCell>
+                      <TableCell sx={{ bgcolor: '#DCE7F5', fontWeight: 700, textAlign: 'center', width: '80px' }}>Items</TableCell>
+                      <TableCell sx={{ bgcolor: '#DCE7F5', fontWeight: 700, textAlign: 'right', width: '125px' }}>Net Amount</TableCell>
+                      <TableCell sx={{ bgcolor: '#DCE7F5', fontWeight: 700, textAlign: 'center', width: '125px' }}>Actions</TableCell>
+                    </TableRow>
+                  </TableHead>
+                  <TableBody>
+                    {loadingHistory ? (
+                      <TableRow>
+                        <TableCell colSpan={9} sx={{ textAlign: 'center', py: 4 }}>
+                          <CircularProgress size={24} />
+                        </TableCell>
+                      </TableRow>
+                    ) : historyList.length === 0 ? (
+                      <TableRow>
+                        <TableCell colSpan={9} sx={{ textAlign: 'center', py: 4, color: '#64748B' }}>
+                          No {isWholesale ? 'wholesale' : isQuotation ? 'quotation' : 'estimate'} bills saved yet for {selectedYear}.
+                        </TableCell>
+                      </TableRow>
+                    ) : (
+                      historyList
+                        .filter((b) => {
+                          if (!historySearchTerm.trim()) return true;
+                          const t = historySearchTerm.toLowerCase();
+                          return (
+                            (b.billNo && String(b.billNo).toLowerCase().includes(t)) ||
+                            (b.customerName && String(b.customerName).toLowerCase().includes(t)) ||
+                            (b.customerPhone && String(b.customerPhone).toLowerCase().includes(t)) ||
+                            (b.customerAddress && String(b.customerAddress).toLowerCase().includes(t)) ||
+                            (b.date && String(b.date).toLowerCase().includes(t))
+                          );
+                        })
+                        .map((b, idx) => {
+                          const netAmt = parseFloat(String(b.netAmount || b.total || b.amount || 0).replace(/,/g, '')) || 0;
+                          const prodCount = Array.isArray(b.products) ? b.products.length : 0;
+                          return (
+                            <TableRow key={b._id || b.billNo || idx} hover sx={{ '& td': { py: 0.6 } }}>
+                              <TableCell sx={{ textAlign: 'center', fontSize: '12px' }}>{idx + 1}</TableCell>
+                              <TableCell sx={{ fontWeight: 700, color: '#1E40AF', fontSize: '12.5px' }}>
+                                #{b.billNo}
+                              </TableCell>
+                              <TableCell sx={{ fontSize: '12px', whiteSpace: 'nowrap' }}>{b.date}</TableCell>
+                              <TableCell sx={{ fontWeight: 600, fontSize: '12.5px' }}>
+                                {b.customerName || 'Cash Customer'}
+                              </TableCell>
+                              <TableCell sx={{ fontSize: '12px', color: '#475569' }}>
+                                {b.customerPhone || b.customerMobile || '-'}
+                              </TableCell>
+                              <TableCell sx={{ fontSize: '12px', color: '#475569' }}>
+                                {b.customerAddress || b.address || '-'}
+                              </TableCell>
+                              <TableCell sx={{ textAlign: 'center', fontSize: '12px', fontWeight: 600 }}>
+                                {prodCount}
+                              </TableCell>
+                              <TableCell sx={{ textAlign: 'right', fontWeight: 800, fontSize: '13px', color: '#166534' }}>
+                                ₹{netAmt.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                              </TableCell>
+                              <TableCell sx={{ textAlign: 'center' }}>
+                                <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 0.5 }}>
+                                  <IconButton
+                                    size="small"
+                                    title="Edit Bill"
+                                    onClick={() => handleEditBillFromHistory(b)}
+                                    sx={{ color: '#0284C7', p: 0.4, '&:hover': { bgcolor: '#E0F2FE' } }}
+                                  >
+                                    <EditRoundedIcon sx={{ fontSize: 16 }} />
+                                  </IconButton>
+
+                                  <IconButton
+                                    size="small"
+                                    title="Print Bill"
+                                    onClick={() => handlePrintBillFromHistory(b)}
+                                    sx={{ color: '#1E40AF', p: 0.4 }}
+                                  >
+                                    <PrintOutlinedIcon sx={{ fontSize: 16 }} />
+                                  </IconButton>
+
+                                  <IconButton
+                                    size="small"
+                                    title="Delete Bill"
+                                    onClick={() => handleDeleteBillFromHistory(b)}
+                                    sx={{ color: '#DC2626', p: 0.4 }}
+                                  >
+                                    <DeleteOutlineRoundedIcon sx={{ fontSize: 16 }} />
+                                  </IconButton>
+                                </Box>
+                              </TableCell>
+                            </TableRow>
+                          );
+                        })
+                    )}
+                  </TableBody>
+                </Table>
+              </TableContainer>
+            </Box>
+          </Box>
+        )}
       </Box>
 
       {/* ========================================================= */}
