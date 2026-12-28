@@ -453,8 +453,10 @@ export const PurchaseReportView: FC = () => {
 
   const handleDownloadPdf = async (rowsToExport: PurchaseReportRow[] = filteredRows, fileLabel?: string) => {
     const container = document.createElement('div');
-    container.style.width = '715px';
-    container.style.padding = '0';
+    container.style.width = '680px';
+    container.style.maxWidth = '680px';
+    container.style.boxSizing = 'border-box';
+    container.style.padding = '8px';
     container.style.backgroundColor = '#FFFFFF';
     container.innerHTML = buildPrintableHtml(rowsToExport, fileLabel ? ` (${fileLabel})` : '');
 
@@ -463,7 +465,7 @@ export const PurchaseReportView: FC = () => {
         margin: [10, 10, 10, 10],
         filename: `${fileLabel || `Purchase_Report_${selectedYear}`}_${getTodayIsoDate()}.pdf`,
         image: { type: 'jpeg', quality: 0.98 },
-        html2canvas: { scale: 2, backgroundColor: '#FFFFFF', windowWidth: 715 },
+        html2canvas: { scale: 2, width: 680, windowWidth: 680, backgroundColor: '#FFFFFF' },
         jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' },
       })
       .from(container)
