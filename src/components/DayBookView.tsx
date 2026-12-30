@@ -54,6 +54,8 @@ interface DayBookEntry {
   debitAmount: number;
   creditAmount: number;
   journalAmount: number;
+  paidAmount?: number;
+  balanceAmount?: number;
 }
 
 const parseLocalDate = (raw?: string, fallback?: string): Date | null => {
@@ -279,7 +281,9 @@ export const DayBookView: FC = () => {
 
       const voucherType: DayBookEntry['voucherType'] = isGst ? 'SALES_INVOICE' : 'WHOLESALE';
       const voucherLabel = isGst ? 'Sales Invoice' : 'Whole Sale';
-      const amt = parseBillAmount(b.total, b.netAmount, b.amount);
+      const amt = parseBillAmount(b.netAmount, b.total, b.amount);
+      const paidAmt = Math.max(0, parseBillAmount(b.paidAmount));
+      const balanceAmt = Math.max(0, amt - paidAmt);
       const itemCount = Array.isArray(b.products) ? b.products.length : 0;
 
       rows.push({
@@ -295,6 +299,8 @@ export const DayBookView: FC = () => {
         debitAmount: amt,
         creditAmount: 0,
         journalAmount: 0,
+        paidAmount: paidAmt,
+        balanceAmount: balanceAmt,
       });
     }
 
@@ -420,6 +426,8 @@ export const DayBookView: FC = () => {
       const totalDebit = items.reduce((s, e) => s + e.debitAmount, 0);
       const totalCredit = items.reduce((s, e) => s + e.creditAmount, 0);
       const totalJournal = items.reduce((s, e) => s + e.journalAmount, 0);
+      const totalPaid = items.reduce((s, e) => s + (e.paidAmount || 0), 0);
+      const totalBalance = items.reduce((s, e) => s + (e.balanceAmount || 0), 0);
       const sectionTotal = vType === 'CASH_RECEIPT' || vType === 'JOURNAL' ? totalCredit : totalDebit;
 
       return {
@@ -429,6 +437,8 @@ export const DayBookView: FC = () => {
         totalDebit,
         totalCredit,
         totalJournal,
+        totalPaid,
+        totalBalance,
         sectionTotal,
       };
     }).filter((sec) => sec.items.length > 0);
@@ -436,6 +446,8 @@ export const DayBookView: FC = () => {
 
   const summary = useMemo(() => {
     let salesDebitTotal = 0;
+    let salesPaidTotal = 0;
+    let salesBalanceTotal = 0;
     let purchaseTotal = 0;
     let receiptCreditTotal = 0;
     let paymentDebitTotal = 0;
@@ -444,6 +456,8 @@ export const DayBookView: FC = () => {
     for (const e of filteredEntries) {
       if (e.voucherType === 'SALES_INVOICE' || e.voucherType === 'WHOLESALE') {
         salesDebitTotal += e.debitAmount;
+        salesPaidTotal += e.paidAmount || 0;
+        salesBalanceTotal += e.balanceAmount || 0;
       } else if (e.voucherType === 'CASH_RECEIPT') {
         receiptCreditTotal += e.creditAmount;
       } else if (e.voucherType === 'PURCHASE') {
@@ -461,6 +475,8 @@ export const DayBookView: FC = () => {
     return {
       count: filteredEntries.length,
       salesTotal: salesDebitTotal,
+      salesPaidTotal,
+      salesBalanceTotal,
       purchaseTotal,
       receiptTotal: receiptCreditTotal,
       paymentTotal: paymentDebitTotal,
@@ -472,7 +488,7 @@ export const DayBookView: FC = () => {
   }, [filteredEntries]);
 
   const handleExportCsv = () => {
-    const headers = ['S.No', 'Date', 'Vch / Bill No', 'Particulars', 'Voucher Type', 'Mode / Details', 'Debit / Dr (Rs)', 'Credit / Cr (Rs)', 'Journal (Rs)'];
+    const headers = ['S.No', 'Date', 'Vch / Bill No', 'Particulars', 'Voucher Type', 'Mode / Details', 'Debit / Dr (Rs)', 'Paid (Rs)', 'Balance (Rs)', 'Credit / Cr (Rs)', 'Journal (Rs)'];
     const lines = filteredEntries.map((e, i) => [
       i + 1,
       e.dateStr,
@@ -481,6 +497,8 @@ export const DayBookView: FC = () => {
       e.voucherLabel,
       `"${String(e.modeOrDetails || '').replace(/"/g, '""')}"`,
       e.debitAmount.toFixed(2),
+      (e.paidAmount ?? 0).toFixed(2),
+      (e.balanceAmount ?? 0).toFixed(2),
       e.creditAmount.toFixed(2),
       e.journalAmount.toFixed(2),
     ].join(','));
@@ -503,6 +521,7 @@ export const DayBookView: FC = () => {
     const sectionsHtml = groupedSections
       .map((sec) => {
         const isCredit = sec.voucherType === 'CASH_RECEIPT' || sec.voucherType === 'JOURNAL';
+        const isBillSection = sec.voucherType === 'SALES_INVOICE' || sec.voucherType === 'WHOLESALE';
         const rowsHtml = sec.items
           .map(
             (e, i) => `
@@ -513,25 +532,32 @@ export const DayBookView: FC = () => {
             <td>${escapeHtml(e.particulars)}</td>
             <td>${escapeHtml(e.modeOrDetails)}</td>
             <td style="text-align:right; font-weight:700; color:${isCredit ? '#166534' : '#991B1B'};">${formatInr(isCredit ? e.creditAmount : e.debitAmount)}</td>
+            ${
+              isBillSection
+                ? `<td style="text-align:right; font-weight:700; color:#15803D;">${formatInr(e.paidAmount || 0)}</td>
+                   <td style="text-align:right; font-weight:700; color:${(e.balanceAmount || 0) > 0.01 ? '#DC2626' : '#15803D'};">${formatInr(e.balanceAmount || 0)}</td>`
+                : ''
+            }
           </tr>`
           )
           .join('');
 
         return `
           <div style="margin-top: 12px;">
-            <div style="background:${sec.meta.bg}; color:${sec.meta.color}; border:1px solid ${sec.meta.border}; border-bottom:none; padding:5px 8px; font-weight:800; font-size:12px; display:flex; justify-content:space-between;">
+            <div style="background:${sec.meta.bg}; color:${sec.meta.color}; border:1px solid ${sec.meta.border}; border-bottom:none; padding:5px 8px; font-weight:800; font-size:12px; display:flex; justify-content:space-between; flex-wrap:wrap; gap:6px;">
               <span>${escapeHtml(sec.meta.label)} (${sec.items.length})</span>
-              <span>Total: ${escapeHtml(formatInr(sec.sectionTotal))}</span>
+              <span>Total: ${escapeHtml(formatInr(sec.sectionTotal))}${isBillSection ? ` | Paid: ${escapeHtml(formatInr(sec.totalPaid))} | Balance: ${escapeHtml(formatInr(sec.totalBalance))}` : ''}</span>
             </div>
             <table>
               <thead>
                 <tr>
                   <th style="text-align:center; width:34px;">S.No</th>
-                  <th style="width:78px;">Date</th>
-                  <th style="width:82px;">Vch / Bill No</th>
+                  <th style="width:74px;">Date</th>
+                  <th style="width:76px;">Vch / Bill No</th>
                   <th>Particulars (Party / Account)</th>
-                  <th style="width:110px;">Mode / Info</th>
-                  <th style="text-align:right; width:98px;">${escapeHtml(sec.meta.flowLabel)}</th>
+                  <th style="width:105px;">Mode / Info</th>
+                  <th style="text-align:right; width:92px;">${escapeHtml(sec.meta.flowLabel)}</th>
+                  ${isBillSection ? '<th style="text-align:right; width:82px;">Paid (₹)</th><th style="text-align:right; width:86px;">Balance (₹)</th>' : ''}
                 </tr>
               </thead>
               <tbody>${rowsHtml}</tbody>
@@ -781,17 +807,25 @@ export const DayBookView: FC = () => {
         }}
       >
         {[
-          { label: 'Total Vouchers', value: String(summary.count), color: '#1E3A8A', bg: '#EFF6FF', border: '#BFDBFE' },
-          { label: 'Whole Sale / Tax (Dr)', value: formatInr(summary.totalDebit), color: '#991B1B', bg: '#FEE2E2', border: '#FCA5A5' },
-          { label: 'Cash Entry (Cr)', value: formatInr(summary.receiptTotal), color: '#166534', bg: '#DCFCE7', border: '#86EFAC' },
-          { label: 'Journal Entry (Cr)', value: formatInr(summary.journalTotal), color: '#0369A1', bg: '#E0F2FE', border: '#7DD3FC' },
-          { label: 'Purchase / Cash Out', value: formatInr(summary.purchaseTotal + summary.paymentTotal), color: '#92400E', bg: '#FEF3C7', border: '#FCD34D' },
+          { label: 'Total Vouchers', value: String(summary.count), color: '#1E3A8A', bg: '#EFF6FF', border: '#BFDBFE', sub: '' },
+          {
+            label: 'Whole Sale / Tax (Dr)',
+            value: formatInr(summary.totalDebit),
+            color: '#991B1B',
+            bg: '#FEE2E2',
+            border: '#FCA5A5',
+            sub: `Paid: ${formatInr(summary.salesPaidTotal)} • Bal: ${formatInr(summary.salesBalanceTotal)}`,
+          },
+          { label: 'Cash Entry (Cr)', value: formatInr(summary.receiptTotal), color: '#166534', bg: '#DCFCE7', border: '#86EFAC', sub: '' },
+          { label: 'Journal Entry (Cr)', value: formatInr(summary.journalTotal), color: '#0369A1', bg: '#E0F2FE', border: '#7DD3FC', sub: '' },
+          { label: 'Purchase / Cash Out', value: formatInr(summary.purchaseTotal + summary.paymentTotal), color: '#92400E', bg: '#FEF3C7', border: '#FCD34D', sub: '' },
           {
             label: 'Balance (Debit − Credit)',
             value: `${formatInr(Math.abs(summary.netBalance))} ${summary.netBalance >= 0 ? 'Dr' : 'Cr'}`,
             color: summary.netBalance >= 0 ? '#991B1B' : '#166534',
             bg: '#FFFFFF',
             border: '#94A3B8',
+            sub: '',
           },
         ].map((card) => (
           <Box
@@ -810,6 +844,11 @@ export const DayBookView: FC = () => {
             <Typography sx={{ fontSize: '14px', fontWeight: 800, color: card.color, mt: 0.2 }}>
               {card.value}
             </Typography>
+            {card.sub && (
+              <Typography sx={{ fontSize: '10.5px', fontWeight: 700, color: '#334155', mt: 0.2 }}>
+                {card.sub}
+              </Typography>
+            )}
           </Box>
         ))}
       </Box>
@@ -838,7 +877,11 @@ export const DayBookView: FC = () => {
         <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.4 }}>
           {groupedSections.map((sec) => {
             const isCredit = sec.voucherType === 'CASH_RECEIPT' || sec.voucherType === 'JOURNAL';
+            const isBillSection = sec.voucherType === 'SALES_INVOICE' || sec.voucherType === 'WHOLESALE';
             const amountColor = isCredit ? '#166534' : '#991B1B';
+            const headers = isBillSection
+              ? ['S.No', 'Date', 'Vch / Bill No', 'Particulars (Party / Account)', 'Mode / Info', sec.meta.flowLabel, 'Paid (₹)', 'Balance (₹)']
+              : ['S.No', 'Date', 'Vch / Bill No', 'Particulars (Party / Account)', 'Mode / Info', sec.meta.flowLabel];
 
             return (
               <Box
@@ -883,9 +926,21 @@ export const DayBookView: FC = () => {
                     </Typography>
                   </Box>
 
-                  <Typography sx={{ fontSize: '12.5px', fontWeight: 800, color: amountColor }}>
-                    {sec.meta.label} Total: {formatInr(sec.sectionTotal)}
-                  </Typography>
+                  <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, flexWrap: 'wrap' }}>
+                    <Typography sx={{ fontSize: '12.5px', fontWeight: 800, color: amountColor }}>
+                      Total: {formatInr(sec.sectionTotal)}
+                    </Typography>
+                    {isBillSection && (
+                      <>
+                        <Typography sx={{ fontSize: '12px', fontWeight: 800, color: '#15803D' }}>
+                          Paid: {formatInr(sec.totalPaid)}
+                        </Typography>
+                        <Typography sx={{ fontSize: '12px', fontWeight: 800, color: sec.totalBalance > 0.01 ? '#DC2626' : '#15803D' }}>
+                          Balance: {formatInr(sec.totalBalance)}
+                        </Typography>
+                      </>
+                    )}
+                  </Box>
                 </Box>
 
                 {/* Section Table */}
@@ -893,25 +948,23 @@ export const DayBookView: FC = () => {
                   <Table size="small">
                     <TableHead>
                       <TableRow>
-                        {['S.No', 'Date', 'Vch / Bill No', 'Particulars (Party / Account)', 'Mode / Info', sec.meta.flowLabel].map(
-                          (h, i) => (
-                            <TableCell
-                              key={h}
-                              sx={{
-                                bgcolor: '#E8EFF7',
-                                color: '#0F172A',
-                                fontWeight: 800,
-                                fontSize: '11.5px',
-                                borderBottom: '1px solid #CBD5E1',
-                                py: 0.7,
-                                textAlign: i === 0 ? 'center' : i === 5 ? 'right' : 'left',
-                                whiteSpace: 'nowrap',
-                              }}
-                            >
-                              {h}
-                            </TableCell>
-                          )
-                        )}
+                        {headers.map((h, i) => (
+                          <TableCell
+                            key={h}
+                            sx={{
+                              bgcolor: '#E8EFF7',
+                              color: '#0F172A',
+                              fontWeight: 800,
+                              fontSize: '11.5px',
+                              borderBottom: '1px solid #CBD5E1',
+                              py: 0.7,
+                              textAlign: i === 0 ? 'center' : i >= 5 ? 'right' : 'left',
+                              whiteSpace: 'nowrap',
+                            }}
+                          >
+                            {h}
+                          </TableCell>
+                        ))}
                       </TableRow>
                     </TableHead>
                     <TableBody>
@@ -934,9 +987,28 @@ export const DayBookView: FC = () => {
                             <TableCell sx={{ fontSize: '11.5px', color: '#475569', width: '160px' }}>
                               {row.modeOrDetails}
                             </TableCell>
-                            <TableCell sx={{ textAlign: 'right', fontSize: '12px', fontWeight: 700, color: amountColor, width: '150px', whiteSpace: 'nowrap' }}>
+                            <TableCell sx={{ textAlign: 'right', fontSize: '12px', fontWeight: 700, color: amountColor, width: '130px', whiteSpace: 'nowrap' }}>
                               {formatInr(rowAmt)}
                             </TableCell>
+                            {isBillSection && (
+                              <>
+                                <TableCell sx={{ textAlign: 'right', fontSize: '12px', fontWeight: 700, color: '#15803D', width: '115px', whiteSpace: 'nowrap' }}>
+                                  {formatInr(row.paidAmount || 0)}
+                                </TableCell>
+                                <TableCell
+                                  sx={{
+                                    textAlign: 'right',
+                                    fontSize: '12px',
+                                    fontWeight: 800,
+                                    color: (row.balanceAmount || 0) > 0.01 ? '#DC2626' : '#15803D',
+                                    width: '120px',
+                                    whiteSpace: 'nowrap',
+                                  }}
+                                >
+                                  {formatInr(row.balanceAmount || 0)}
+                                </TableCell>
+                              </>
+                            )}
                           </TableRow>
                         );
                       })}
@@ -947,6 +1019,16 @@ export const DayBookView: FC = () => {
                         <TableCell sx={{ textAlign: 'right', fontWeight: 800, fontSize: '12px', color: amountColor, whiteSpace: 'nowrap' }}>
                           {formatInr(sec.sectionTotal)}
                         </TableCell>
+                        {isBillSection && (
+                          <>
+                            <TableCell sx={{ textAlign: 'right', fontWeight: 800, fontSize: '12px', color: '#15803D', whiteSpace: 'nowrap' }}>
+                              {formatInr(sec.totalPaid)}
+                            </TableCell>
+                            <TableCell sx={{ textAlign: 'right', fontWeight: 800, fontSize: '12px', color: sec.totalBalance > 0.01 ? '#DC2626' : '#15803D', whiteSpace: 'nowrap' }}>
+                              {formatInr(sec.totalBalance)}
+                            </TableCell>
+                          </>
+                        )}
                       </TableRow>
                     </TableBody>
                   </Table>

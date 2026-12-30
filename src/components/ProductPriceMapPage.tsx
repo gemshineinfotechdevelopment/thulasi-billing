@@ -44,6 +44,7 @@ import {
   syncPriceMaps,
   PRICEMAP_CHANGE_EVENT,
 } from '../utils/priceMapStorage';
+import { matchSpreadsheetHeaders, parseFirstNumber } from '../utils/excelHeaderMatcher';
 
 interface ProductPriceMapPageProps {
   onSubPageChange: (newPage: ProductSubPage) => void;
@@ -826,47 +827,6 @@ export const ProductPriceMapPage: FC<ProductPriceMapPageProps> = ({
       try {
         const data = new Uint8Array(e.target?.result as ArrayBuffer);
         const workbook = XLSX.read(data, { type: 'array' });
-        const firstSheetName = workbook.SheetNames[0];
-        const worksheet = workbook.Sheets[firstSheetName];
-        const rawRows: any[][] = XLSX.utils.sheet_to_json(worksheet, { header: 1 });
-
-        if (!rawRows || rawRows.length === 0) {
-          setToast({ open: true, message: 'Spreadsheet is empty.', severity: 'error' });
-          return;
-        }
-
-        let headerRowIdx = -1;
-        let slCol = -1;
-        let nameCol = -1;
-        let qtyCol = -1;
-        let estCol = -1;
-        let whCol = -1;
-        let rateCol = -1;
-        let catCol = -1;
-        let unitCol = -1;
-
-        for (let r = 0; r < Math.min(rawRows.length, 10); r++) {
-          const row = rawRows[r];
-          if (!Array.isArray(row)) continue;
-          const lowerCells = row.map((c) => String(c || '').toLowerCase().trim());
-          const hasName = lowerCells.some((c) => c.includes('product') || c.includes('item') || c.includes('name') || c.includes('particular'));
-          if (hasName) {
-            headerRowIdx = r;
-            lowerCells.forEach((c, idx) => {
-              if (c.includes('sl') || c.includes('s.no') || c === 'no' || c === 'id' || c === 'code' || c === '#') slCol = idx;
-              else if (c.includes('product') || c.includes('item') || c.includes('name') || c.includes('particular')) nameCol = idx;
-              else if (c.includes('qty') || c.includes('quantity') || c.includes('stock')) qtyCol = idx;
-              else if (c.includes('estimate') || c.includes('est')) estCol = idx;
-              else if (c.includes('wholesale') || c.includes('wh ')) whCol = idx;
-              else if (c.includes('rate') || c.includes('price') || c.includes('amount')) rateCol = idx;
-              else if (c.includes('cat') || c.includes('group')) catCol = idx;
-              else if (c.includes('unit') || c.includes('pkg') || c.includes('per')) unitCol = idx;
-            });
-            break;
-          }
-        }
-
-        const startIdx = headerRowIdx !== -1 ? headerRowIdx + 1 : 0;
         const parsedList: Array<{
           slNo: number;
           name: string;
@@ -878,68 +838,98 @@ export const ProductPriceMapPage: FC<ProductPriceMapPageProps> = ({
         }> = [];
         const baseSl = tableRows.reduce((max, r) => Math.max(max, Number(r.code) || 0), 0);
 
-        for (let r = startIdx; r < rawRows.length; r++) {
-          const row = rawRows[r];
-          if (!row || !Array.isArray(row) || row.every((c) => String(c || '').trim() === '')) continue;
+        for (const sheetName of workbook.SheetNames) {
+          const worksheet = workbook.Sheets[sheetName];
+          if (!worksheet) continue;
+          const rawRows: any[][] = XLSX.utils.sheet_to_json(worksheet, { header: 1 });
+          if (!rawRows || rawRows.length === 0) continue;
 
-          const parseNum = (val: any, fallback: number) => {
-            if (val === undefined || val === null || String(val).trim() === '') return fallback;
-            const n = parseFloat(String(val).replace(/[^\d.]/g, ''));
-            return isNaN(n) ? fallback : n;
-          };
+          const matched = matchSpreadsheetHeaders(rawRows);
+          const { headerRowIdx, slCol, nameCol, qtyCol, caseCol, estCol, whCol, rateCol, catCol, unitCol } = matched;
 
-          let pName = '';
-          let pSlNo = baseSl + parsedList.length + 1;
-          let pQty = 1;
-          let pEst = 0;
-          let pWh = 0;
-          let pCat = 'General';
-          let pUnit = 'Box';
+          const startIdx = headerRowIdx !== -1 ? headerRowIdx + 1 : 0;
 
-          if (nameCol !== -1 && row[nameCol] !== undefined && String(row[nameCol]).trim() !== '') {
-            pName = String(row[nameCol]).trim();
-            if (slCol !== -1 && row[slCol] !== undefined && String(row[slCol]).trim() !== '') {
-              const s = parseInt(String(row[slCol]).replace(/[^\d]/g, ''), 10);
-              if (s > 0) pSlNo = s;
-            }
-            if (qtyCol !== -1) pQty = Math.max(0, parseNum(row[qtyCol], 1));
-            const fallbackRate = rateCol !== -1 ? parseNum(row[rateCol], 0) : 0;
-            pEst = estCol !== -1 ? parseNum(row[estCol], fallbackRate) : fallbackRate;
-            pWh = whCol !== -1 ? parseNum(row[whCol], pEst) : pEst;
-            if (catCol !== -1 && row[catCol] && String(row[catCol]).trim()) pCat = String(row[catCol]).trim();
-            if (unitCol !== -1 && row[unitCol] && String(row[unitCol]).trim()) pUnit = String(row[unitCol]).trim();
-          } else {
-            const textCells = row.map((c) => String(c || '').trim()).filter((x) => x.length > 0 && isNaN(Number(x)));
-            const numCells = row
-              .map((c) => parseFloat(String(c || '').replace(/[₹,Rs\s]/gi, '')))
-              .filter((n) => !isNaN(n) && n >= 0);
-            if (textCells.length > 0) {
-              pName = textCells[0];
-              if (numCells.length >= 3) {
-                pQty = numCells[0];
-                pEst = numCells[1];
-                pWh = numCells[2];
-              } else if (numCells.length === 2) {
-                pEst = numCells[0];
-                pWh = numCells[1];
-              } else if (numCells.length === 1) {
-                pEst = numCells[0];
-                pWh = numCells[0];
+          for (let r = startIdx; r < rawRows.length; r++) {
+            const row = rawRows[r];
+            if (!row || !Array.isArray(row) || row.every((c) => String(c || '').trim() === '')) continue;
+
+            let pName = '';
+            let pSlNo = baseSl + parsedList.length + 1;
+            let pQty = 1;
+            let pEst = 0;
+            let pWh = 0;
+            let pCat = 'General';
+            let pUnit = 'Box';
+
+            if (nameCol !== -1 && row[nameCol] !== undefined && String(row[nameCol]).trim() !== '') {
+              pName = String(row[nameCol]).trim();
+              if (slCol !== -1 && row[slCol] !== undefined && String(row[slCol]).trim() !== '') {
+                const s = parseInt(String(row[slCol]).replace(/[^\d]/g, ''), 10);
+                if (s > 0) pSlNo = s;
+              }
+              if (qtyCol !== -1) {
+                const rawQtyVal = String(row[qtyCol] ?? '').trim();
+                const parsedQty = parseFirstNumber(rawQtyVal, Number.NaN);
+                if (!Number.isNaN(parsedQty)) {
+                  pQty = Math.max(0, parsedQty);
+                } else if (rawQtyVal && unitCol === -1) {
+                  pUnit = rawQtyVal;
+                }
+              }
+              if (caseCol !== -1 && caseCol !== qtyCol && unitCol === -1 && row[caseCol]) {
+                const caseText = String(row[caseCol]).trim();
+                if (caseText && Number.isNaN(Number(caseText))) {
+                  pUnit = caseText;
+                }
+              }
+              const fallbackRate = rateCol !== -1 ? parseFirstNumber(row[rateCol], 0) : 0;
+              pEst = estCol !== -1 ? parseFirstNumber(row[estCol], fallbackRate) : fallbackRate;
+              pWh = whCol !== -1 ? parseFirstNumber(row[whCol], pEst) : pEst;
+              if (catCol !== -1 && row[catCol] && String(row[catCol]).trim()) pCat = String(row[catCol]).trim();
+              if (unitCol !== -1 && row[unitCol] && String(row[unitCol]).trim()) pUnit = String(row[unitCol]).trim();
+            } else if (headerRowIdx === -1) {
+              const textCells = row.map((c) => String(c || '').trim()).filter((x) => x.length > 0 && isNaN(Number(x)));
+              const numCells = row
+                .map((c) => parseFloat(String(c || '').replace(/[₹,Rs\s]/gi, '')))
+                .filter((n) => !isNaN(n) && n >= 0);
+              if (textCells.length > 0) {
+                pName = textCells[0];
+                if (numCells.length >= 3) {
+                  pQty = numCells[0];
+                  pEst = numCells[1];
+                  pWh = numCells[2];
+                } else if (numCells.length === 2) {
+                  pEst = numCells[0];
+                  pWh = numCells[1];
+                } else if (numCells.length === 1) {
+                  pEst = numCells[0];
+                  pWh = numCells[0];
+                }
               }
             }
+
+            const lowerName = pName.toLowerCase();
+            const isSummaryNoise =
+              lowerName === 'total' ||
+              lowerName === 'grand total' ||
+              lowerName === 'sub total' ||
+              lowerName === 'product name' ||
+              lowerName === 'name of the product';
+
+            if (pName && pName.length >= 2 && !isSummaryNoise) {
+              parsedList.push({
+                slNo: pSlNo,
+                name: pName,
+                category: pCat,
+                unit: pUnit,
+                qty: pQty,
+                estimateRate: pEst,
+                wholesaleRate: pWh,
+              });
+            }
           }
 
-          if (pName && pName.length >= 2) {
-            parsedList.push({
-              slNo: pSlNo,
-              name: pName,
-              category: pCat,
-              unit: pUnit,
-              qty: pQty,
-              estimateRate: pEst,
-              wholesaleRate: pWh,
-            });
-          }
+          if (parsedList.length > 0) break;
         }
 
         if (parsedList.length === 0) {
@@ -2394,7 +2384,7 @@ export const ProductPriceMapPage: FC<ProductPriceMapPageProps> = ({
                 {uploadFileName ? `Selected: ${uploadFileName}` : 'Click here or Drag & Drop Excel/CSV File'}
               </Typography>
               <Typography sx={{ fontSize: '11px', color: '#64748B', mt: 0.5 }}>
-                Supports .xlsx, .xls, .csv columns: S.No, Product Name, Quantity, Estimate Rate, Wholesale Rate
+                Supports .xlsx, .xls, .csv columns (1-word match supported): S.No, Product Name / Name of the Product, Quantity / Case / Case Content, Estimate Rate, Wholesale Rate
               </Typography>
             </label>
           </Box>

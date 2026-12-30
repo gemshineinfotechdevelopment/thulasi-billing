@@ -59,6 +59,7 @@ import {
 } from '../utils/yearContext';
 import { getSelectedBillYear } from '../utils/billYearUtils';
 import { triggerYearRestrictionDialog } from './YearRestrictionDialog';
+import { matchSpreadsheetHeaders } from '../utils/excelHeaderMatcher';
 
 pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorker;
 
@@ -636,24 +637,27 @@ export const PriceListPage: FC = () => {
           continue;
         }
 
-        const lowerCells = row.map((c) => String(c).toLowerCase().trim());
-        const isTableHeaderRow =
-          lowerCells.some((c) => c.includes('product') || c.includes('item') || c.includes('particular') || c === 'name') &&
-          lowerCells.some((c) => c.includes('rate') || c.includes('price') || c.includes('mrp') || c.includes('amount'));
+        const headerMatch = matchSpreadsheetHeaders([row], { maxScanRows: 1, requireRate: true });
 
-        if (isTableHeaderRow) {
-          lowerCells.forEach((c, idx) => {
-            if (c.includes('sl') || c.includes('s.no') || c === 'no' || c === '#') slCol = idx;
-            else if (c.includes('eng') || c.includes('english')) engNameCol = idx;
-            else if (c.includes('product') || c.includes('item') || c.includes('particular') || c === 'name') {
-              if (nameCol === -1 || !c.includes('tamil')) nameCol = idx;
-            }
-            else if (c.includes('cat') || c.includes('group') || c.includes('type')) catCol = idx;
-            else if (c.includes('unit') || c.includes('content') || c.includes('packing') || c.includes('pkg') || c.includes('per')) unitCol = idx;
-            else if (c.includes('mrp') || c.includes('m.r.p') || c.includes('gross') || c.includes('box rate')) mrpCol = idx;
-            else if (c.includes('disc') || c.includes('%')) discCol = idx;
-            else if (c.includes('net') || c.includes('rate') || c.includes('price') || c.includes('selling') || c.includes('final')) rateCol = idx;
-          });
+        if (headerMatch.headerRowIdx !== -1) {
+          if (headerMatch.slCol !== -1) slCol = headerMatch.slCol;
+          if (headerMatch.engNameCol !== -1) engNameCol = headerMatch.engNameCol;
+          if (headerMatch.nameCol !== -1) nameCol = headerMatch.nameCol;
+          if (headerMatch.catCol !== -1) catCol = headerMatch.catCol;
+          if (headerMatch.unitCol !== -1) {
+            unitCol = headerMatch.unitCol;
+          } else if (headerMatch.caseCol !== -1) {
+            unitCol = headerMatch.caseCol;
+          }
+          if (headerMatch.mrpCol !== -1) mrpCol = headerMatch.mrpCol;
+          if (headerMatch.discCol !== -1) discCol = headerMatch.discCol;
+          if (headerMatch.rateCol !== -1) {
+            rateCol = headerMatch.rateCol;
+          } else if (headerMatch.estCol !== -1) {
+            rateCol = headerMatch.estCol;
+          } else if (headerMatch.whCol !== -1) {
+            rateCol = headerMatch.whCol;
+          }
           continue;
         }
 

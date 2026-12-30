@@ -928,10 +928,16 @@ export const generateParticularsListPrintHtml = (
 
   const currentDate = new Date().toLocaleDateString('en-GB').replace(/\//g, '-');
   let totalSum = 0;
+  let totalPaidSum = 0;
+  let totalBalanceSum = 0;
 
   const rowsHtml = particulars.map((p, idx) => {
-    const amt = parseFloat(String(p.total || p.amount || '0').replace(/,/g, '')) || 0;
+    const amt = parseFloat(String(p.netAmount || p.total || p.amount || '0').replace(/,/g, '')) || 0;
+    const paid = Math.max(0, parseFloat(String(p.paidAmount || '0').replace(/,/g, '')) || 0);
+    const balance = Math.max(0, amt - paid);
     totalSum += amt;
+    totalPaidSum += paid;
+    totalBalanceSum += balance;
     const countItems = (p.products || []).length;
     const billCompName = (p.companyName && p.companyName.trim() !== '' && p.companyName !== 'General')
       ? p.companyName
@@ -939,14 +945,16 @@ export const generateParticularsListPrintHtml = (
 
     return `
       <tr>
-        <td class="text-center" style="width:35px;">${idx + 1}</td>
-        <td class="text-center" style="font-weight:800; color:#0B4DB7; width:75px;">#${p.billNo || '-'}</td>
-        <td class="text-center" style="width:85px;">${p.date || '-'}</td>
+        <td class="text-center" style="width:32px;">${idx + 1}</td>
+        <td class="text-center" style="font-weight:800; color:#0B4DB7; width:65px;">#${p.billNo || '-'}</td>
+        <td class="text-center" style="width:76px;">${p.date || '-'}</td>
         <td style="font-weight:700;">${p.customerName || '-'}</td>
         <td>${billCompName}</td>
-        <td class="text-center" style="width:60px;">${p.caseCount || '-'}</td>
-        <td class="text-center" style="width:75px;">${countItems} items</td>
-        <td class="text-right" style="font-weight:800; width:120px;">₹ ${amt.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</td>
+        <td class="text-center" style="width:45px;">${p.caseCount || '-'}</td>
+        <td class="text-center" style="width:60px;">${countItems} items</td>
+        <td class="text-right" style="font-weight:800; width:95px; color:#1E40AF;">₹ ${amt.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</td>
+        <td class="text-right" style="font-weight:800; width:90px; color:#15803D;">₹ ${paid.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</td>
+        <td class="text-right" style="font-weight:800; width:95px; color:${balance > 0.01 ? '#DC2626' : '#15803D'};">₹ ${balance.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</td>
       </tr>
     `;
   }).join('');
@@ -990,23 +998,27 @@ export const generateParticularsListPrintHtml = (
   <table class="table">
     <thead>
       <tr>
-        <th class="text-center" style="width:35px;">#</th>
-        <th class="text-center" style="width:75px;">Bill No</th>
-        <th class="text-center" style="width:85px;">Date</th>
+        <th class="text-center" style="width:32px;">#</th>
+        <th class="text-center" style="width:65px;">Bill No</th>
+        <th class="text-center" style="width:76px;">Date</th>
         <th>Customer Name</th>
         <th>Company</th>
-        <th class="text-center" style="width:60px;">Cases</th>
-        <th class="text-center" style="width:75px;">Products</th>
-        <th class="text-right" style="width:120px;">Total Amount</th>
+        <th class="text-center" style="width:45px;">Cases</th>
+        <th class="text-center" style="width:60px;">Products</th>
+        <th class="text-right" style="width:95px;">Net Amount</th>
+        <th class="text-right" style="width:90px;">Paid (₹)</th>
+        <th class="text-right" style="width:95px;">Balance (₹)</th>
       </tr>
     </thead>
     <tbody>
-      ${rowsHtml || '<tr><td colspan="8" class="text-center" style="padding:18px;">No bill records found for the selected period.</td></tr>'}
+      ${rowsHtml || '<tr><td colspan="10" class="text-center" style="padding:18px;">No bill records found for the selected period.</td></tr>'}
     </tbody>
     <tfoot>
       <tr class="totals">
         <td colspan="7" class="text-right">GRAND TOTAL (${particulars.length} Bills):</td>
-        <td class="text-right">₹ ${totalSum.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</td>
+        <td class="text-right" style="color:#1E40AF;">₹ ${totalSum.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</td>
+        <td class="text-right" style="color:#15803D;">₹ ${totalPaidSum.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</td>
+        <td class="text-right" style="color:${totalBalanceSum > 0.01 ? '#DC2626' : '#15803D'};">₹ ${totalBalanceSum.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</td>
       </tr>
     </tfoot>
   </table>

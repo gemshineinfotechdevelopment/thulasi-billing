@@ -88,7 +88,7 @@ interface SalesPageProps {
   onEditBill?: (bill: any) => void;
 }
 
-type SortField = 'billNo' | 'date' | 'customerName' | 'total' | 'products' | 'sNo';
+type SortField = 'billNo' | 'date' | 'customerName' | 'total' | 'paid' | 'balance' | 'products' | 'sNo';
 type SortOrder = 'asc' | 'desc';
 
 export const SalesPage: FC<SalesPageProps> = ({
@@ -367,9 +367,23 @@ export const SalesPage: FC<SalesPageProps> = ({
         return sortOrder === 'asc' ? nameA.localeCompare(nameB) : nameB.localeCompare(nameA);
       }
       if (sortBy === 'total') {
-        const amtA = parseFloat(String(a.total || a.amount || '0').replace(/,/g, '')) || 0;
-        const amtB = parseFloat(String(b.total || b.amount || '0').replace(/,/g, '')) || 0;
+        const amtA = parseFloat(String(a.netAmount || a.total || a.amount || '0').replace(/,/g, '')) || 0;
+        const amtB = parseFloat(String(b.netAmount || b.total || b.amount || '0').replace(/,/g, '')) || 0;
         return sortOrder === 'asc' ? amtA - amtB : amtB - amtA;
+      }
+      if (sortBy === 'paid') {
+        const paidA = Math.max(0, parseFloat(String(a.paidAmount || '0').replace(/,/g, '')) || 0);
+        const paidB = Math.max(0, parseFloat(String(b.paidAmount || '0').replace(/,/g, '')) || 0);
+        return sortOrder === 'asc' ? paidA - paidB : paidB - paidA;
+      }
+      if (sortBy === 'balance') {
+        const netA = parseFloat(String(a.netAmount || a.total || a.amount || '0').replace(/,/g, '')) || 0;
+        const paidA = Math.max(0, parseFloat(String(a.paidAmount || '0').replace(/,/g, '')) || 0);
+        const balA = Math.max(0, netA - paidA);
+        const netB = parseFloat(String(b.netAmount || b.total || b.amount || '0').replace(/,/g, '')) || 0;
+        const paidB = Math.max(0, parseFloat(String(b.paidAmount || '0').replace(/,/g, '')) || 0);
+        const balB = Math.max(0, netB - paidB);
+        return sortOrder === 'asc' ? balA - balB : balB - balA;
       }
       if (sortBy === 'products') {
         const cntA = Array.isArray(a.products) ? a.products.length : 0;
@@ -385,8 +399,23 @@ export const SalesPage: FC<SalesPageProps> = ({
   // Key metrics
   const totalSalesAmount = useMemo(() => {
     return filteredBills.reduce((sum, b) => {
-      const val = parseFloat(String(b.total || b.amount || '0').replace(/,/g, '')) || 0;
+      const val = parseFloat(String(b.netAmount || b.total || b.amount || '0').replace(/,/g, '')) || 0;
       return sum + val;
+    }, 0);
+  }, [filteredBills]);
+
+  const totalPaidAmount = useMemo(() => {
+    return filteredBills.reduce((sum, b) => {
+      const val = Math.max(0, parseFloat(String(b.paidAmount || '0').replace(/,/g, '')) || 0);
+      return sum + val;
+    }, 0);
+  }, [filteredBills]);
+
+  const totalBalanceAmount = useMemo(() => {
+    return filteredBills.reduce((sum, b) => {
+      const net = parseFloat(String(b.netAmount || b.total || b.amount || '0').replace(/,/g, '')) || 0;
+      const paid = Math.max(0, parseFloat(String(b.paidAmount || '0').replace(/,/g, '')) || 0);
+      return sum + Math.max(0, net - paid);
     }, 0);
   }, [filteredBills]);
 
@@ -590,6 +619,8 @@ export const SalesPage: FC<SalesPageProps> = ({
         `"Packing (Rs)", "${b.packing || b.packingCharges || '0'}"`,
         `"Transport (Rs)", "${b.transport || '0'}"`,
         `"Net Amount (Rs)", "${b.netAmount || b.total || b.amount || '0'}"`,
+        `"Paid Amount (Rs)", "${Math.max(0, parseFloat(String(b.paidAmount || '0').replace(/,/g, '')) || 0).toFixed(2)}"`,
+        `"Balance Due (Rs)", "${Math.max(0, (parseFloat(String(b.netAmount || b.total || b.amount || '0').replace(/,/g, '')) || 0) - Math.max(0, parseFloat(String(b.paidAmount || '0').replace(/,/g, '')) || 0)).toFixed(2)}"`,
         '',
         headers.join(','),
         ...productRows.map((r: any) => r.join(',')),
@@ -619,18 +650,27 @@ export const SalesPage: FC<SalesPageProps> = ({
       'Items Count',
       'Discount (Rs)',
       'Net Amount (Rs)',
+      'Paid Amount (Rs)',
+      'Balance Due (Rs)',
     ];
-    const rows = filteredBills.map((b, idx) => [
-      idx + 1,
-      `"${b.billNo || ''}"`,
-      `"${b.date || ''}"`,
-      `"${(b.customerName || '').replace(/"/g, '""')}"`,
-      `"${b.customerPhone || b.customerMobile || ''}"`,
-      `"${(b.customerAddress || b.address || '').replace(/"/g, '""')}"`,
-      Array.isArray(b.products) ? b.products.length : 0,
-      parseFloat(String(b.discount || '0').replace(/,/g, '')) || 0,
-      parseFloat(String(b.netAmount || b.total || b.amount || '0').replace(/,/g, '')) || 0,
-    ]);
+    const rows = filteredBills.map((b, idx) => {
+      const netVal = parseFloat(String(b.netAmount || b.total || b.amount || '0').replace(/,/g, '')) || 0;
+      const paidVal = Math.max(0, parseFloat(String(b.paidAmount || '0').replace(/,/g, '')) || 0);
+      const balVal = Math.max(0, netVal - paidVal);
+      return [
+        idx + 1,
+        `"${b.billNo || ''}"`,
+        `"${b.date || ''}"`,
+        `"${(b.customerName || '').replace(/"/g, '""')}"`,
+        `"${b.customerPhone || b.customerMobile || ''}"`,
+        `"${(b.customerAddress || b.address || '').replace(/"/g, '""')}"`,
+        Array.isArray(b.products) ? b.products.length : 0,
+        parseFloat(String(b.discount || '0').replace(/,/g, '')) || 0,
+        netVal,
+        paidVal,
+        balVal,
+      ];
+    });
 
     const csvContent =
       'data:text/csv;charset=utf-8,' +
@@ -1077,8 +1117,32 @@ export const SalesPage: FC<SalesPageProps> = ({
                 <Typography sx={{ fontSize: '11.5px', color: '#64748B', fontWeight: 600 }}>
                   Total Invoiced:
                 </Typography>
-                <Typography sx={{ fontSize: '13.5px', fontWeight: 800, color: '#166534' }}>
+                <Typography sx={{ fontSize: '13.5px', fontWeight: 800, color: '#1E40AF' }}>
                   ₹{totalSalesAmount.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                </Typography>
+              </Box>
+
+              <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
+                <Typography sx={{ fontSize: '11.5px', color: '#64748B', fontWeight: 600 }}>
+                  Total Paid:
+                </Typography>
+                <Typography sx={{ fontSize: '13.5px', fontWeight: 800, color: '#15803D' }}>
+                  ₹{totalPaidAmount.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                </Typography>
+              </Box>
+
+              <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
+                <Typography sx={{ fontSize: '11.5px', color: '#64748B', fontWeight: 600 }}>
+                  Balance Due:
+                </Typography>
+                <Typography
+                  sx={{
+                    fontSize: '13.5px',
+                    fontWeight: 800,
+                    color: totalBalanceAmount > 0.01 ? '#DC2626' : '#15803D',
+                  }}
+                >
+                  ₹{totalBalanceAmount.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                 </Typography>
               </Box>
 
@@ -1207,7 +1271,7 @@ export const SalesPage: FC<SalesPageProps> = ({
                       align="right"
                       onClick={() => handleSortToggle('total')}
                       sx={{
-                        width: '120px',
+                        width: '115px',
                         fontWeight: 700,
                         bgcolor: '#DCE7F5',
                         color: sortBy === 'total' ? '#1E40AF' : '#0F172A',
@@ -1218,6 +1282,42 @@ export const SalesPage: FC<SalesPageProps> = ({
                       }}
                     >
                       Net Amount (₹) {renderSortArrow('total')}
+                    </TableCell>
+
+                    {/* Paid Amount (Interactive Sortable) */}
+                    <TableCell
+                      align="right"
+                      onClick={() => handleSortToggle('paid')}
+                      sx={{
+                        width: '105px',
+                        fontWeight: 700,
+                        bgcolor: '#DCE7F5',
+                        color: sortBy === 'paid' ? '#1E40AF' : '#0F172A',
+                        fontSize: '12px',
+                        cursor: 'pointer',
+                        userSelect: 'none',
+                        '&:hover': { bgcolor: '#CFE0F2' },
+                      }}
+                    >
+                      Paid (₹) {renderSortArrow('paid')}
+                    </TableCell>
+
+                    {/* Balance Due (Interactive Sortable) */}
+                    <TableCell
+                      align="right"
+                      onClick={() => handleSortToggle('balance')}
+                      sx={{
+                        width: '110px',
+                        fontWeight: 700,
+                        bgcolor: '#DCE7F5',
+                        color: sortBy === 'balance' ? '#1E40AF' : '#0F172A',
+                        fontSize: '12px',
+                        cursor: 'pointer',
+                        userSelect: 'none',
+                        '&:hover': { bgcolor: '#CFE0F2' },
+                      }}
+                    >
+                      Balance (₹) {renderSortArrow('balance')}
                     </TableCell>
 
                     {/* Actions */}
@@ -1233,7 +1333,7 @@ export const SalesPage: FC<SalesPageProps> = ({
                 <TableBody>
                   {loading ? (
                     <TableRow>
-                      <TableCell colSpan={9} align="center" sx={{ py: 6 }}>
+                      <TableCell colSpan={11} align="center" sx={{ py: 6 }}>
                         <CircularProgress size={28} />
                         <Typography sx={{ mt: 1, fontSize: '12px', color: '#64748B' }}>
                           Loading {isGstReport ? 'GST' : isWholesaleReport ? 'Wholesale' : 'Sales'} Bills...
@@ -1242,7 +1342,7 @@ export const SalesPage: FC<SalesPageProps> = ({
                     </TableRow>
                   ) : filteredBills.length === 0 ? (
                     <TableRow>
-                      <TableCell colSpan={9} align="center" sx={{ py: 6 }}>
+                      <TableCell colSpan={11} align="center" sx={{ py: 6 }}>
                         <Typography sx={{ fontSize: '13px', color: '#64748B', fontWeight: 600 }}>
                           {selectedBillNo !== 'ALL'
                             ? `Bill #${selectedBillNo} not found in current list.`
@@ -1311,7 +1411,9 @@ export const SalesPage: FC<SalesPageProps> = ({
                   ) : (
                     filteredBills.map((bill, index) => {
                       const id = bill._id || bill.id;
-                      const netAmt = parseFloat(String(bill.total || bill.amount || '0').replace(/,/g, '')) || 0;
+                      const netAmt = parseFloat(String(bill.netAmount || bill.total || bill.amount || '0').replace(/,/g, '')) || 0;
+                      const paidAmt = Math.max(0, parseFloat(String(bill.paidAmount || '0').replace(/,/g, '')) || 0);
+                      const balanceAmt = Math.max(0, netAmt - paidAmt);
                       const productCount = Array.isArray(bill.products) ? bill.products.length : 0;
                       const isFilteredMatch = selectedBillNo !== 'ALL' && String(bill.billNo) === selectedBillNo;
 
@@ -1385,8 +1487,25 @@ export const SalesPage: FC<SalesPageProps> = ({
                           </TableCell>
 
                           {/* Net Total */}
-                          <TableCell align="right" sx={{ fontSize: '13px', fontWeight: 800, color: '#166534' }}>
+                          <TableCell align="right" sx={{ fontSize: '13px', fontWeight: 800, color: '#1E40AF' }}>
                             ₹{netAmt.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                          </TableCell>
+
+                          {/* Paid Amount */}
+                          <TableCell align="right" sx={{ fontSize: '12.5px', fontWeight: 700, color: '#15803D' }}>
+                            ₹{paidAmt.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                          </TableCell>
+
+                          {/* Balance Due */}
+                          <TableCell
+                            align="right"
+                            sx={{
+                              fontSize: '12.5px',
+                              fontWeight: 800,
+                              color: balanceAmt > 0.01 ? '#DC2626' : '#15803D',
+                            }}
+                          >
+                            ₹{balanceAmt.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                           </TableCell>
 
                           {/* Actions */}
@@ -1667,12 +1786,35 @@ export const SalesPage: FC<SalesPageProps> = ({
 
                     <Divider sx={{ my: 0.8 }} />
 
-                    <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                    <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 0.5 }}>
                       <Typography sx={{ fontSize: '13px', fontWeight: 800, color: '#0F172A' }}>Net Total:</Typography>
-                      <Typography sx={{ fontSize: '15px', fontWeight: 900, color: '#166534' }}>
-                        ₹{parseFloat(String(selectedBillForDetails.total || selectedBillForDetails.amount || '0')).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                      <Typography sx={{ fontSize: '15px', fontWeight: 900, color: '#1E40AF' }}>
+                        ₹{(parseFloat(String(selectedBillForDetails.netAmount || selectedBillForDetails.total || selectedBillForDetails.amount || '0').replace(/,/g, '')) || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
                       </Typography>
                     </Box>
+
+                    <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 0.5 }}>
+                      <Typography sx={{ fontSize: '12px', fontWeight: 700, color: '#15803D' }}>Paid Amount:</Typography>
+                      <Typography sx={{ fontSize: '13px', fontWeight: 800, color: '#15803D' }}>
+                        ₹{(Math.max(0, parseFloat(String(selectedBillForDetails.paidAmount || '0').replace(/,/g, '')) || 0)).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                      </Typography>
+                    </Box>
+
+                    {(() => {
+                      const netVal = parseFloat(String(selectedBillForDetails.netAmount || selectedBillForDetails.total || selectedBillForDetails.amount || '0').replace(/,/g, '')) || 0;
+                      const paidVal = Math.max(0, parseFloat(String(selectedBillForDetails.paidAmount || '0').replace(/,/g, '')) || 0);
+                      const balVal = Math.max(0, netVal - paidVal);
+                      return (
+                        <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                          <Typography sx={{ fontSize: '12.5px', fontWeight: 800, color: balVal > 0.01 ? '#DC2626' : '#15803D' }}>
+                            Balance Due:
+                          </Typography>
+                          <Typography sx={{ fontSize: '14px', fontWeight: 900, color: balVal > 0.01 ? '#DC2626' : '#15803D' }}>
+                            ₹{balVal.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                          </Typography>
+                        </Box>
+                      );
+                    })()}
                   </Box>
                 </Box>
               </div>

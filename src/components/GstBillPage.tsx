@@ -34,6 +34,11 @@ import EditRoundedIcon from '@mui/icons-material/EditRounded';
 import SettingsRoundedIcon from '@mui/icons-material/SettingsRounded';
 import { ModulePrintSettingsDialog } from './ModulePrintSettingsDialog';
 import { getModulePrintSettings } from '../utils/modulePrintSettings';
+import {
+  BILLING_ACTIVE_ROW_SX,
+  BILLING_INACTIVE_ROW_SX,
+  handleBillingTableArrowNavigation,
+} from '../utils/tableRowNavigation';
 
 import {
   CustomersApi,
@@ -244,6 +249,7 @@ export const GstBillPage: FC<GstBillPageProps> = ({ editBillData, onEditSuccess 
     return [];
   });
   const [selectedRowId, setSelectedRowId] = useState<string | null>(null);
+  const rowInputRefs = useRef<Record<string, HTMLInputElement | null>>({});
 
   // 6. Amount Info State (Right Panel)
   const [taxType, setTaxType] = useState<'CGST_SGST' | 'IGST'>(() => (initialDraft?.taxType as any) || 'IGST');
@@ -2777,12 +2783,13 @@ export const GstBillPage: FC<GstBillPageProps> = ({ editBillData, onEditSuccess 
                         {productRows.map((row, idx) => (
                           <TableRow
                             key={row.id}
-                            onClick={() => setSelectedRowId(row.id)}
-                            sx={{
-                              bgcolor: selectedRowId === row.id ? '#EFF6FF' : 'transparent',
-                              '&:hover': { bgcolor: selectedRowId === row.id ? '#EFF6FF' : '#F1F7FD' },
-                              '& td': { borderBottom: '1px solid #E2E8F0', py: 0.3 },
+                            onClick={(e) => {
+                              setSelectedRowId(row.id);
+                              if ((e.target as HTMLElement)?.tagName !== 'INPUT') {
+                                rowInputRefs.current[`${row.id}:particular`]?.focus();
+                              }
                             }}
+                            sx={selectedRowId === row.id ? BILLING_ACTIVE_ROW_SX : BILLING_INACTIVE_ROW_SX}
                           >
                             <TableCell sx={{ textAlign: 'center', fontSize: '12px', fontWeight: 600 }}>
                               {idx + 1}
@@ -2791,8 +2798,11 @@ export const GstBillPage: FC<GstBillPageProps> = ({ editBillData, onEditSuccess 
                             {/* Code input */}
                             <TableCell sx={{ textAlign: 'center', p: 0.4 }}>
                               <input
+                                ref={(el) => { rowInputRefs.current[`${row.id}:code`] = el; }}
                                 type="text"
                                 value={row.code || ''}
+                                onFocus={() => setSelectedRowId(row.id)}
+                                onKeyDown={(e) => handleBillingTableArrowNavigation(e, idx, 'code', productRows, rowInputRefs, setSelectedRowId)}
                                 onChange={(e) => handleRowChange(row.id, 'code', e.target.value)}
                                 placeholder="Code"
                                 style={{
@@ -2811,8 +2821,11 @@ export const GstBillPage: FC<GstBillPageProps> = ({ editBillData, onEditSuccess 
                             {/* Particulars input */}
                             <TableCell sx={{ p: 0.4 }}>
                               <input
+                                ref={(el) => { rowInputRefs.current[`${row.id}:particular`] = el; }}
                                 type="text"
                                 value={row.particular}
+                                onFocus={() => setSelectedRowId(row.id)}
+                                onKeyDown={(e) => handleBillingTableArrowNavigation(e, idx, 'particular', productRows, rowInputRefs, setSelectedRowId)}
                                 onChange={(e) => handleRowChange(row.id, 'particular', e.target.value)}
                                 placeholder="Enter product name..."
                                 style={{
@@ -2830,8 +2843,11 @@ export const GstBillPage: FC<GstBillPageProps> = ({ editBillData, onEditSuccess 
                             {/* Qty */}
                             <TableCell sx={{ textAlign: 'center', p: 0.4 }}>
                               <input
+                                ref={(el) => { rowInputRefs.current[`${row.id}:quantity`] = el; }}
                                 type="number"
                                 value={row.quantity}
+                                onFocus={() => setSelectedRowId(row.id)}
+                                onKeyDown={(e) => handleBillingTableArrowNavigation(e, idx, 'quantity', productRows, rowInputRefs, setSelectedRowId)}
                                 onChange={(e) => handleRowChange(row.id, 'quantity', e.target.value)}
                                 onWheel={(e) => (e.target as HTMLElement).blur()}
                                 style={{
@@ -2850,9 +2866,12 @@ export const GstBillPage: FC<GstBillPageProps> = ({ editBillData, onEditSuccess 
                             {/* Pcs */}
                             <TableCell sx={{ textAlign: 'center', p: 0.4 }}>
                               <input
+                                ref={(el) => { rowInputRefs.current[`${row.id}:pcs`] = el; }}
                                 type="number"
                                 min="0"
                                 value={row.pcs ?? '0'}
+                                onFocus={() => setSelectedRowId(row.id)}
+                                onKeyDown={(e) => handleBillingTableArrowNavigation(e, idx, 'pcs', productRows, rowInputRefs, setSelectedRowId)}
                                 onChange={(e) => handleRowChange(row.id, 'pcs', e.target.value)}
                                 onWheel={(e) => (e.target as HTMLElement).blur()}
                                 style={{
@@ -2871,8 +2890,11 @@ export const GstBillPage: FC<GstBillPageProps> = ({ editBillData, onEditSuccess 
                             {/* Unit */}
                             <TableCell sx={{ textAlign: 'center', p: 0.4 }}>
                               <input
+                                ref={(el) => { rowInputRefs.current[`${row.id}:unit`] = el; }}
                                 type="text"
                                 value={row.unit}
+                                onFocus={() => setSelectedRowId(row.id)}
+                                onKeyDown={(e) => handleBillingTableArrowNavigation(e, idx, 'unit', productRows, rowInputRefs, setSelectedRowId)}
                                 onChange={(e) => handleRowChange(row.id, 'unit', e.target.value)}
                                 style={{
                                   width: '100%',
@@ -2889,8 +2911,11 @@ export const GstBillPage: FC<GstBillPageProps> = ({ editBillData, onEditSuccess 
                             {/* Rate */}
                             <TableCell sx={{ textAlign: 'right', p: 0.4 }}>
                               <input
+                                ref={(el) => { rowInputRefs.current[`${row.id}:rate`] = el; }}
                                 type="number"
                                 value={row.rate}
+                                onFocus={() => setSelectedRowId(row.id)}
+                                onKeyDown={(e) => handleBillingTableArrowNavigation(e, idx, 'rate', productRows, rowInputRefs, setSelectedRowId)}
                                 onChange={(e) => handleRowChange(row.id, 'rate', e.target.value)}
                                 onWheel={(e) => (e.target as HTMLElement).blur()}
                                 style={{
@@ -3356,20 +3381,22 @@ export const GstBillPage: FC<GstBillPageProps> = ({ editBillData, onEditSuccess 
                       <TableCell sx={{ bgcolor: '#DCE7F5', fontWeight: 700 }}>Despatched To</TableCell>
                       <TableCell sx={{ bgcolor: '#DCE7F5', fontWeight: 700, textAlign: 'center', width: '90px' }}>Tax Type</TableCell>
                       <TableCell sx={{ bgcolor: '#DCE7F5', fontWeight: 700, textAlign: 'right', width: '110px' }}>Sub Total</TableCell>
-                      <TableCell sx={{ bgcolor: '#DCE7F5', fontWeight: 700, textAlign: 'right', width: '120px' }}>Net Amount</TableCell>
+                      <TableCell sx={{ bgcolor: '#DCE7F5', fontWeight: 700, textAlign: 'right', width: '115px' }}>Net Amount</TableCell>
+                      <TableCell sx={{ bgcolor: '#DCE7F5', fontWeight: 700, textAlign: 'right', width: '105px' }}>Paid (₹)</TableCell>
+                      <TableCell sx={{ bgcolor: '#DCE7F5', fontWeight: 700, textAlign: 'right', width: '110px' }}>Balance (₹)</TableCell>
                       <TableCell sx={{ bgcolor: '#DCE7F5', fontWeight: 700, textAlign: 'center', width: '130px' }}>Actions</TableCell>
                     </TableRow>
                   </TableHead>
                   <TableBody>
                     {loadingHistory ? (
                       <TableRow>
-                        <TableCell colSpan={9} sx={{ textAlign: 'center', py: 4 }}>
+                        <TableCell colSpan={11} sx={{ textAlign: 'center', py: 4 }}>
                           <CircularProgress size={24} />
                         </TableCell>
                       </TableRow>
                     ) : historyList.length === 0 ? (
                       <TableRow>
-                        <TableCell colSpan={9} sx={{ textAlign: 'center', py: 4, color: '#64748B' }}>
+                        <TableCell colSpan={11} sx={{ textAlign: 'center', py: 4, color: '#64748B' }}>
                           No GST invoices saved yet.
                         </TableCell>
                       </TableRow>
@@ -3385,7 +3412,11 @@ export const GstBillPage: FC<GstBillPageProps> = ({ editBillData, onEditSuccess 
                             (b.date && String(b.date).toLowerCase().includes(t))
                           );
                         })
-                        .map((b, idx) => (
+                        .map((b, idx) => {
+                          const netAmt = parseFloat(String(b.netAmount || b.total || 0).replace(/,/g, '')) || 0;
+                          const paidAmt = Math.max(0, parseFloat(String(b.paidAmount || 0).replace(/,/g, '')) || 0);
+                          const balanceAmt = Math.max(0, netAmt - paidAmt);
+                          return (
                           <TableRow key={b._id || b.billNo || idx} hover sx={{ '& td': { py: 0.6 } }}>
                             <TableCell sx={{ textAlign: 'center', fontSize: '12px' }}>{idx + 1}</TableCell>
                             <TableCell sx={{ fontWeight: 700, color: '#1E40AF', fontSize: '12.5px' }}>
@@ -3398,10 +3429,16 @@ export const GstBillPage: FC<GstBillPageProps> = ({ editBillData, onEditSuccess 
                               {b.taxType || 'IGST'}
                             </TableCell>
                             <TableCell sx={{ textAlign: 'right', fontSize: '12.5px' }}>
-                              ₹{parseFloat(String(b.subTotal || b.amount || 0)).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                              ₹{parseFloat(String(b.subTotal || b.amount || 0).replace(/,/g, '') || '0').toLocaleString('en-IN', { minimumFractionDigits: 2 })}
                             </TableCell>
                             <TableCell sx={{ textAlign: 'right', fontWeight: 800, fontSize: '13px', color: '#741748' }}>
-                              ₹{parseFloat(String(b.netAmount || b.total || 0)).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                              ₹{netAmt.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                            </TableCell>
+                            <TableCell sx={{ textAlign: 'right', fontWeight: 700, fontSize: '12.5px', color: '#15803D' }}>
+                              ₹{paidAmt.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                            </TableCell>
+                            <TableCell sx={{ textAlign: 'right', fontWeight: 800, fontSize: '12.5px', color: balanceAmt > 0.01 ? '#DC2626' : '#15803D' }}>
+                              ₹{balanceAmt.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
                             </TableCell>
                             <TableCell sx={{ textAlign: 'center' }}>
                               <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 0.5 }}>
@@ -3483,7 +3520,8 @@ export const GstBillPage: FC<GstBillPageProps> = ({ editBillData, onEditSuccess 
                               </Box>
                             </TableCell>
                           </TableRow>
-                        ))
+                          );
+                        })
                     )}
                   </TableBody>
                 </Table>

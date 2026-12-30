@@ -43,6 +43,11 @@ import {
   type WholesaleCustomerRecord,
 } from '../services/api';
 import { WholesaleCustomerFormModal } from './wholesale/WholesaleCustomerFormModal';
+import {
+  BILLING_ACTIVE_ROW_SX,
+  BILLING_INACTIVE_ROW_SX,
+  handleBillingTableArrowNavigation,
+} from '../utils/tableRowNavigation';
 import { getBalanceMeta } from './wholesale/wholesaleFormatters';
 import { getModulePrintSettings } from '../utils/modulePrintSettings';
 import { ModulePrintSettingsDialog } from './ModulePrintSettingsDialog';
@@ -385,6 +390,8 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
     }
     return [];
   });
+  const [selectedRowId, setSelectedRowId] = useState<string | null>(null);
+  const rowInputRefs = useRef<Record<string, HTMLInputElement | null>>({});
 
   // 5. Payment Info Right Box State
   const [discountPercent, setDiscountPercent] = useState<string>(() => initialDraft?.discountPercent || '0');
@@ -4099,10 +4106,13 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
                     {productRows.map((row, idx) => (
                       <TableRow
                         key={row.id}
-                        sx={{
-                          '&:hover': { bgcolor: '#F1F7FD' },
-                          '& td': { borderBottom: '1px solid #E2E8F0', py: 0.4 },
+                        onClick={(e) => {
+                          setSelectedRowId(row.id);
+                          if ((e.target as HTMLElement)?.tagName !== 'INPUT') {
+                            rowInputRefs.current[`${row.id}:particular`]?.focus();
+                          }
                         }}
+                        sx={selectedRowId === row.id ? BILLING_ACTIVE_ROW_SX : BILLING_INACTIVE_ROW_SX}
                       >
                         {/* S.No */}
                         <TableCell sx={{ textAlign: 'center', fontSize: '12px', fontWeight: 600 }}>
@@ -4112,8 +4122,11 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
                         {/* Product Name */}
                         <TableCell sx={{ p: 0.5 }}>
                           <input
+                            ref={(el) => { rowInputRefs.current[`${row.id}:particular`] = el; }}
                             type="text"
                             value={row.particular}
+                            onFocus={() => setSelectedRowId(row.id)}
+                            onKeyDown={(e) => handleBillingTableArrowNavigation(e, idx, 'particular', productRows, rowInputRefs, setSelectedRowId)}
                             onChange={(e) => handleRowChange(row.id, 'particular', e.target.value)}
                             placeholder="Enter item name..."
                             style={{
@@ -4131,8 +4144,11 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
                         {/* Content */}
                         <TableCell sx={{ p: 0.5 }}>
                           <input
+                            ref={(el) => { rowInputRefs.current[`${row.id}:pktUnit`] = el; }}
                             type="text"
                             value={row.pktUnit}
+                            onFocus={() => setSelectedRowId(row.id)}
+                            onKeyDown={(e) => handleBillingTableArrowNavigation(e, idx, 'pktUnit', productRows, rowInputRefs, setSelectedRowId)}
                             onChange={(e) => handleRowChange(row.id, 'pktUnit', e.target.value)}
                             style={{
                               width: '100%',
@@ -4150,9 +4166,12 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
                             {/* No. of Cases */}
                             <TableCell sx={{ textAlign: 'center', p: 0.5 }}>
                               <input
+                                ref={(el) => { rowInputRefs.current[`${row.id}:quantity`] = el; }}
                                 type="number"
                                 min="1"
                                 value={row.quantity}
+                                onFocus={() => setSelectedRowId(row.id)}
+                                onKeyDown={(e) => handleBillingTableArrowNavigation(e, idx, 'quantity', productRows, rowInputRefs, setSelectedRowId)}
                                 onChange={(e) => handleRowChange(row.id, 'quantity', e.target.value)}
                                 onWheel={(e) => (e.target as HTMLElement).blur()}
                                 style={{
@@ -4171,9 +4190,12 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
                             {/* Total Pcs in Case */}
                             <TableCell sx={{ textAlign: 'center', p: 0.5 }}>
                               <input
+                                ref={(el) => { rowInputRefs.current[`${row.id}:pcs`] = el; }}
                                 type="number"
                                 min="0"
                                 value={row.pcs ?? '0'}
+                                onFocus={() => setSelectedRowId(row.id)}
+                                onKeyDown={(e) => handleBillingTableArrowNavigation(e, idx, 'pcs', productRows, rowInputRefs, setSelectedRowId)}
                                 onChange={(e) => handleRowChange(row.id, 'pcs', e.target.value)}
                                 onWheel={(e) => (e.target as HTMLElement).blur()}
                                 style={{
@@ -4192,8 +4214,11 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
                             {/* Pcs Value (Rs.) */}
                             <TableCell sx={{ textAlign: 'right', p: 0.5 }}>
                               <input
+                                ref={(el) => { rowInputRefs.current[`${row.id}:rate`] = el; }}
                                 type="number"
                                 value={row.rate}
+                                onFocus={() => setSelectedRowId(row.id)}
+                                onKeyDown={(e) => handleBillingTableArrowNavigation(e, idx, 'rate', productRows, rowInputRefs, setSelectedRowId)}
                                 onChange={(e) => handleRowChange(row.id, 'rate', e.target.value)}
                                 onWheel={(e) => (e.target as HTMLElement).blur()}
                                 style={{
@@ -4214,8 +4239,11 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
                             {/* Rate */}
                             <TableCell sx={{ textAlign: 'right', p: 0.5 }}>
                               <input
+                                ref={(el) => { rowInputRefs.current[`${row.id}:rate`] = el; }}
                                 type="number"
                                 value={row.rate}
+                                onFocus={() => setSelectedRowId(row.id)}
+                                onKeyDown={(e) => handleBillingTableArrowNavigation(e, idx, 'rate', productRows, rowInputRefs, setSelectedRowId)}
                                 onChange={(e) => handleRowChange(row.id, 'rate', e.target.value)}
                                 onWheel={(e) => (e.target as HTMLElement).blur()}
                                 style={{
@@ -4234,9 +4262,12 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
                             {/* Qty */}
                             <TableCell sx={{ textAlign: 'center', p: 0.5 }}>
                               <input
+                                ref={(el) => { rowInputRefs.current[`${row.id}:quantity`] = el; }}
                                 type="number"
                                 min="1"
                                 value={row.quantity}
+                                onFocus={() => setSelectedRowId(row.id)}
+                                onKeyDown={(e) => handleBillingTableArrowNavigation(e, idx, 'quantity', productRows, rowInputRefs, setSelectedRowId)}
                                 onChange={(e) => handleRowChange(row.id, 'quantity', e.target.value)}
                                 onWheel={(e) => (e.target as HTMLElement).blur()}
                                 style={{
@@ -4255,9 +4286,12 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
                             {/* Pcs */}
                             <TableCell sx={{ textAlign: 'center', p: 0.5 }}>
                               <input
+                                ref={(el) => { rowInputRefs.current[`${row.id}:pcs`] = el; }}
                                 type="number"
                                 min="0"
                                 value={row.pcs ?? '0'}
+                                onFocus={() => setSelectedRowId(row.id)}
+                                onKeyDown={(e) => handleBillingTableArrowNavigation(e, idx, 'pcs', productRows, rowInputRefs, setSelectedRowId)}
                                 onChange={(e) => handleRowChange(row.id, 'pcs', e.target.value)}
                                 onWheel={(e) => (e.target as HTMLElement).blur()}
                                 style={{
@@ -4900,20 +4934,22 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
                       <TableCell sx={{ bgcolor: '#DCE7F5', fontWeight: 700, width: '120px' }}>Mobile</TableCell>
                       <TableCell sx={{ bgcolor: '#DCE7F5', fontWeight: 700 }}>Address / City</TableCell>
                       <TableCell sx={{ bgcolor: '#DCE7F5', fontWeight: 700, textAlign: 'center', width: '80px' }}>Items</TableCell>
-                      <TableCell sx={{ bgcolor: '#DCE7F5', fontWeight: 700, textAlign: 'right', width: '125px' }}>Net Amount</TableCell>
+                      <TableCell sx={{ bgcolor: '#DCE7F5', fontWeight: 700, textAlign: 'right', width: '115px' }}>Net Amount</TableCell>
+                      <TableCell sx={{ bgcolor: '#DCE7F5', fontWeight: 700, textAlign: 'right', width: '105px' }}>Paid (₹)</TableCell>
+                      <TableCell sx={{ bgcolor: '#DCE7F5', fontWeight: 700, textAlign: 'right', width: '110px' }}>Balance (₹)</TableCell>
                       <TableCell sx={{ bgcolor: '#DCE7F5', fontWeight: 700, textAlign: 'center', width: '125px' }}>Actions</TableCell>
                     </TableRow>
                   </TableHead>
                   <TableBody>
                     {loadingHistory ? (
                       <TableRow>
-                        <TableCell colSpan={9} sx={{ textAlign: 'center', py: 4 }}>
+                        <TableCell colSpan={11} sx={{ textAlign: 'center', py: 4 }}>
                           <CircularProgress size={24} />
                         </TableCell>
                       </TableRow>
                     ) : historyList.length === 0 ? (
                       <TableRow>
-                        <TableCell colSpan={9} sx={{ textAlign: 'center', py: 4, color: '#64748B' }}>
+                        <TableCell colSpan={11} sx={{ textAlign: 'center', py: 4, color: '#64748B' }}>
                           No {isWholesale ? 'wholesale' : isQuotation ? 'quotation' : 'estimate'} bills saved yet for {selectedYear}.
                         </TableCell>
                       </TableRow>
@@ -4932,6 +4968,8 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
                         })
                         .map((b, idx) => {
                           const netAmt = parseFloat(String(b.netAmount || b.total || b.amount || 0).replace(/,/g, '')) || 0;
+                          const paidAmt = Math.max(0, parseFloat(String(b.paidAmount || 0).replace(/,/g, '')) || 0);
+                          const balanceAmt = Math.max(0, netAmt - paidAmt);
                           const prodCount = Array.isArray(b.products) ? b.products.length : 0;
                           return (
                             <TableRow key={b._id || b.billNo || idx} hover sx={{ '& td': { py: 0.6 } }}>
@@ -4952,8 +4990,14 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
                               <TableCell sx={{ textAlign: 'center', fontSize: '12px', fontWeight: 600 }}>
                                 {prodCount}
                               </TableCell>
-                              <TableCell sx={{ textAlign: 'right', fontWeight: 800, fontSize: '13px', color: '#166534' }}>
+                              <TableCell sx={{ textAlign: 'right', fontWeight: 800, fontSize: '13px', color: '#1E40AF' }}>
                                 ₹{netAmt.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                              </TableCell>
+                              <TableCell sx={{ textAlign: 'right', fontWeight: 700, fontSize: '12.5px', color: '#15803D' }}>
+                                ₹{paidAmt.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                              </TableCell>
+                              <TableCell sx={{ textAlign: 'right', fontWeight: 800, fontSize: '12.5px', color: balanceAmt > 0.01 ? '#DC2626' : '#15803D' }}>
+                                ₹{balanceAmt.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
                               </TableCell>
                               <TableCell sx={{ textAlign: 'center' }}>
                                 <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 0.5 }}>

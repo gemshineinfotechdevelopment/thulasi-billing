@@ -250,10 +250,10 @@ export const AnalyticsReportView: FC = () => {
     let paidTotal = 0;
 
     for (const b of filteredBills) {
-      const amt = parseFloat(String(b.total || b.netAmount || b.amount || '0').replace(/,/g, '')) || 0;
+      const amt = parseFloat(String(b.netAmount || b.total || b.amount || '0').replace(/,/g, '')) || 0;
       const disc = parseFloat(String(b.discount || '0').replace(/,/g, '')) || 0;
       const pack = parseFloat(String(b.packing || '0').replace(/,/g, '')) || 0;
-      const paid = parseFloat(String(b.paidAmount || '0').replace(/,/g, '')) || 0;
+      const paid = Math.max(0, parseFloat(String(b.paidAmount || '0').replace(/,/g, '')) || 0);
       totalDiscount += disc;
       totalPacking += pack;
       paidTotal += b.paymentStatus === 'PAID' && paid === 0 ? amt : paid;
@@ -326,6 +326,7 @@ export const AnalyticsReportView: FC = () => {
       totalDiscount,
       totalPacking,
       paidTotal,
+      balanceTotal: Math.max(0, totalSales - paidTotal),
       purchaseCount,
       purchaseTotal,
       cashIn,
@@ -352,6 +353,8 @@ export const AnalyticsReportView: FC = () => {
       wholesale: number;
       gst: number;
       totalSales: number;
+      paid: number;
+      balance: number;
       billCount: number;
       purchase: number;
       cashIn: number;
@@ -393,6 +396,8 @@ export const AnalyticsReportView: FC = () => {
           wholesale: 0,
           gst: 0,
           totalSales: 0,
+          paid: 0,
+          balance: 0,
           billCount: 0,
           purchase: 0,
           cashIn: 0,
@@ -421,7 +426,10 @@ export const AnalyticsReportView: FC = () => {
       const dt = parseLocalDate(b.date, b.createdAt);
       if (!dt) continue;
       const bucket = ensureBucket(dt);
-      const amt = parseFloat(String(b.total || b.netAmount || b.amount || '0').replace(/,/g, '')) || 0;
+      const amt = parseFloat(String(b.netAmount || b.total || b.amount || '0').replace(/,/g, '')) || 0;
+      const rawPaid = Math.max(0, parseFloat(String(b.paidAmount || '0').replace(/,/g, '')) || 0);
+      const paidAmt = b.paymentStatus === 'PAID' && rawPaid === 0 ? amt : rawPaid;
+      const balAmt = Math.max(0, amt - paidAmt);
       const bType = String(b.billType || '').toUpperCase();
       if (bType === 'GST' || String(b.billNo || '').toUpperCase().startsWith('GST')) {
         bucket.gst += amt;
@@ -431,6 +439,8 @@ export const AnalyticsReportView: FC = () => {
         bucket.estimate += amt;
       }
       bucket.totalSales += amt;
+      bucket.paid += paidAmt;
+      bucket.balance += balAmt;
       bucket.billCount += 1;
     }
 
@@ -455,14 +465,19 @@ export const AnalyticsReportView: FC = () => {
 
   // Top Customers & Top Products for Selected Period
   const topCustomers = useMemo(() => {
-    const map = new Map<string, { name: string; bills: number; total: number }>();
+    const map = new Map<string, { name: string; bills: number; total: number; paid: number; balance: number }>();
     for (const b of filteredBills) {
       const name = String(b.customerName || 'Cash Customer').trim();
       const key = name.toLowerCase();
-      const amt = parseFloat(String(b.total || b.netAmount || b.amount || '0').replace(/,/g, '')) || 0;
-      const prev = map.get(key) || { name, bills: 0, total: 0 };
+      const amt = parseFloat(String(b.netAmount || b.total || b.amount || '0').replace(/,/g, '')) || 0;
+      const rawPaid = Math.max(0, parseFloat(String(b.paidAmount || '0').replace(/,/g, '')) || 0);
+      const paidAmt = b.paymentStatus === 'PAID' && rawPaid === 0 ? amt : rawPaid;
+      const balAmt = Math.max(0, amt - paidAmt);
+      const prev = map.get(key) || { name, bills: 0, total: 0, paid: 0, balance: 0 };
       prev.bills += 1;
       prev.total += amt;
+      prev.paid += paidAmt;
+      prev.balance += balAmt;
       map.set(key, prev);
     }
     return Array.from(map.values()).sort((a, b) => b.total - a.total).slice(0, 10);
@@ -510,7 +525,7 @@ export const AnalyticsReportView: FC = () => {
     const lines: string[] = [];
     lines.push([`"THULASI CRACKERS - ANALYTICS REPORT"`, `"${activePeriodDescription}"`].join(','));
     lines.push('');
-    lines.push(['"Period"', '"Bills"', '"Estimate (Rs.)"', '"Wholesale (Rs.)"', '"Sales Invoice GST (Rs.)"', '"Total Sales (Rs.)"', '"Purchase (Rs.)"', '"Cash In (Rs.)"', '"Cash Out (Rs.)"', '"Journal (Rs.)"'].join(','));
+    lines.push(['"Period"', '"Bills"', '"Estimate (Rs.)"', '"Wholesale (Rs.)"', '"Sales Invoice GST (Rs.)"', '"Total Sales (Rs.)"', '"Paid (Rs.)"', '"Balance (Rs.)"', '"Purchase (Rs.)"', '"Cash In (Rs.)"', '"Cash Out (Rs.)"', '"Journal (Rs.)"'].join(','));
 
     breakdownRows.forEach((r) => {
       lines.push(
@@ -521,6 +536,8 @@ export const AnalyticsReportView: FC = () => {
           r.wholesale.toFixed(2),
           r.gst.toFixed(2),
           r.totalSales.toFixed(2),
+          r.paid.toFixed(2),
+          r.balance.toFixed(2),
           r.purchase.toFixed(2),
           r.cashIn.toFixed(2),
           r.cashOut.toFixed(2),
@@ -537,6 +554,8 @@ export const AnalyticsReportView: FC = () => {
         metrics.wholesaleTotal.toFixed(2),
         metrics.gstTotal.toFixed(2),
         metrics.totalSales.toFixed(2),
+        metrics.paidTotal.toFixed(2),
+        metrics.balanceTotal.toFixed(2),
         metrics.purchaseTotal.toFixed(2),
         metrics.cashIn.toFixed(2),
         metrics.cashOut.toFixed(2),
@@ -756,6 +775,12 @@ export const AnalyticsReportView: FC = () => {
               <Typography sx={{ fontSize: '11px', color: '#64748B', fontWeight: 600 }}>
                 Est: {formatInr(metrics.estimateTotal)} • Wh: {formatInr(metrics.wholesaleTotal)} • Inv: {formatInr(metrics.gstTotal)}
               </Typography>
+              <Typography sx={{ fontSize: '11px', fontWeight: 800, mt: 0.3, color: '#15803D' }}>
+                Paid: {formatInr(metrics.paidTotal)} •{' '}
+                <Box component="span" sx={{ color: metrics.balanceTotal > 0.01 ? '#DC2626' : '#15803D' }}>
+                  Bal: {formatInr(metrics.balanceTotal)}
+                </Box>
+              </Typography>
             </Box>
 
             <Box sx={{ bgcolor: '#FFFFFF', border: '1px solid #FDE68A', borderLeft: '4px solid #D97706', borderRadius: '4px', p: 1.3 }}>
@@ -831,6 +856,8 @@ export const AnalyticsReportView: FC = () => {
                     <TableCell align="right" sx={{ bgcolor: '#DCE7F5', fontWeight: 700 }}>Wholesale</TableCell>
                     <TableCell align="right" sx={{ bgcolor: '#DCE7F5', fontWeight: 700 }}>Sales Invoice</TableCell>
                     <TableCell align="right" sx={{ bgcolor: '#DCE7F5', fontWeight: 800, color: '#1E3A8A' }}>Total Sales</TableCell>
+                    <TableCell align="right" sx={{ bgcolor: '#DCE7F5', fontWeight: 800, color: '#15803D' }}>Paid</TableCell>
+                    <TableCell align="right" sx={{ bgcolor: '#DCE7F5', fontWeight: 800, color: '#DC2626' }}>Balance</TableCell>
                     <TableCell align="right" sx={{ bgcolor: '#DCE7F5', fontWeight: 700, color: '#B45309' }}>Purchase</TableCell>
                     <TableCell align="right" sx={{ bgcolor: '#DCE7F5', fontWeight: 700, color: '#047857' }}>Cash In</TableCell>
                     <TableCell align="right" sx={{ bgcolor: '#DCE7F5', fontWeight: 700, color: '#6D28D9' }}>Journal</TableCell>
@@ -839,7 +866,7 @@ export const AnalyticsReportView: FC = () => {
                 <TableBody>
                   {breakdownRows.length === 0 ? (
                     <TableRow>
-                      <TableCell colSpan={9} align="center" sx={{ py: 3, color: '#64748B', fontSize: '12.5px' }}>
+                      <TableCell colSpan={11} align="center" sx={{ py: 3, color: '#64748B', fontSize: '12.5px' }}>
                         No records found for {activePeriodDescription}.
                       </TableCell>
                     </TableRow>
@@ -855,6 +882,12 @@ export const AnalyticsReportView: FC = () => {
                           <TableCell align="right" sx={{ fontWeight: 800, fontSize: '12px', color: '#1E3A8A' }}>
                             {formatInr(row.totalSales)}
                           </TableCell>
+                          <TableCell align="right" sx={{ fontWeight: 700, fontSize: '12px', color: '#15803D' }}>
+                            {formatInr(row.paid)}
+                          </TableCell>
+                          <TableCell align="right" sx={{ fontWeight: 800, fontSize: '12px', color: row.balance > 0.01 ? '#DC2626' : '#15803D' }}>
+                            {formatInr(row.balance)}
+                          </TableCell>
                           <TableCell align="right" sx={{ fontSize: '12px', color: '#B45309' }}>{formatInr(row.purchase)}</TableCell>
                           <TableCell align="right" sx={{ fontSize: '12px', color: '#047857' }}>{formatInr(row.cashIn)}</TableCell>
                           <TableCell align="right" sx={{ fontSize: '12px', color: '#6D28D9' }}>{formatInr(row.journal)}</TableCell>
@@ -867,6 +900,8 @@ export const AnalyticsReportView: FC = () => {
                         <TableCell align="right" sx={{ fontWeight: 800 }}>{formatInr(metrics.wholesaleTotal)}</TableCell>
                         <TableCell align="right" sx={{ fontWeight: 800 }}>{formatInr(metrics.gstTotal)}</TableCell>
                         <TableCell align="right" sx={{ fontWeight: 900, color: '#1E3A8A' }}>{formatInr(metrics.totalSales)}</TableCell>
+                        <TableCell align="right" sx={{ fontWeight: 800, color: '#15803D' }}>{formatInr(metrics.paidTotal)}</TableCell>
+                        <TableCell align="right" sx={{ fontWeight: 800, color: metrics.balanceTotal > 0.01 ? '#DC2626' : '#15803D' }}>{formatInr(metrics.balanceTotal)}</TableCell>
                         <TableCell align="right" sx={{ fontWeight: 800, color: '#B45309' }}>{formatInr(metrics.purchaseTotal)}</TableCell>
                         <TableCell align="right" sx={{ fontWeight: 800, color: '#047857' }}>{formatInr(metrics.cashIn)}</TableCell>
                         <TableCell align="right" sx={{ fontWeight: 800, color: '#6D28D9' }}>{formatInr(metrics.journalTotal)}</TableCell>
@@ -895,12 +930,14 @@ export const AnalyticsReportView: FC = () => {
                       <TableCell sx={{ bgcolor: '#DCE7F5', fontWeight: 700 }}>Customer Name</TableCell>
                       <TableCell align="center" sx={{ bgcolor: '#DCE7F5', fontWeight: 700 }}>Bills</TableCell>
                       <TableCell align="right" sx={{ bgcolor: '#DCE7F5', fontWeight: 700 }}>Amount</TableCell>
+                      <TableCell align="right" sx={{ bgcolor: '#DCE7F5', fontWeight: 700, color: '#15803D' }}>Paid</TableCell>
+                      <TableCell align="right" sx={{ bgcolor: '#DCE7F5', fontWeight: 700, color: '#DC2626' }}>Balance</TableCell>
                     </TableRow>
                   </TableHead>
                   <TableBody>
                     {topCustomers.length === 0 ? (
                       <TableRow>
-                        <TableCell colSpan={4} align="center" sx={{ py: 2.5, color: '#64748B' }}>
+                        <TableCell colSpan={6} align="center" sx={{ py: 2.5, color: '#64748B' }}>
                           No customer sales in this period.
                         </TableCell>
                       </TableRow>
@@ -911,6 +948,10 @@ export const AnalyticsReportView: FC = () => {
                           <TableCell sx={{ fontWeight: 700 }}>{c.name}</TableCell>
                           <TableCell align="center">{c.bills}</TableCell>
                           <TableCell align="right" sx={{ fontWeight: 800, color: '#1E40AF' }}>{formatInr(c.total)}</TableCell>
+                          <TableCell align="right" sx={{ fontWeight: 700, color: '#15803D' }}>{formatInr(c.paid)}</TableCell>
+                          <TableCell align="right" sx={{ fontWeight: 800, color: c.balance > 0.01 ? '#DC2626' : '#15803D' }}>
+                            {formatInr(c.balance)}
+                          </TableCell>
                         </TableRow>
                       ))
                     )}
