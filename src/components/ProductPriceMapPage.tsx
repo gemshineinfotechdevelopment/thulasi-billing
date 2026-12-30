@@ -243,11 +243,18 @@ export const ProductPriceMapPage: FC<ProductPriceMapPageProps> = ({
           ? Number(savedRateItem.rate)
           : baseRate;
 
+      const mapQtyVal =
+        savedRateItem?.quantity !== undefined && savedRateItem?.quantity !== null
+          ? Math.max(0, Number(savedRateItem.quantity))
+          : typeof prod.qty === 'number'
+          ? Math.max(0, prod.qty)
+          : 0;
+
       return {
         productId: pId,
         code: prod.slNo,
         productName: pName,
-        quantity: typeof prod.qty === 'number' ? Math.max(0, prod.qty) : 0,
+        quantity: mapQtyVal,
         estimateRate: estVal,
         wholesaleRate: whVal,
       };

@@ -418,16 +418,42 @@ export const InventoryApi = {
       body: JSON.stringify(data),
     }),
   transferStock: (data: {
+    direction?: 'GODOWN_TO_SHOP' | 'SHOP_TO_GODOWN';
+    updateTarget?: 'RETAIL_SALES' | 'PRICE_MAP' | 'BOTH' | 'NONE';
+    targetPriceMapName?: string;
+    year?: number;
+    items?: Array<{
+      productId?: string;
+      productName: string;
+      casesToTransfer: number;
+      pcsToTransfer: number;
+      pcsPerCase?: number;
+    }>;
     productId?: string;
-    productName: string;
-    casesToTransfer: number;
-    pcsPerCase: number;
+    productName?: string;
+    casesToTransfer?: number;
+    pcsToTransfer?: number;
+    pcsPerCase?: number;
   }) =>
     request<{
-      productName: string;
-      godownStock: number;
-      shopStock: number;
-      totalStock: number;
+      productId?: string;
+      productName?: string;
+      godownStock?: number;
+      shopStock?: number;
+      totalStock?: number;
+      casesMoved?: number;
+      pcsMoved?: number;
+      updateTarget?: string;
+      direction?: string;
+      items?: Array<{
+        productId?: string;
+        productName: string;
+        godownStock: number;
+        shopStock: number;
+        totalStock: number;
+        casesMoved: number;
+        pcsMoved: number;
+      }>;
     }>('/inventory/transfer', {
       method: 'POST',
       body: JSON.stringify(data),

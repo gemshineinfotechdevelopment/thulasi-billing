@@ -3,6 +3,7 @@ import { Inventory } from '../models/Inventory';
 import { Product } from '../models/Product';
 import { PurchaseEntry } from '../models/PurchaseEntry';
 import { PurchasePayment } from '../models/PurchasePayment';
+import PriceMap from '../models/PriceMap';
 import { escapeRegex } from '../utils/ledgerUtils';
 
 async function ensureInventoryForProduct(productId?: string, productName?: string) {
@@ -408,56 +409,231 @@ export const updateStockItem = async (req: Request, res: Response, next: NextFun
 
 export const transferGodownToShop = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
   try {
-    const { productId, productName, casesToTransfer, pcsPerCase } = req.body;
-    const casesNum = Math.max(0, Number(casesToTransfer) || 0);
-    const pcsMultiplier = Math.max(1, Number(pcsPerCase) || 1);
+    const {
+      direction = 'GODOWN_TO_SHOP',
+      updateTarget = 'RETAIL_SALES',
+      targetPriceMapName = 'ALL',
+      year,
+      items,
+      productId,
+      productName,
+      casesToTransfer,
+      pcsToTransfer,
+      pcsPerCase,
+    } = req.body;
 
-    if (casesNum <= 0) {
-      res.status(400).json({ success: false, error: 'Cases to transfer must be greater than 0.' });
+    const dir: 'GODOWN_TO_SHOP' | 'SHOP_TO_GODOWN' =
+      direction === 'SHOP_TO_GODOWN' ? 'SHOP_TO_GODOWN' : 'GODOWN_TO_SHOP';
+    const targetMode: 'RETAIL_SALES' | 'PRICE_MAP' | 'BOTH' | 'NONE' =
+      dir === 'SHOP_TO_GODOWN' || updateTarget === 'NONE'
+        ? 'NONE'
+        : updateTarget === 'PRICE_MAP' || updateTarget === 'BOTH'
+        ? updateTarget
+        : 'RETAIL_SALES';
+
+    const rawItems: any[] =
+      Array.isArray(items) && items.length > 0
+        ? items
+        : [
+            {
+              productId,
+              productName,
+              casesToTransfer,
+              pcsToTransfer,
+              pcsPerCase,
+            },
+          ];
+
+    if (rawItems.length === 0) {
+      res.status(400).json({ success: false, error: 'At least one product is required for transfer.' });
       return;
     }
 
-    const validProdId = productId && !String(productId).startsWith('inv-') ? String(productId) : undefined;
-    const { product, inv } = await ensureInventoryForProduct(validProdId, productName);
-    if (!inv) {
-      res.status(404).json({ success: false, error: 'Product inventory record not found.' });
-      return;
-    }
+    // Pre-validate and resolve every item before modifying stock
+    const resolvedItems: Array<{
+      product: any;
+      inv: any;
+      casesNum: number;
+      pcsNum: number;
+      pcsMultiplier: number;
+    }> = [];
 
-    const currentGodown = Number(inv.godownStock) || 0;
-    if (casesNum > currentGodown) {
-      res.status(400).json({
-        success: false,
-        error: `Only ${currentGodown} Case(s) available in Godown for "${inv.productName}".`,
+    for (const raw of rawItems) {
+      const validProdId = raw.productId && !String(raw.productId).startsWith('inv-') ? String(raw.productId) : undefined;
+      const { product, inv } = await ensureInventoryForProduct(validProdId, raw.productName);
+      if (!inv) {
+        res.status(404).json({
+          success: false,
+          error: `Product inventory record not found for "${raw.productName || ''}".`,
+        });
+        return;
+      }
+
+      const casesNum = Math.max(0, Number(raw.casesToTransfer) || 0);
+      const fallbackMult = Math.max(
+        1,
+        Number(raw.pcsPerCase) || Number(product?.pcs) || Number((inv as any).pcsPerCase) || 1
+      );
+      const explicitPcs =
+        raw.pcsToTransfer !== undefined && raw.pcsToTransfer !== null ? Number(raw.pcsToTransfer) : NaN;
+
+      let pcsNum = 0;
+      if (!isNaN(explicitPcs) && explicitPcs > 0) {
+        pcsNum = Math.round(explicitPcs * 100) / 100;
+      } else if (dir === 'GODOWN_TO_SHOP' && casesNum > 0) {
+        pcsNum = Math.round(casesNum * fallbackMult * 100) / 100;
+      }
+
+      if (casesNum <= 0 && pcsNum <= 0) {
+        res.status(400).json({
+          success: false,
+          error: `Enter Cases or Pcs greater than 0 for "${raw.productName || inv.productName}".`,
+        });
+        return;
+      }
+
+      const currentGodown = Number(inv.godownStock) || 0;
+      const currentShop = Number(inv.shopStock) || 0;
+
+      if (dir === 'GODOWN_TO_SHOP' && casesNum > currentGodown) {
+        res.status(400).json({
+          success: false,
+          error: `Only ${currentGodown} Case(s) available in Godown for "${inv.productName}".`,
+        });
+        return;
+      }
+
+      if (dir === 'SHOP_TO_GODOWN' && pcsNum > currentShop) {
+        res.status(400).json({
+          success: false,
+          error: `Only ${currentShop} Pcs available in Shop for "${inv.productName}".`,
+        });
+        return;
+      }
+
+      const computedMult =
+        casesNum > 0 && pcsNum > 0
+          ? Math.max(1, Math.round((pcsNum / casesNum) * 100) / 100)
+          : fallbackMult;
+
+      resolvedItems.push({
+        product,
+        inv,
+        casesNum,
+        pcsNum,
+        pcsMultiplier: computedMult,
       });
-      return;
     }
 
-    const pcsToAdd = Math.round(casesNum * pcsMultiplier * 100) / 100;
-    inv.godownStock = Math.max(0, currentGodown - casesNum);
-    inv.shopStock = (Number(inv.shopStock) || 0) + pcsToAdd;
-    (inv as any).pcsPerCase = pcsMultiplier;
-    const totalAfter = (Number(inv.godownStock) || 0) + (Number(inv.shopStock) || 0);
-    inv.totalStock = totalAfter;
-    inv.stock = totalAfter;
-    await inv.save();
+    const updateRetailSales = targetMode === 'RETAIL_SALES' || targetMode === 'BOTH';
+    const updatePriceMap = targetMode === 'PRICE_MAP' || targetMode === 'BOTH';
 
-    if (product) {
-      product.pcs = pcsMultiplier;
-      product.qty = totalAfter;
-      product.isOutOfStock = totalAfter <= 0;
-      await product.save();
+    let mapsToUpdate: any[] = [];
+    if (updatePriceMap) {
+      const mapFilter: any =
+        targetPriceMapName && String(targetPriceMapName).trim() !== '' && String(targetPriceMapName).toUpperCase() !== 'ALL'
+          ? { name: { $regex: new RegExp(`^${escapeRegex(String(targetPriceMapName).trim())}$`, 'i') } }
+          : {};
+      mapsToUpdate = await PriceMap.find(mapFilter);
     }
 
-    res.status(200).json({
-      success: true,
-      message: `Moved ${casesNum} Case(s) (${pcsToAdd} Pcs) from Godown to Shop.`,
-      data: {
+    const results: any[] = [];
+
+    for (const entry of resolvedItems) {
+      const { inv, casesNum, pcsNum, pcsMultiplier } = entry;
+      let product = entry.product;
+
+      if (dir === 'GODOWN_TO_SHOP') {
+        inv.godownStock = Math.max(0, (Number(inv.godownStock) || 0) - casesNum);
+        inv.shopStock = (Number(inv.shopStock) || 0) + pcsNum;
+      } else {
+        inv.shopStock = Math.max(0, (Number(inv.shopStock) || 0) - pcsNum);
+        inv.godownStock = (Number(inv.godownStock) || 0) + casesNum;
+      }
+
+      (inv as any).pcsPerCase = pcsMultiplier;
+      const totalAfter = (Number(inv.godownStock) || 0) + (Number(inv.shopStock) || 0);
+      inv.totalStock = totalAfter;
+      inv.stock = totalAfter;
+      await inv.save();
+
+      if (!product) {
+        const latestProd = await Product.findOne({}).sort({ slNo: -1 }).select('slNo').lean();
+        const nextSlNo = (Number(latestProd?.slNo) || 0) + 1;
+        product = await Product.create({
+          slNo: nextSlNo,
+          sku: inv.sku || String(nextSlNo),
+          name: inv.productName,
+          category: inv.category || 'General',
+          rate: Number(inv.rate) || 0,
+          mrp: Number(inv.mrp) || 0,
+          unit: 'Pcs',
+          qty: updateRetailSales ? Number(inv.shopStock) : 0,
+          pcs: pcsMultiplier,
+          isOutOfStock: updateRetailSales ? Number(inv.shopStock) <= 0 : true,
+          productType: 'Retail',
+          year: Number(year) || Number(inv.year) || new Date().getFullYear(),
+        });
+      } else if (updateRetailSales) {
+        product.pcs = pcsMultiplier;
+        product.qty = Number(inv.shopStock);
+        product.isOutOfStock = Number(inv.shopStock) <= 0;
+        await product.save();
+      }
+
+      if (updatePriceMap && product && mapsToUpdate.length > 0) {
+        const prodIdStr = String(product._id);
+        const cleanNameLower = String(inv.productName || '').trim().toLowerCase();
+        const deltaPcs = dir === 'GODOWN_TO_SHOP' ? pcsNum : -pcsNum;
+
+        for (const pm of mapsToUpdate) {
+          const rates = Array.isArray(pm.rates) ? pm.rates : [];
+          const existingIdx = rates.findIndex(
+            (r: any) =>
+              (r.productId && String(r.productId) === prodIdStr) ||
+              (r.productName && String(r.productName).trim().toLowerCase() === cleanNameLower)
+          );
+          if (existingIdx !== -1) {
+            rates[existingIdx].productId = prodIdStr;
+            rates[existingIdx].quantity = Math.max(0, (Number(rates[existingIdx].quantity) || 0) + deltaPcs);
+          } else if (dir === 'GODOWN_TO_SHOP') {
+            rates.push({
+              productId: prodIdStr,
+              code: product.slNo,
+              productName: inv.productName,
+              quantity: Math.max(0, pcsNum),
+              rate: Number(inv.rate) || Number(product.rate) || 0,
+              estimateRate: Number(inv.rate) || Number(product.rate) || 0,
+              wholesaleRate: Number(inv.rate) || Number(product.rate) || 0,
+            });
+          }
+          rates.sort((a: any, b: any) => Number(a.code) - Number(b.code));
+          pm.rates = rates;
+        }
+      }
+
+      results.push({
+        productId: product ? String(product._id) : undefined,
         productName: inv.productName,
         godownStock: Number(inv.godownStock) || 0,
         shopStock: Number(inv.shopStock) || 0,
         totalStock: totalAfter,
-      },
+        casesMoved: casesNum,
+        pcsMoved: pcsNum,
+      });
+    }
+
+    if (updatePriceMap && mapsToUpdate.length > 0) {
+      await Promise.all(mapsToUpdate.map((pm) => pm.save()));
+    }
+
+    res.status(200).json({
+      success: true,
+      message:
+        dir === 'GODOWN_TO_SHOP'
+          ? `Transferred ${results.length} product(s) from Godown to Shop.`
+          : `Transferred ${results.length} product(s) from Shop to Godown.`,
+      data: results.length === 1 ? { ...results[0], updateTarget: targetMode, direction: dir } : { items: results, updateTarget: targetMode, direction: dir },
     });
   } catch (error) {
     next(error);
