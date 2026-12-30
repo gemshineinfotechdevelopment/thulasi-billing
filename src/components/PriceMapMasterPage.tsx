@@ -254,7 +254,7 @@ export const PriceMapMasterPage: FC<PriceMapMasterPageProps> = ({
       >
         {/* Module Subpage Navigation Dropdown Header */}
         <ProductSubPageHeader
-          currentSubPage="pricemap master"
+          currentSubPage="product-price map"
           onSubPageChange={onSubPageChange}
           year={selectedYear}
           extraRightContent={

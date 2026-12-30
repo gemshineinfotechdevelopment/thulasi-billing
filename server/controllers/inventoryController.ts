@@ -5,6 +5,11 @@ import { PurchaseEntry } from '../models/PurchaseEntry';
 import { PurchasePayment } from '../models/PurchasePayment';
 import PriceMap from '../models/PriceMap';
 import { escapeRegex } from '../utils/ledgerUtils';
+import {
+  syncGodownBulkToPriceMaps,
+  syncGodownToPriceMaps,
+  syncShopStockWithProduct,
+} from '../utils/stockSyncUtils';
 
 async function ensureInventoryForProduct(productId?: string, productName?: string) {
   const cleanName = String(productName || '').trim();
@@ -63,10 +68,36 @@ async function applyStockDelta(
   inv.stock = totalAfter;
   await inv.save();
 
-  if (product) {
-    product.qty = totalAfter;
-    product.isOutOfStock = totalAfter <= 0;
-    await product.save();
+  // Shop stock (Pcs) stays strictly 1:1 with Product - Retail Sales (`Product.qty`)
+  let ensuredProd = product;
+  if (!ensuredProd) {
+    ensuredProd = await syncShopStockWithProduct({
+      productId,
+      productName: inv.productName,
+      sku: inv.sku,
+      category: inv.category,
+      unit: inv.unit,
+      pcs: Number((inv as any).pcsPerCase) || 0,
+      rate: Number(inv.rate) || 0,
+      mrp: Number(inv.mrp) || 0,
+      year: Number(inv.year) || new Date().getFullYear(),
+      shopStock: shopAfter,
+    });
+  } else if (deltaShop !== 0) {
+    ensuredProd.qty = shopAfter;
+    ensuredProd.isOutOfStock = shopAfter <= 0;
+    await ensuredProd.save();
+  }
+
+  // Godown stock (Cases) stays strictly 1:1 with Product - Price Map (`PriceMap.rates[].quantity`)
+  if (deltaGodown !== 0) {
+    await syncGodownToPriceMaps({
+      productId: ensuredProd ? String(ensuredProd._id) : undefined,
+      productName: inv.productName,
+      slNo: Number(ensuredProd?.slNo) || 0,
+      rate: Number(ensuredProd?.rate || inv.rate) || 0,
+      godownStock: godownAfter,
+    });
   }
 
   return { godownBefore, godownAfter, shopBefore, shopAfter, totalAfter, inv };
@@ -83,9 +114,10 @@ export const getInventorySummary = async (req: Request, res: Response, next: Nex
       }
     }
 
-    const [products, inventories] = await Promise.all([
+    const [products, inventories, priceMaps] = await Promise.all([
       Product.find(prodFilter).lean().sort({ slNo: 1, name: 1 }),
       Inventory.find({}).lean(),
+      PriceMap.find({}).lean(),
     ]);
 
     const invMap = new Map<string, any>();
@@ -94,12 +126,23 @@ export const getInventorySummary = async (req: Request, res: Response, next: Nex
       if (key && !invMap.has(key)) invMap.set(key, inv);
     }
 
+    const pmGodownFallbackMap = new Map<string, number>();
+    for (const pm of priceMaps as any[]) {
+      for (const r of pm.rates || []) {
+        const key = String(r.productName || '').trim().toLowerCase();
+        const q = Number(r.quantity);
+        if (key && !isNaN(q) && q > 0 && !pmGodownFallbackMap.has(key)) {
+          pmGodownFallbackMap.set(key, q);
+        }
+      }
+    }
+
     const seenKeys = new Set<string>();
     const rows = products.map((p: any) => {
       const key = String(p.name || '').trim().toLowerCase();
       seenKeys.add(key);
       const inv = invMap.get(key);
-      const godownStock = inv ? Number(inv.godownStock) || 0 : 0;
+      const godownStock = inv ? Number(inv.godownStock) || 0 : (pmGodownFallbackMap.get(key) || 0);
       const shopStock = inv ? Number(inv.shopStock) || 0 : Number(p.qty) || 0;
       const totalStock = godownStock + shopStock;
       return {
@@ -386,10 +429,38 @@ export const updateStockItem = async (req: Request, res: Response, next: NextFun
     inv.stock = totalAfter;
     await inv.save();
 
-    if (product) {
-      product.qty = totalAfter;
-      product.isOutOfStock = totalAfter <= 0;
-      await product.save();
+    // Ensure Product exists & keep Shop stock strictly synced with Retail Sales (`Product.qty`)
+    let ensuredProd = product;
+    if (!ensuredProd) {
+      ensuredProd = await syncShopStockWithProduct({
+        productId: validProdId,
+        productName: inv.productName,
+        sku: inv.sku,
+        category: inv.category,
+        unit: inv.unit,
+        pcs: Number((inv as any).pcsPerCase) || 0,
+        rate: Number(inv.rate) || 0,
+        mrp: Number(inv.mrp) || 0,
+        year: Number(inv.year) || new Date().getFullYear(),
+        shopStock: Number(inv.shopStock) || 0,
+      });
+    } else if (loc === 'Shop') {
+      ensuredProd.qty = Number(inv.shopStock) || 0;
+      ensuredProd.isOutOfStock = ensuredProd.qty <= 0;
+      await ensuredProd.save();
+    } else {
+      await ensuredProd.save();
+    }
+
+    // Keep Godown stock strictly synced with Product - Price Map (`PriceMap.rates[].quantity`)
+    if (loc === 'Godown') {
+      await syncGodownToPriceMaps({
+        productId: ensuredProd ? String(ensuredProd._id) : undefined,
+        productName: inv.productName,
+        slNo: Number(ensuredProd?.slNo) || 0,
+        rate: Number(ensuredProd?.rate || inv.rate) || 0,
+        godownStock: Number(inv.godownStock) || 0,
+      });
     }
 
     res.status(200).json({
@@ -525,17 +596,13 @@ export const transferGodownToShop = async (req: Request, res: Response, next: Ne
       });
     }
 
-    const updateRetailSales = targetMode === 'RETAIL_SALES' || targetMode === 'BOTH';
-    const updatePriceMap = targetMode === 'PRICE_MAP' || targetMode === 'BOTH';
-
-    let mapsToUpdate: any[] = [];
-    if (updatePriceMap) {
-      const mapFilter: any =
-        targetPriceMapName && String(targetPriceMapName).trim() !== '' && String(targetPriceMapName).toUpperCase() !== 'ALL'
-          ? { name: { $regex: new RegExp(`^${escapeRegex(String(targetPriceMapName).trim())}$`, 'i') } }
-          : {};
-      mapsToUpdate = await PriceMap.find(mapFilter);
-    }
+    const godownSyncQueue: Array<{
+      productId?: string;
+      productName: string;
+      slNo?: number;
+      rate?: number;
+      godownStock: number;
+    }> = [];
 
     const results: any[] = [];
 
@@ -557,60 +624,28 @@ export const transferGodownToShop = async (req: Request, res: Response, next: Ne
       inv.stock = totalAfter;
       await inv.save();
 
-      if (!product) {
-        const latestProd = await Product.findOne({}).sort({ slNo: -1 }).select('slNo').lean();
-        const nextSlNo = (Number(latestProd?.slNo) || 0) + 1;
-        product = await Product.create({
-          slNo: nextSlNo,
-          sku: inv.sku || String(nextSlNo),
-          name: inv.productName,
-          category: inv.category || 'General',
-          rate: Number(inv.rate) || 0,
-          mrp: Number(inv.mrp) || 0,
-          unit: 'Pcs',
-          qty: updateRetailSales ? Number(inv.shopStock) : 0,
-          pcs: pcsMultiplier,
-          isOutOfStock: updateRetailSales ? Number(inv.shopStock) <= 0 : true,
-          productType: 'Retail',
-          year: Number(year) || Number(inv.year) || new Date().getFullYear(),
-        });
-      } else if (updateRetailSales) {
-        product.pcs = pcsMultiplier;
-        product.qty = Number(inv.shopStock);
-        product.isOutOfStock = Number(inv.shopStock) <= 0;
-        await product.save();
-      }
+      // Always keep Product - Retail Sales (`Product.qty`) matched to Shop Stock (`inv.shopStock`)
+      product = await syncShopStockWithProduct({
+        productId: product ? String(product._id) : undefined,
+        productName: inv.productName,
+        sku: inv.sku,
+        category: inv.category,
+        unit: inv.unit || 'Box',
+        pcs: pcsMultiplier,
+        rate: Number(inv.rate) || 0,
+        mrp: Number(inv.mrp) || 0,
+        year: Number(year) || Number(inv.year) || new Date().getFullYear(),
+        shopStock: Number(inv.shopStock) || 0,
+      });
 
-      if (updatePriceMap && product && mapsToUpdate.length > 0) {
-        const prodIdStr = String(product._id);
-        const cleanNameLower = String(inv.productName || '').trim().toLowerCase();
-        const deltaPcs = dir === 'GODOWN_TO_SHOP' ? pcsNum : -pcsNum;
-
-        for (const pm of mapsToUpdate) {
-          const rates = Array.isArray(pm.rates) ? pm.rates : [];
-          const existingIdx = rates.findIndex(
-            (r: any) =>
-              (r.productId && String(r.productId) === prodIdStr) ||
-              (r.productName && String(r.productName).trim().toLowerCase() === cleanNameLower)
-          );
-          if (existingIdx !== -1) {
-            rates[existingIdx].productId = prodIdStr;
-            rates[existingIdx].quantity = Math.max(0, (Number(rates[existingIdx].quantity) || 0) + deltaPcs);
-          } else if (dir === 'GODOWN_TO_SHOP') {
-            rates.push({
-              productId: prodIdStr,
-              code: product.slNo,
-              productName: inv.productName,
-              quantity: Math.max(0, pcsNum),
-              rate: Number(inv.rate) || Number(product.rate) || 0,
-              estimateRate: Number(inv.rate) || Number(product.rate) || 0,
-              wholesaleRate: Number(inv.rate) || Number(product.rate) || 0,
-            });
-          }
-          rates.sort((a: any, b: any) => Number(a.code) - Number(b.code));
-          pm.rates = rates;
-        }
-      }
+      // Always keep Product - Price Map matched to Godown Stock (`inv.godownStock`)
+      godownSyncQueue.push({
+        productId: product ? String(product._id) : undefined,
+        productName: inv.productName,
+        slNo: Number(product?.slNo) || 0,
+        rate: Number(product?.rate || inv.rate) || 0,
+        godownStock: Number(inv.godownStock) || 0,
+      });
 
       results.push({
         productId: product ? String(product._id) : undefined,
@@ -623,8 +658,8 @@ export const transferGodownToShop = async (req: Request, res: Response, next: Ne
       });
     }
 
-    if (updatePriceMap && mapsToUpdate.length > 0) {
-      await Promise.all(mapsToUpdate.map((pm) => pm.save()));
+    if (godownSyncQueue.length > 0) {
+      await syncGodownBulkToPriceMaps(godownSyncQueue);
     }
 
     res.status(200).json({

@@ -1,5 +1,4 @@
 export type ProductSubPage =
-  | 'pricemap master'
   | 'product-Retail sales'
   | 'product-price map';
 
@@ -15,15 +14,6 @@ export interface ProductSubPageConfig {
 
 export const PRODUCT_SUB_PAGES: ProductSubPageConfig[] = [
   {
-    id: 'pricemap master',
-    label: 'pricemap master',
-    shortName: 'Price Map',
-    description: 'Price Map list master (Thulasi, MSK, Manjula, Gift, MPS)',
-    color: '#0284C7',
-    badgeBg: '#E0F2FE',
-    badgeText: '#0369A1',
-  },
-  {
     id: 'product-Retail sales',
     label: 'product-Retail sales',
     shortName: 'Retail Sales',
@@ -34,9 +24,9 @@ export const PRODUCT_SUB_PAGES: ProductSubPageConfig[] = [
   },
   {
     id: 'product-price map',
-    label: 'product-price map',
-    shortName: 'Product Price Map',
-    description: 'Product price mapping for retail products (Code, Quantity, Rate)',
+    label: 'product-wholesale',
+    shortName: 'Wholesale',
+    description: 'Wholesale product pricing, Godown Case qty, and rates',
     color: '#EA580C',
     badgeBg: '#FFEDD5',
     badgeText: '#C2410C',

@@ -2,17 +2,12 @@ import React, { type FC } from 'react';
 import {
   Box,
   Typography,
-  Select,
-  MenuItem,
-  FormControl,
   Chip,
   Tooltip,
 } from '@mui/material';
 import Inventory2RoundedIcon from '@mui/icons-material/Inventory2Rounded';
-import PriceChangeRoundedIcon from '@mui/icons-material/PriceChangeRounded';
 import ShoppingCartRoundedIcon from '@mui/icons-material/ShoppingCartRounded';
 import AltRouteRoundedIcon from '@mui/icons-material/AltRouteRounded';
-import ArrowDropDownRoundedIcon from '@mui/icons-material/ArrowDropDownRounded';
 import {
   PRODUCT_SUB_PAGES,
   type ProductSubPage,
@@ -33,8 +28,6 @@ export const ProductSubPageHeader: FC<ProductSubPageHeaderProps> = ({
 }) => {
   const getSubPageIcon = (id: ProductSubPage) => {
     switch (id) {
-      case 'pricemap master':
-        return <PriceChangeRoundedIcon sx={{ fontSize: 16, color: '#0284C7' }} />;
       case 'product-Retail sales':
         return <ShoppingCartRoundedIcon sx={{ fontSize: 16, color: '#16A34A' }} />;
       case 'product-price map':
@@ -42,11 +35,9 @@ export const ProductSubPageHeader: FC<ProductSubPageHeaderProps> = ({
     }
   };
 
-  const currentConfig = PRODUCT_SUB_PAGES.find((p) => p.id === currentSubPage) || PRODUCT_SUB_PAGES[0];
-
   return (
     <Box sx={{ width: '100%', mb: 1 }}>
-      {/* Top Main ERP Header Bar with Dropdown Selector */}
+      {/* Top Main ERP Header Bar */}
       <Box
         sx={{
           background: 'linear-gradient(180deg, #E6F0FA 0%, #D2E4F6 100%)',
@@ -62,94 +53,12 @@ export const ProductSubPageHeader: FC<ProductSubPageHeaderProps> = ({
           boxShadow: '0 1px 3px rgba(0, 0, 0, 0.05)',
         }}
       >
-        {/* Left: Product Master Title + Dropdown */}
-        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, flexWrap: 'wrap' }}>
-          <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.8 }}>
-            <Inventory2RoundedIcon sx={{ fontSize: 20, color: '#1E40AF' }} />
-            <Typography sx={{ fontSize: '13.5px', fontWeight: 800, color: '#0F172A', letterSpacing: '0.01em' }}>
-              PRODUCT MASTER
-            </Typography>
-            <Typography sx={{ fontSize: '13.5px', fontWeight: 600, color: '#64748B' }}>
-              /
-            </Typography>
-          </Box>
-
-          {/* User Requested Subpage Dropdown */}
-          <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.8 }}>
-            <Typography sx={{ fontSize: '12px', fontWeight: 700, color: '#334155' }}>
-              Page / Module:
-            </Typography>
-            <FormControl size="small" sx={{ minWidth: 230 }}>
-              <Select
-                value={currentSubPage}
-                onChange={(e) => onSubPageChange(e.target.value as ProductSubPage)}
-                IconComponent={ArrowDropDownRoundedIcon}
-                sx={{
-                  height: '32px',
-                  bgcolor: '#FFFFFF',
-                  fontSize: '12.5px',
-                  fontWeight: 700,
-                  color: '#0F172A',
-                  borderRadius: '3px',
-                  border: '1px solid #94A3B8',
-                  '& .MuiOutlinedInput-notchedOutline': {
-                    border: 'none',
-                  },
-                  '&:hover': {
-                    borderColor: '#2563EB',
-                    bgcolor: '#F8FAFC',
-                  },
-                  '& .MuiSelect-select': {
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: 0.8,
-                    py: 0.5,
-                  },
-                }}
-              >
-                {PRODUCT_SUB_PAGES.map((page) => (
-                  <MenuItem
-                    key={page.id}
-                    value={page.id}
-                    sx={{
-                      fontSize: '12.5px',
-                      fontWeight: 600,
-                      py: 0.8,
-                      display: 'flex',
-                      alignItems: 'center',
-                      gap: 1,
-                      '&.Mui-selected': {
-                        bgcolor: page.badgeBg,
-                        fontWeight: 800,
-                        color: page.badgeText,
-                      },
-                    }}
-                  >
-                    {getSubPageIcon(page.id)}
-                    <Box>
-                      <Typography sx={{ fontSize: '12.5px', fontWeight: 700 }}>
-                        {page.label}
-                      </Typography>
-                    </Box>
-                  </MenuItem>
-                ))}
-              </Select>
-            </FormControl>
-          </Box>
-
-          {/* Active Badge */}
-          <Chip
-            size="small"
-            label={currentConfig.shortName}
-            sx={{
-              height: '24px',
-              fontSize: '11px',
-              fontWeight: 800,
-              bgcolor: currentConfig.badgeBg,
-              color: currentConfig.badgeText,
-              border: `1px solid ${currentConfig.color}40`,
-            }}
-          />
+        {/* Left: Product Master Title */}
+        <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.8 }}>
+          <Inventory2RoundedIcon sx={{ fontSize: 20, color: '#1E40AF' }} />
+          <Typography sx={{ fontSize: '13.5px', fontWeight: 800, color: '#0F172A', letterSpacing: '0.01em' }}>
+            PRODUCT MASTER
+          </Typography>
         </Box>
 
         {/* Right side: Year indicator & extra actions */}

@@ -17,6 +17,8 @@ export interface RetailProductItem {
   unit: string;
   qty?: number;
   pcs?: number;
+  godownStock?: number;
+  shopStock?: number;
   isOutOfStock?: boolean;
   productType: string;
   hsn?: string;
@@ -85,6 +87,8 @@ export function getNormalizedRetailProducts(rawProducts: any[]): RetailProductIt
       unit,
       qty: typeof p.qty === 'number' && p.qty >= 0 ? p.qty : (p.isOutOfStock ? 0 : 1),
       pcs: typeof p.pcs === 'number' && p.pcs >= 0 ? p.pcs : (Number(p.pcs) || 0),
+      ...(typeof p.godownStock === 'number' ? { godownStock: p.godownStock } : {}),
+      ...(typeof p.shopStock === 'number' ? { shopStock: p.shopStock } : {}),
       isOutOfStock: Boolean(p.isOutOfStock || (typeof p.qty === 'number' && p.qty <= 0)),
       productType: p.productType || 'Retail',
       hsn,
@@ -157,6 +161,8 @@ export function getNormalizedWholesaleProducts(rawProducts: any[]): RetailProduc
       unit,
       qty: typeof p.qty === 'number' && p.qty >= 0 ? p.qty : (p.isOutOfStock ? 0 : 1),
       pcs: typeof p.pcs === 'number' && p.pcs >= 0 ? p.pcs : (Number(p.pcs) || 0),
+      ...(typeof p.godownStock === 'number' ? { godownStock: p.godownStock } : {}),
+      ...(typeof p.shopStock === 'number' ? { shopStock: p.shopStock } : {}),
       isOutOfStock: Boolean(p.isOutOfStock || (typeof p.qty === 'number' && p.qty <= 0)),
       productType: p.productType || 'Wholesale',
       hsn,

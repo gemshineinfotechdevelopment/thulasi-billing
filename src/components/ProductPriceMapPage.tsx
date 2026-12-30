@@ -38,7 +38,7 @@ import { ProductSubPageHeader } from './ProductSubPageHeader';
 import { type ProductSubPage } from '../types/productSubPages';
 import { getActiveBillingYear, YEAR_CHANGE_EVENT } from '../utils/yearContext';
 import { triggerYearRestrictionDialog } from './YearRestrictionDialog';
-import { ProductsApi, type PriceMapRecord, type PriceMapRateItem } from '../services/api';
+import { InventoryApi, ProductsApi, type PriceMapRecord, type PriceMapRateItem } from '../services/api';
 import {
   fetchPriceMaps,
   syncPriceMaps,
@@ -111,6 +111,7 @@ export const ProductPriceMapPage: FC<ProductPriceMapPageProps> = ({
   });
 
   const [retailProducts, setRetailProducts] = useState<any[]>([]);
+  const [godownStockMap, setGodownStockMap] = useState<Record<string, number>>({});
   const [tableRows, setTableRows] = useState<DisplayRetailRow[]>([]);
   const [selectedRowIndex, setSelectedRowIndex] = useState<number>(0);
   const [searchTerm, setSearchTerm] = useState('');
@@ -149,27 +150,58 @@ export const ProductPriceMapPage: FC<ProductPriceMapPageProps> = ({
     severity: 'success',
   });
 
-  // Load Price Maps and Website Retail Products
+  // Load Price Maps, Inventory Godown Stock, and Product Catalog
   const loadAllData = async (year: number) => {
     setLoading(true);
     try {
-      // 1. Fetch Price Maps
-      const mapsData = await fetchPriceMaps(year);
+      const [mapsData, websiteProds, invSummary] = await Promise.all([
+        fetchPriceMaps(year),
+        ProductsApi.getAll(undefined, year).catch(() => []),
+        InventoryApi.getSummary('ALL').catch(() => []),
+      ]);
       setPriceMaps(mapsData);
 
-      // 2. Fetch all products from Product Master
-      const websiteProds = await ProductsApi.getAll(undefined, year);
-      const normalizedProds = (Array.isArray(websiteProds) ? websiteProds : [])
-        .map((p: any, idx: number) => ({
+      const nextGodownMap: Record<string, number> = {};
+      if (Array.isArray(invSummary)) {
+        invSummary.forEach((row: any) => {
+          const k = String(row.productName || '').trim().toLowerCase();
+          if (k) nextGodownMap[k] = Math.max(0, Number(row.godownStock) || 0);
+        });
+      }
+      setGodownStockMap(nextGodownMap);
+
+      const prodMap = new Map<string, any>();
+      (Array.isArray(websiteProds) ? websiteProds : []).forEach((p: any, idx: number) => {
+        const name = String(p.name || '').trim();
+        if (!name) return;
+        prodMap.set(name.toLowerCase(), {
           _id: String(p._id || p.id || `prod-${idx + 1}`),
           id: String(p._id || p.id || `prod-${idx + 1}`),
           slNo: Number(p.slNo) || idx + 1,
-          name: String(p.name || '').trim(),
-          qty: typeof p.qty === 'number' && p.qty >= 0 ? p.qty : 1,
+          name,
+          qty: typeof p.qty === 'number' && p.qty >= 0 ? p.qty : 0,
           rate: typeof p.rate === 'number' ? p.rate : parseFloat(p.rate) || 0,
-        }))
-        .filter((p) => p.name)
-        .sort((a, b) => Number(a.slNo) - Number(b.slNo));
+        });
+      });
+
+      if (Array.isArray(invSummary)) {
+        invSummary.forEach((inv: any, idx: number) => {
+          const name = String(inv.productName || '').trim();
+          const key = name.toLowerCase();
+          if (key && !prodMap.has(key)) {
+            prodMap.set(key, {
+              _id: String(inv.productId || `inv-${idx + 1}`),
+              id: String(inv.productId || `inv-${idx + 1}`),
+              slNo: Number(inv.slNo) || prodMap.size + 1,
+              name,
+              qty: Math.max(0, Number(inv.shopStock) || 0),
+              rate: Number(inv.rate) || 0,
+            });
+          }
+        });
+      }
+
+      const normalizedProds = Array.from(prodMap.values()).sort((a, b) => Number(a.slNo) - Number(b.slNo));
 
       setRetailProducts(normalizedProds);
 
@@ -185,7 +217,7 @@ export const ProductPriceMapPage: FC<ProductPriceMapPageProps> = ({
       if (activeShop !== selectedPriceMap) {
         setSelectedPriceMap(activeShop);
       }
-      buildRowsForPriceMap(activeShop, mapsData, normalizedProds);
+      buildRowsForPriceMap(activeShop, mapsData, normalizedProds, nextGodownMap);
     } catch (err) {
       console.error('Error loading data for ProductPriceMapPage:', err);
     } finally {
@@ -193,17 +225,19 @@ export const ProductPriceMapPage: FC<ProductPriceMapPageProps> = ({
     }
   };
 
-  // Build rows combining Retail products from the website with the selected Shop's rates
+  // Build rows combining catalog products, Godown stock (Cases), and selected Shop's rates
   const buildRowsForPriceMap = (
     mapName: string,
     maps: PriceMapRecord[],
-    prods: any[]
+    prods: any[],
+    godownMapOverride?: Record<string, number>
   ) => {
     if (!mapName) {
       setTableRows([]);
       return;
     }
 
+    const activeGodownMap = godownMapOverride || godownStockMap;
     const currentMap = maps.find((m) => m.name.toLowerCase() === mapName.toLowerCase());
     const existingRatesMap = new Map<string, PriceMapRateItem>();
     const existingRatesById = new Map<string, PriceMapRateItem>();
@@ -243,12 +277,12 @@ export const ProductPriceMapPage: FC<ProductPriceMapPageProps> = ({
           ? Number(savedRateItem.rate)
           : baseRate;
 
-      const mapQtyVal =
-        savedRateItem?.quantity !== undefined && savedRateItem?.quantity !== null
-          ? Math.max(0, Number(savedRateItem.quantity))
-          : typeof prod.qty === 'number'
-          ? Math.max(0, prod.qty)
-          : 0;
+      const hasGodownRecord = Object.prototype.hasOwnProperty.call(activeGodownMap, pKey);
+      const mapQtyVal = hasGodownRecord
+        ? Math.max(0, Number(activeGodownMap[pKey]) || 0)
+        : savedRateItem?.quantity !== undefined && savedRateItem?.quantity !== null
+        ? Math.max(0, Number(savedRateItem.quantity))
+        : 0;
 
       return {
         productId: pId,
@@ -323,49 +357,42 @@ export const ProductPriceMapPage: FC<ProductPriceMapPageProps> = ({
     });
   };
 
-  // Inline Qty change handler + persistence to Product Master & all Price Maps
+  // Inline Qty change handler -> syncs directly to Godown Stock (Cases) & all Price Maps
   const handleInlineQtyCommit = async (row: DisplayRetailRow, rawVal: string) => {
     const newQty = Math.max(0, parseInt(rawVal, 10) || 0);
+    const prevQty = Number(row.quantity ?? 0);
+    if (newQty === prevQty) return;
+
+    const cleanName = row.productName.trim().toLowerCase();
     const matchedProd = retailProducts.find(
       (p) =>
         (row.productId && String(p._id || p.id) === String(row.productId)) ||
-        String(p.name || '').trim().toLowerCase() === row.productName.trim().toLowerCase() ||
+        String(p.name || '').trim().toLowerCase() === cleanName ||
         Number(p.slNo) === Number(row.code)
     );
     const prodId = row.productId || matchedProd?._id || matchedProd?.id || '';
-    const prevQty = Number(matchedProd?.qty ?? row.quantity ?? 0);
-    if (newQty === prevQty) return;
 
-    if (prodId && !String(prodId).startsWith('prod-')) {
-      try {
-        await ProductsApi.update(String(prodId), {
-          qty: newQty,
-          isOutOfStock: newQty <= 0,
-        });
-      } catch (err: any) {
-        setToast({
-          open: true,
-          message: err?.message || 'Failed to update product Qty in Retail Sales',
-          severity: 'error',
-        });
-        return;
-      }
+    try {
+      await InventoryApi.updateStock({
+        productId: prodId && !String(prodId).startsWith('prod-') && !String(prodId).startsWith('inv-') ? String(prodId) : undefined,
+        productName: row.productName,
+        location: 'Godown',
+        stockValue: newQty,
+      });
+    } catch (err: any) {
+      setToast({
+        open: true,
+        message: err?.message || 'Failed to update Godown stock for Price Map',
+        severity: 'error',
+      });
+      return;
     }
 
-    const cleanName = row.productName.trim().toLowerCase();
+    setGodownStockMap((prev) => ({ ...prev, [cleanName]: newQty }));
     setTableRows((prev) =>
       prev.map((r) =>
         r.code === row.code && r.productName === row.productName ? { ...r, quantity: newQty } : r
       )
-    );
-    setRetailProducts((prev) =>
-      prev.map((p) => {
-        const isMatch =
-          (prodId && String(p._id || p.id) === String(prodId)) ||
-          String(p.name || '').trim().toLowerCase() === cleanName ||
-          Number(p.slNo) === Number(row.code);
-        return isMatch ? { ...p, qty: newQty } : p;
-      })
     );
 
     const updatedMaps = priceMaps.map((m) => ({
@@ -379,11 +406,11 @@ export const ProductPriceMapPage: FC<ProductPriceMapPageProps> = ({
       }),
     }));
     setPriceMaps(updatedMaps);
-    await syncPriceMaps(updatedMaps, selectedYear);
+    await syncPriceMaps(updatedMaps, selectedYear, selectedPriceMap);
     window.dispatchEvent(new Event('thulasi_products_updated'));
     setToast({
       open: true,
-      message: `Updated "${row.productName}" Qty to ${newQty} in both Price Map & Retail Sales`,
+      message: `Updated "${row.productName}" to ${newQty} Case in Price Map & Stock Maintenance (Godown)`,
       severity: 'success',
     });
   };
@@ -453,18 +480,34 @@ export const ProductPriceMapPage: FC<ProductPriceMapPageProps> = ({
     const nameChanged = trimmedName !== editingRow.productName.trim();
     const qtyChanged = newQty !== Number(editingRow.quantity);
 
-    if ((nameChanged || qtyChanged) && prodId && !String(prodId).startsWith('prod-')) {
+    if (nameChanged && prodId && !String(prodId).startsWith('prod-') && !String(prodId).startsWith('inv-')) {
       try {
         await ProductsApi.update(String(prodId), {
           name: trimmedName,
-          qty: newQty,
-          isOutOfStock: newQty <= 0,
         });
       } catch (err: any) {
-        console.warn('Could not update product details in backend:', err);
+        console.warn('Could not update product name in backend:', err);
         setToast({
           open: true,
-          message: err?.message || 'Failed to update Product Name / Qty in database',
+          message: err?.message || 'Failed to update Product Name in database',
+          severity: 'error',
+        });
+        return;
+      }
+    }
+
+    if (qtyChanged) {
+      try {
+        await InventoryApi.updateStock({
+          productId: prodId && !String(prodId).startsWith('prod-') && !String(prodId).startsWith('inv-') ? String(prodId) : undefined,
+          productName: trimmedName,
+          location: 'Godown',
+          stockValue: newQty,
+        });
+      } catch (err: any) {
+        setToast({
+          open: true,
+          message: err?.message || 'Failed to update Godown stock in database',
           severity: 'error',
         });
         return;
@@ -485,16 +528,19 @@ export const ProductPriceMapPage: FC<ProductPriceMapPageProps> = ({
       return r;
     });
     setTableRows(updatedTableRows);
+    setGodownStockMap((prev) => ({ ...prev, [trimmedName.toLowerCase()]: newQty }));
 
-    setRetailProducts((prev) =>
-      prev.map((p) => {
-        const isMatch =
-          (prodId && String(p._id || p.id) === String(prodId)) ||
-          String(p.name || '').trim().toLowerCase() === oldNameClean ||
-          Number(p.slNo) === Number(editingRow.code);
-        return isMatch ? { ...p, name: trimmedName, qty: newQty } : p;
-      })
-    );
+    if (nameChanged) {
+      setRetailProducts((prev) =>
+        prev.map((p) => {
+          const isMatch =
+            (prodId && String(p._id || p.id) === String(prodId)) ||
+            String(p.name || '').trim().toLowerCase() === oldNameClean ||
+            Number(p.slNo) === Number(editingRow.code);
+          return isMatch ? { ...p, name: trimmedName } : p;
+        })
+      );
+    }
 
     const updatedMaps = priceMaps.map((m) => {
       const isSelectedShop = selectedPriceMap && m.name.toLowerCase() === selectedPriceMap.toLowerCase();
@@ -521,7 +567,7 @@ export const ProductPriceMapPage: FC<ProductPriceMapPageProps> = ({
 
     setPriceMaps(updatedMaps);
     if (selectedPriceMap) {
-      await syncPriceMaps(updatedMaps, selectedYear);
+      await syncPriceMaps(updatedMaps, selectedYear, selectedPriceMap);
     }
     window.dispatchEvent(new Event('thulasi_products_updated'));
 
@@ -558,13 +604,13 @@ export const ProductPriceMapPage: FC<ProductPriceMapPageProps> = ({
     const qtyNum = Math.max(0, Number(newProductQuantity) || 0);
 
     let newProdId = '';
-    // 1. Persist to catalog in database as 'Both' so it appears in both Estimate and Wholesale billing with exact Qty
+    // 1. Persist to catalog in database with 0 initial Shop Stock, and set Godown Stock (Case) to qtyNum
     try {
       const createdRes = await ProductsApi.create({
         slNo: codeNum,
         name: trimmedName,
-        qty: qtyNum,
-        isOutOfStock: qtyNum <= 0,
+        qty: 0,
+        isOutOfStock: true,
         rate: estRateNum,
         mrp: Math.round(estRateNum * 1.25),
         productType: 'Both',
@@ -573,8 +619,14 @@ export const ProductPriceMapPage: FC<ProductPriceMapPageProps> = ({
         year: selectedYear,
       });
       newProdId = (createdRes as any)?.data?._id || (createdRes as any)?._id || '';
+      await InventoryApi.updateStock({
+        productId: newProdId || undefined,
+        productName: trimmedName,
+        location: 'Godown',
+        stockValue: qtyNum,
+      });
     } catch (e) {
-      console.warn('Could not persist product to main catalog:', e);
+      console.warn('Could not persist product / Godown stock:', e);
     }
 
     const newRow: DisplayRetailRow = {
@@ -588,13 +640,14 @@ export const ProductPriceMapPage: FC<ProductPriceMapPageProps> = ({
 
     const updatedRows = [...tableRows, newRow].sort((a, b) => Number(a.code) - Number(b.code));
     setTableRows(updatedRows);
+    setGodownStockMap((prev) => ({ ...prev, [trimmedName.toLowerCase()]: qtyNum }));
     setRetailProducts((prev) => [
       ...prev,
-      { ...newRow, _id: newProdId, slNo: codeNum, name: trimmedName, qty: qtyNum, rate: estRateNum },
+      { ...newRow, _id: newProdId, slNo: codeNum, name: trimmedName, qty: 0, rate: estRateNum },
     ]);
     setOpenAddProductDialog(false);
 
-    // 2. Add to ALL price maps with initial Estimate & Wholesale rates
+    // 2. Add to ALL price maps with Godown Case qty & initial Estimate & Wholesale rates
     const newRateItem: PriceMapRateItem = {
       productId: newProdId,
       code: codeNum,
@@ -616,12 +669,12 @@ export const ProductPriceMapPage: FC<ProductPriceMapPageProps> = ({
     });
 
     setPriceMaps(updatedMaps);
-    await syncPriceMaps(updatedMaps, selectedYear);
+    await syncPriceMaps(updatedMaps, selectedYear, selectedPriceMap);
     window.dispatchEvent(new Event('thulasi_products_updated'));
 
     setToast({
       open: true,
-      message: `Product "${trimmedName}" (Qty: ${qtyNum}) added to Retail Sales and all Price Maps!`,
+      message: `Product "${trimmedName}" (${qtyNum} Case) added to Price Map & Stock Maintenance (Godown)!`,
       severity: 'success',
     });
   };
@@ -726,7 +779,7 @@ export const ProductPriceMapPage: FC<ProductPriceMapPageProps> = ({
       }
 
       setPriceMaps(updatedMaps);
-      await syncPriceMaps(updatedMaps, selectedYear);
+      await syncPriceMaps(updatedMaps, selectedYear, selectedPriceMap);
       window.dispatchEvent(new Event('thulasi_products_updated'));
 
       setToast({
@@ -762,15 +815,20 @@ export const ProductPriceMapPage: FC<ProductPriceMapPageProps> = ({
     const newRecord: PriceMapRecord = {
       name: trimmed,
       year: selectedYear,
-      rates: retailProducts.map((p) => ({
-        productId: p._id || p.id,
-        code: p.slNo,
-        productName: p.name,
-        quantity: typeof p.qty === 'number' ? Math.max(0, p.qty) : 0,
-        rate: p.rate || 0,
-        estimateRate: p.rate || 0,
-        wholesaleRate: p.rate || 0,
-      })),
+      rates: retailProducts.map((p) => {
+        const k = String(p.name || '').trim().toLowerCase();
+        return {
+          productId: p._id || p.id,
+          code: p.slNo,
+          productName: p.name,
+          quantity: Object.prototype.hasOwnProperty.call(godownStockMap, k)
+            ? Math.max(0, Number(godownStockMap[k]) || 0)
+            : 0,
+          rate: p.rate || 0,
+          estimateRate: p.rate || 0,
+          wholesaleRate: p.rate || 0,
+        };
+      }),
     };
 
     const updated = [...priceMaps, newRecord];
@@ -992,7 +1050,7 @@ export const ProductPriceMapPage: FC<ProductPriceMapPageProps> = ({
             name: item.name,
             category: item.category,
             unit: item.unit,
-            qty: item.qty,
+            qty: 0,
             rate: item.estimateRate,
             mrp: Math.round(item.estimateRate * 1.25),
             estimateRate: item.estimateRate,
@@ -1009,18 +1067,27 @@ export const ProductPriceMapPage: FC<ProductPriceMapPageProps> = ({
           defaultType: 'Both',
           replaceExisting: false,
         });
+        await Promise.all(
+          newProductsToInsert.map((np) =>
+            InventoryApi.updateStock({
+              productName: np.name,
+              location: 'Godown',
+              stockValue: Math.max(0, Number(previewItems.find((pi) => pi.name.trim().toLowerCase() === np.name.trim().toLowerCase())?.qty) || 0),
+            }).catch(() => null)
+          )
+        );
       }
 
       if (updateExistingMatches && matchedUpdates.length > 0) {
         await Promise.all(
-          matchedUpdates
-            .filter((u) => u.prodId && !u.prodId.startsWith('prod-'))
-            .map((u) =>
-              ProductsApi.update(u.prodId, {
-                qty: u.qty,
-                isOutOfStock: u.qty <= 0,
-              }).catch(() => null)
-            )
+          matchedUpdates.map((u) =>
+            InventoryApi.updateStock({
+              productId: u.prodId && !u.prodId.startsWith('prod-') && !u.prodId.startsWith('inv-') ? u.prodId : undefined,
+              productName: u.name,
+              location: 'Godown',
+              stockValue: u.qty,
+            }).catch(() => null)
+          )
         );
       }
 
@@ -1092,7 +1159,7 @@ export const ProductPriceMapPage: FC<ProductPriceMapPageProps> = ({
       });
 
       if (updatedMaps.length > 0) {
-        await syncPriceMaps(updatedMaps, selectedYear);
+        await syncPriceMaps(updatedMaps, selectedYear, selectedPriceMap);
       }
 
       setBulkUploadOpen(false);
@@ -1202,7 +1269,7 @@ export const ProductPriceMapPage: FC<ProductPriceMapPageProps> = ({
                   variant="outlined"
                   size="small"
                   startIcon={<ArrowBackRoundedIcon sx={{ fontSize: 14 }} />}
-                  onClick={() => onSubPageChange('pricemap master')}
+                  onClick={() => setViewMode('shop-list')}
                   sx={{
                     height: '28px',
                     color: '#0055EA',
@@ -1567,7 +1634,7 @@ export const ProductPriceMapPage: FC<ProductPriceMapPageProps> = ({
                     size="small"
                     variant="outlined"
                     startIcon={<ArrowBackRoundedIcon sx={{ fontSize: 13 }} />}
-                    onClick={() => onSubPageChange('pricemap master')}
+                    onClick={() => setViewMode('shop-list')}
                     sx={{
                       height: '26px',
                       fontSize: '11px',

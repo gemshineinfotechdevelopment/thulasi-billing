@@ -41,7 +41,6 @@ import { getSelectedBillYear } from '../utils/billYearUtils';
 import { triggerYearRestrictionDialog } from './YearRestrictionDialog';
 
 import { ProductSubPageHeader } from './ProductSubPageHeader';
-import { PriceMapMasterPage } from './PriceMapMasterPage';
 import { ProductPriceMapPage } from './ProductPriceMapPage';
 import { type ProductSubPage } from '../types/productSubPages';
 import { getNormalizedRetailProducts } from '../utils/productUtils';
@@ -534,7 +533,7 @@ export const ProductsPage: FC<ProductsPageProps> = ({
             _id: newId,
             name: payload.name,
             slNo: payload.slNo,
-            qty: payload.qty,
+            qty: 0,
             rate: payload.rate,
           },
           selectedYear
@@ -902,11 +901,6 @@ export const ProductsPage: FC<ProductsPageProps> = ({
   const handlePrint = () => {
     printProductsListDirectly(filteredProducts, selectedCategory, activeTabType);
   };
-
-  // If subpage is pricemap master or product-price map, render the dedicated separate page component
-  if (currentSubPage === 'pricemap master') {
-    return <PriceMapMasterPage onSubPageChange={handleSubPageChange} />;
-  }
 
   if (currentSubPage === 'product-price map') {
     return <ProductPriceMapPage currentSubPage="product-price map" onSubPageChange={handleSubPageChange} />;

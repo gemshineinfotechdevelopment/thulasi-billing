@@ -105,7 +105,6 @@ function App() {
   const [productSubPage, setProductSubPage] = useState<ProductSubPage>(() => {
     const saved = localStorage.getItem(PRODUCT_SUBPAGE_KEY);
     if (
-      saved === 'pricemap master' ||
       saved === 'product-Retail sales' ||
       saved === 'product-price map'
     ) {

@@ -515,8 +515,8 @@ export const StockMaintenancePage: FC = () => {
         transferMasterTarget === 'RETAIL_SALES'
           ? 'Product - Retail Sales'
           : transferMasterTarget === 'PRICE_MAP'
-          ? `Product - Price Map (${selectedPriceMapName === 'ALL' ? 'All Maps' : selectedPriceMapName})`
-          : `Retail Sales & Price Map (${selectedPriceMapName === 'ALL' ? 'All Maps' : selectedPriceMapName})`;
+          ? `Product - Wholesale (${selectedPriceMapName === 'ALL' ? 'All Maps' : selectedPriceMapName})`
+          : `Retail Sales & Product - Wholesale (${selectedPriceMapName === 'ALL' ? 'All Maps' : selectedPriceMapName})`;
 
       setToast({
         open: true,
@@ -1670,13 +1670,13 @@ export const StockMaintenancePage: FC = () => {
                     },
                     {
                       id: 'PRICE_MAP',
-                      title: 'Product - Price Map',
-                      desc: 'Stores / updates qty inside Product - Price Map',
+                      title: 'Product - Wholesale',
+                      desc: 'Stores / updates qty inside Product - Wholesale',
                     },
                     {
                       id: 'BOTH',
-                      title: 'Both (Retail Sales & Price Map)',
-                      desc: 'Updates both Retail sales & Price Map',
+                      title: 'Both (Retail Sales & Wholesale)',
+                      desc: 'Updates both Retail sales & Product - Wholesale',
                     },
                   ] as const
                 ).map((opt) => {

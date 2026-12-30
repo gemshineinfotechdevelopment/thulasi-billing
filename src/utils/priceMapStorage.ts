@@ -1,4 +1,4 @@
-import { PriceMapsApi, ProductsApi, type PriceMapRecord, type PriceMapRateItem } from '../services/api';
+import { InventoryApi, PriceMapsApi, ProductsApi, type PriceMapRecord, type PriceMapRateItem } from '../services/api';
 
 export const DEFAULT_PRICE_MAP_NAMES: string[] = [];
 
@@ -59,10 +59,14 @@ export const fetchPriceMaps = async (year?: number | string): Promise<PriceMapRe
   return getLocalPriceMaps(year);
 };
 
-export const syncPriceMaps = async (maps: PriceMapRecord[], year?: number | string): Promise<boolean> => {
+export const syncPriceMaps = async (
+  maps: PriceMapRecord[],
+  year?: number | string,
+  activeMapName?: string
+): Promise<boolean> => {
   saveLocalPriceMaps(maps, year);
   try {
-    const saved = await PriceMapsApi.saveAll(maps, year);
+    const saved = await PriceMapsApi.saveAll(maps, year, activeMapName);
     const savedList = Array.isArray(saved) ? saved : (saved as any)?.data;
     if (Array.isArray(savedList)) {
       saveLocalPriceMaps(savedList, year, true);
@@ -115,7 +119,8 @@ export const updateProductInAllPriceMaps = (
   },
   oldName?: string,
   year?: number | string,
-  overwriteRate: boolean = false
+  overwriteRate: boolean = false,
+  overwriteQty: boolean = false
 ): PriceMapRecord[] => {
   const idStr = String(product._id || product.id || '');
   const cleanName = product.name.trim();
@@ -151,7 +156,9 @@ export const updateProductInAllPriceMaps = (
           productId: idStr || r.productId,
           productName: cleanName,
           code: product.slNo,
-          quantity: typeof product.qty === 'number' ? Math.max(0, product.qty) : 0,
+          quantity: overwriteQty
+            ? (typeof product.qty === 'number' ? Math.max(0, product.qty) : 0)
+            : (typeof r.quantity === 'number' ? Math.max(0, r.quantity) : 0),
           rate: estRate,
           estimateRate: estRate,
           wholesaleRate: whRate,
@@ -167,7 +174,7 @@ export const updateProductInAllPriceMaps = (
         productId: idStr,
         code: product.slNo,
         productName: cleanName,
-        quantity: typeof product.qty === 'number' ? Math.max(0, product.qty) : 0,
+        quantity: overwriteQty && typeof product.qty === 'number' ? Math.max(0, product.qty) : 0,
         rate: est,
         estimateRate: est,
         wholesaleRate: wh,
@@ -184,7 +191,7 @@ export const updateProductInAllPriceMaps = (
 
 /**
  * Adds stock quantity directly from billing screens (Wholesale / Estimate / Sales Invoice)
- * to Product Master DB, updates Price Maps, and broadcasts refresh event.
+ * Wholesale updates Godown Stock (Case) + Price Maps; Retail/Estimate updates Shop Stock (Pcs) + Product Master.
  */
 export const quickAddProductStock = async (params: {
   productId?: string;
@@ -194,9 +201,35 @@ export const quickAddProductStock = async (params: {
   currentDbQty: number;
   addQty: number;
   year?: number | string;
+  target?: 'RETAIL' | 'WHOLESALE';
 }): Promise<number> => {
   const newDbQty = Math.max(0, Math.round((Number(params.currentDbQty) || 0) + params.addQty));
   let resolvedId = params.productId ? String(params.productId) : '';
+
+  if (params.target === 'WHOLESALE') {
+    await InventoryApi.updateStock({
+      productId: resolvedId && !resolvedId.startsWith('prod-') ? resolvedId : undefined,
+      productName: params.name,
+      location: 'Godown',
+      stockValue: newDbQty,
+    });
+    updateProductInAllPriceMaps(
+      {
+        id: resolvedId,
+        _id: resolvedId,
+        name: params.name,
+        slNo: Number(params.slNo) || 0,
+        qty: newDbQty,
+        rate: params.rate,
+      },
+      params.name,
+      params.year,
+      false,
+      true
+    );
+    window.dispatchEvent(new Event('thulasi_products_updated'));
+    return newDbQty;
+  }
 
   if (!resolvedId || resolvedId.startsWith('prod-')) {
     const allProds = await ProductsApi.getAll(undefined, params.year).catch(() => []);
@@ -220,18 +253,6 @@ export const quickAddProductStock = async (params: {
     throw new Error(`Could not locate "${params.name}" in Product Master.`);
   }
 
-  updateProductInAllPriceMaps(
-    {
-      id: resolvedId,
-      _id: resolvedId,
-      name: params.name,
-      slNo: Number(params.slNo) || 0,
-      qty: newDbQty,
-      rate: params.rate,
-    },
-    params.name,
-    params.year
-  );
   window.dispatchEvent(new Event('thulasi_products_updated'));
   return newDbQty;
 };

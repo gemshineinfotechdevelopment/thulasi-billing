@@ -2,6 +2,12 @@ import { Request, Response } from 'express';
 import mongoose from 'mongoose';
 import PriceMap from '../models/PriceMap';
 import { Product } from '../models/Product';
+import { Inventory } from '../models/Inventory';
+import {
+  syncGodownBulkToPriceMaps,
+  syncShopStockWithProduct,
+  upsertInventoryStock,
+} from '../utils/stockSyncUtils';
 
 // Default price map names (empty so only user-configured Price Maps exist)
 export const DEFAULT_PRICE_MAP_NAMES: string[] = [];
@@ -14,10 +20,43 @@ export const getPriceMaps = async (req: Request, res: Response): Promise<void> =
       query.year = Number(year) || year;
     }
 
-    let priceMaps = await PriceMap.find(query).sort({ createdAt: 1 });
+    // Fetch all active products and inventory records from database
+    let [priceMaps, allProducts, allInventories] = await Promise.all([
+      PriceMap.find(query).sort({ createdAt: 1 }),
+      Product.find({}).sort({ slNo: 1 }),
+      Inventory.find({}).lean(),
+    ]);
 
-    // Fetch all active products directly from database
-    const allProducts = await Product.find({}).sort({ slNo: 1 });
+    // Ensure any standalone Inventory item also has a Product doc so all modules match
+    const initialProdKeys = new Set(allProducts.map((p) => p.name.trim().toLowerCase()));
+    let createdAnyMissingProd = false;
+    for (const inv of allInventories) {
+      const invKey = String(inv.productName || '').trim().toLowerCase();
+      if (invKey && !initialProdKeys.has(invKey)) {
+        await syncShopStockWithProduct({
+          productName: inv.productName,
+          sku: inv.sku,
+          category: inv.category,
+          unit: inv.unit,
+          pcs: Number((inv as any).pcsPerCase) || 0,
+          rate: Number(inv.rate) || 0,
+          mrp: Number(inv.mrp) || 0,
+          year: Number(inv.year) || new Date().getFullYear(),
+          shopStock: Math.max(0, Number(inv.shopStock) || 0),
+        });
+        initialProdKeys.add(invKey);
+        createdAnyMissingProd = true;
+      }
+    }
+    if (createdAnyMissingProd) {
+      allProducts = await Product.find({}).sort({ slNo: 1 });
+    }
+
+    const invMap = new Map<string, any>();
+    for (const inv of allInventories) {
+      const key = String(inv.productName || '').trim().toLowerCase();
+      if (key && !invMap.has(key)) invMap.set(key, inv);
+    }
 
     const prodNames = new Set(allProducts.map((p) => p.name.trim().toLowerCase()));
     const prodIds = new Set(allProducts.map((p) => String(p._id)));
@@ -73,10 +112,13 @@ export const getPriceMaps = async (req: Request, res: Response): Promise<void> =
               r.code = matchedProd.slNo;
               pmChanged = true;
             }
-            const syncedQty = typeof matchedProd.qty === 'number' ? Math.max(0, matchedProd.qty) : 0;
-            if (Number(r.quantity) !== syncedQty) {
-              r.quantity = syncedQty;
-              pmChanged = true;
+            const matchedInv = invMap.get(matchedProd.name.trim().toLowerCase());
+            if (matchedInv) {
+              const syncedGodownQty = Math.max(0, Number(matchedInv.godownStock) || 0);
+              if (Number(r.quantity) !== syncedGodownQty) {
+                r.quantity = syncedGodownQty;
+                pmChanged = true;
+              }
             }
             if (r.estimateRate === undefined || r.estimateRate === null) {
               r.estimateRate = Number(r.rate) || Number(matchedProd.rate) || 0;
@@ -96,11 +138,12 @@ export const getPriceMaps = async (req: Request, res: Response): Promise<void> =
           const pId = String(p._id);
           const pKey = p.name.trim().toLowerCase();
           if (!existingKeySet.has(pId) && !existingKeySet.has(pKey)) {
+            const matchedInv = invMap.get(pKey);
             validRates.push({
               productId: pId,
               code: p.slNo,
               productName: p.name.trim(),
-              quantity: typeof p.qty === 'number' ? Math.max(0, p.qty) : 0,
+              quantity: matchedInv ? Math.max(0, Number(matchedInv.godownStock) || 0) : 0,
               rate: p.rate || 0,
               estimateRate: p.rate || 0,
               wholesaleRate: p.rate || 0,
@@ -154,18 +197,30 @@ export const createPriceMap = async (req: Request, res: Response): Promise<void>
     }
 
     let initialRates = Array.isArray(rates) && rates.length > 0 ? rates : [];
-    if (initialRates.length === 0) {
-      const currentProds = await Product.find({}).sort({ slNo: 1 });
+    const providedRates = initialRates.length > 0;
+    if (!providedRates) {
+      const [currentProds, allInvs] = await Promise.all([
+        Product.find({}).sort({ slNo: 1 }),
+        Inventory.find({}).lean(),
+      ]);
+      const invByKey = new Map<string, any>();
+      allInvs.forEach((inv) => {
+        const k = String(inv.productName || '').trim().toLowerCase();
+        if (k && !invByKey.has(k)) invByKey.set(k, inv);
+      });
 
-      initialRates = currentProds.map((p) => ({
-        productId: String(p._id),
-        code: p.slNo,
-        productName: p.name.trim(),
-        quantity: p.qty || 1,
-        rate: p.rate || 0,
-        estimateRate: p.rate || 0,
-        wholesaleRate: p.rate || 0,
-      }));
+      initialRates = currentProds.map((p) => {
+        const inv = invByKey.get(p.name.trim().toLowerCase());
+        return {
+          productId: String(p._id),
+          code: p.slNo,
+          productName: p.name.trim(),
+          quantity: inv ? Math.max(0, Number(inv.godownStock) || 0) : 0,
+          rate: p.rate || 0,
+          estimateRate: p.rate || 0,
+          wholesaleRate: p.rate || 0,
+        };
+      });
     } else {
       initialRates = initialRates.map((r: any) => {
         const est = r.estimateRate !== undefined && r.estimateRate !== null ? Number(r.estimateRate) : (Number(r.rate) || 0);
@@ -184,6 +239,18 @@ export const createPriceMap = async (req: Request, res: Response): Promise<void>
       rates: initialRates,
       year: mapYear,
     });
+
+    if (providedRates) {
+      const syncItems: Array<{ productId?: string; productName: string; slNo?: number; rate?: number; godownStock: number }> = [];
+      for (const r of initialRates) {
+        const name = String(r.productName || '').trim();
+        if (!name || r.quantity === undefined || r.quantity === null) continue;
+        const qty = Math.max(0, Number(r.quantity) || 0);
+        await upsertInventoryStock({ productName: name, godownStock: qty });
+        syncItems.push({ productId: r.productId, productName: name, slNo: Number(r.code) || 0, rate: Number(r.estimateRate) || 0, godownStock: qty });
+      }
+      await syncGodownBulkToPriceMaps(syncItems);
+    }
 
     res.status(201).json({
       success: true,
@@ -229,6 +296,25 @@ export const updatePriceMap = async (req: Request, res: Response): Promise<void>
 
     await map.save();
 
+    // Sync saved PriceMap quantities strictly 1:1 with Godown Stock (Cases) & all PriceMaps
+    if (rates !== undefined && Array.isArray(map.rates) && map.rates.length > 0) {
+      const syncItems: Array<{ productId?: string; productName: string; slNo?: number; rate?: number; godownStock: number }> = [];
+      for (const r of map.rates as any[]) {
+        const name = String(r.productName || '').trim();
+        if (!name || r.quantity === undefined || r.quantity === null) continue;
+        const qty = Math.max(0, Number(r.quantity) || 0);
+        await upsertInventoryStock({ productName: name, godownStock: qty });
+        syncItems.push({
+          productId: r.productId ? String(r.productId) : undefined,
+          productName: name,
+          slNo: Number(r.code) || 0,
+          rate: Number(r.estimateRate) || 0,
+          godownStock: qty,
+        });
+      }
+      await syncGodownBulkToPriceMaps(syncItems);
+    }
+
     res.status(200).json({
       success: true,
       message: `Price Map '${map.name}' updated successfully`,
@@ -273,7 +359,7 @@ export const deletePriceMap = async (req: Request, res: Response): Promise<void>
 
 export const batchSavePriceMaps = async (req: Request, res: Response): Promise<void> => {
   try {
-    const { priceMaps, year } = req.body;
+    const { priceMaps, year, activeMapName } = req.body;
     if (!Array.isArray(priceMaps)) {
       res.status(400).json({ success: false, message: 'Invalid data format: priceMaps array expected' });
       return;
@@ -291,23 +377,35 @@ export const batchSavePriceMaps = async (req: Request, res: Response): Promise<v
       name: { $nin: submittedNames },
     });
 
-    // Fetch current products once if any newly added PriceMap has empty rates
+    // Fetch current products & inventory once if any newly added PriceMap has empty rates
     let cachedDefaultRates: any[] | null = null;
     const getDefaultRetailRates = async () => {
       if (cachedDefaultRates) return cachedDefaultRates;
-      const currentProds = await Product.find({}).sort({ slNo: 1 });
-      cachedDefaultRates = currentProds.map((p) => ({
-        productId: String(p._id),
-        code: p.slNo,
-        productName: p.name.trim(),
-        quantity: p.qty || 1,
-        rate: p.rate || 0,
-        estimateRate: p.rate || 0,
-        wholesaleRate: p.rate || 0,
-      }));
+      const [currentProds, allInvs] = await Promise.all([
+        Product.find({}).sort({ slNo: 1 }),
+        Inventory.find({}).lean(),
+      ]);
+      const invByKey = new Map<string, any>();
+      allInvs.forEach((inv) => {
+        const k = String(inv.productName || '').trim().toLowerCase();
+        if (k && !invByKey.has(k)) invByKey.set(k, inv);
+      });
+      cachedDefaultRates = currentProds.map((p) => {
+        const inv = invByKey.get(p.name.trim().toLowerCase());
+        return {
+          productId: String(p._id),
+          code: p.slNo,
+          productName: p.name.trim(),
+          quantity: inv ? Math.max(0, Number(inv.godownStock) || 0) : 0,
+          rate: p.rate || 0,
+          estimateRate: p.rate || 0,
+          wholesaleRate: p.rate || 0,
+        };
+      });
       return cachedDefaultRates;
     };
 
+    let authoritativeRates: any[] = [];
     for (const item of validItems) {
       const itemName = String(item.name).trim();
       const existingDoc = await PriceMap.findOne({ name: itemName, year: yearFilter });
@@ -344,6 +442,33 @@ export const batchSavePriceMaps = async (req: Request, res: Response): Promise<v
           year: currentYear,
         });
       }
+
+      if (
+        activeMapName &&
+        itemName.toLowerCase() === String(activeMapName).trim().toLowerCase() &&
+        ratesToSave.length > 0
+      ) {
+        authoritativeRates = ratesToSave;
+      }
+    }
+
+    // Sync quantities from authoritative map (when edited in Step 2) to Inventory.godownStock & all maps
+    if (authoritativeRates.length > 0) {
+      const syncItems: Array<{ productId?: string; productName: string; slNo?: number; rate?: number; godownStock: number }> = [];
+      for (const r of authoritativeRates) {
+        const name = String(r.productName || '').trim();
+        if (!name || r.quantity === undefined || r.quantity === null) continue;
+        const qty = Math.max(0, Number(r.quantity) || 0);
+        await upsertInventoryStock({ productName: name, godownStock: qty });
+        syncItems.push({
+          productId: r.productId ? String(r.productId) : undefined,
+          productName: name,
+          slNo: Number(r.code) || 0,
+          rate: Number(r.estimateRate) || 0,
+          godownStock: qty,
+        });
+      }
+      await syncGodownBulkToPriceMaps(syncItems);
     }
 
     const updatedList = await PriceMap.find({ year: yearFilter }).sort({ createdAt: 1 });

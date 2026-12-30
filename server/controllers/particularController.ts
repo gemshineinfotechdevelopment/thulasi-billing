@@ -5,8 +5,10 @@ import { AccountLedger } from '../models/AccountLedger';
 import { Customer } from '../models/Customer';
 import { WholesaleCustomer } from '../models/WholesaleCustomer';
 import PriceList from '../models/PriceList';
+import PriceMap from '../models/PriceMap';
 import { Product } from '../models/Product';
 import { Inventory } from '../models/Inventory';
+import { syncGodownBulkToPriceMaps, upsertInventoryStock } from '../utils/stockSyncUtils';
 import { escapeRegex, recalculateCustomerBalance } from '../utils/ledgerUtils';
 import {
   removeWholesaleBillLedgerEntry,
@@ -33,47 +35,97 @@ const findProductForStock = async (item: any) => {
   return null;
 };
 
-// Validate requested quantities do not exceed available product stock
+// Validate requested quantities do not exceed available Godown (Wholesale) or Shop (Retail) stock
 const validateStockAvailability = async (
   newProducts: any[],
-  existingProducts: any[] = []
+  existingProducts: any[] = [],
+  isWholesale: boolean = false,
+  wasWholesale: boolean = isWholesale
 ): Promise<{ ok: boolean; error?: string }> => {
   if (!Array.isArray(newProducts) || newProducts.length === 0) return { ok: true };
 
-  const prevQtyByProductId = new Map<string, number>();
-  for (const prevItem of existingProducts || []) {
-    const prevQty = parseFloat(String(prevItem?.quantity || 0)) || 0;
-    if (prevQty <= 0) continue;
-    const prod = await findProductForStock(prevItem);
-    if (prod) {
-      const pid = String(prod._id);
-      prevQtyByProductId.set(pid, (prevQtyByProductId.get(pid) || 0) + prevQty);
+  const prevQtyByKey = new Map<string, number>();
+  if (wasWholesale === isWholesale) {
+    for (const prevItem of existingProducts || []) {
+      const prevQty = parseFloat(String(prevItem?.quantity || 0)) || 0;
+      if (prevQty <= 0) continue;
+      const prod = await findProductForStock(prevItem);
+      const rawName = String(prevItem?.particular || prevItem?.name || '').trim().toLowerCase();
+      const key = prod ? String(prod._id) : rawName;
+      if (key) {
+        prevQtyByKey.set(key, (prevQtyByKey.get(key) || 0) + prevQty);
+      }
     }
   }
 
-  const reqByProductId = new Map<string, { prod: any; totalRequested: number }>();
+  const reqByKey = new Map<string, { prod: any; displayName: string; totalRequested: number }>();
   for (const item of newProducts) {
     const reqQty = parseFloat(String(item?.quantity || 0)) || 0;
     if (reqQty <= 0) continue;
     const prod = await findProductForStock(item);
-    if (!prod) continue;
-    const pid = String(prod._id);
-    const entry = reqByProductId.get(pid) || { prod, totalRequested: 0 };
+    const rawName = String(item?.particular || item?.name || '').trim();
+    const key = prod ? String(prod._id) : rawName.toLowerCase();
+    if (!key) continue;
+    const entry = reqByKey.get(key) || {
+      prod,
+      displayName: prod?.name || rawName,
+      totalRequested: 0,
+    };
     entry.totalRequested += reqQty;
-    reqByProductId.set(pid, entry);
+    reqByKey.set(key, entry);
   }
 
-  for (const [pid, { prod, totalRequested }] of reqByProductId.entries()) {
-    const currentDbQty = typeof prod.qty === 'number' ? prod.qty : 0;
-    const restoredFromExisting = prevQtyByProductId.get(pid) || 0;
+  if (reqByKey.size === 0) return { ok: true };
+
+  const inventories = await Inventory.find({}).lean();
+  const invByName = new Map<string, any>();
+  inventories.forEach((inv: any) => {
+    const k = String(inv.productName || '').trim().toLowerCase();
+    if (k && !invByName.has(k)) invByName.set(k, inv);
+  });
+
+  const pmGodownFallback = new Map<string, number>();
+  if (isWholesale) {
+    const allMaps = await PriceMap.find({}).lean();
+    for (const pm of allMaps as any[]) {
+      for (const r of pm.rates || []) {
+        const rk = String(r.productName || '').trim().toLowerCase();
+        const rq = Number(r.quantity);
+        if (rk && !isNaN(rq) && !pmGodownFallback.has(rk)) {
+          pmGodownFallback.set(rk, Math.max(0, rq));
+        }
+      }
+    }
+  }
+
+  for (const [key, { prod, displayName, totalRequested }] of reqByKey.entries()) {
+    const nameKey = displayName.trim().toLowerCase();
+    const inv = invByName.get(nameKey);
+    const currentDbQty = isWholesale
+      ? inv
+        ? Math.max(0, Number(inv.godownStock) || 0)
+        : (pmGodownFallback.get(nameKey) ?? 0)
+      : inv
+      ? Math.max(0, Number(inv.shopStock) || 0)
+      : prod && typeof prod.qty === 'number'
+      ? Math.max(0, prod.qty)
+      : 0;
+
+    // Skip validation for purely ad-hoc items without any Product or Inventory record
+    if (!prod && !inv && !pmGodownFallback.has(nameKey)) continue;
+
+    const restoredFromExisting = prevQtyByKey.get(key) || 0;
     const maxAllowed = currentDbQty + restoredFromExisting;
     if (totalRequested > maxAllowed) {
       return {
         ok: false,
-        error:
-          maxAllowed <= 0
-            ? `"${prod.name}" is Out of Stock (0 qty available).`
-            : `Only ${maxAllowed} qty available for "${prod.name}" (Requested: ${totalRequested}).`,
+        error: isWholesale
+          ? maxAllowed <= 0
+            ? `"${displayName}" is Out of Stock in Godown / Price Map (0 Case available).`
+            : `Only ${maxAllowed} Case(s) available in Godown / Price Map for "${displayName}" (Requested: ${totalRequested}).`
+          : maxAllowed <= 0
+          ? `"${displayName}" is Out of Stock in Shop / Retail Sales (0 qty available).`
+          : `Only ${maxAllowed} qty available in Shop / Retail Sales for "${displayName}" (Requested: ${totalRequested}).`,
       };
     }
   }
@@ -82,56 +134,106 @@ const validateStockAvailability = async (
 };
 
 // Stock adjustment helper: Deduct (-1) or Restore (+1)
-// User requirement: Stock should never be negative (epavume stock negative la iruka kudathu)
-const adjustStock = async (products: any[], multiplier: number): Promise<void> => {
+// WHOLESALE -> deducts/restores Godown Stock (Case) & Product - Price Map qty
+// REGULAR / GST -> deducts/restores Shop Stock (Pcs) & Product - Retail Sales qty
+const adjustStock = async (
+  products: any[],
+  multiplier: number,
+  billType: string = 'REGULAR'
+): Promise<void> => {
   if (!products || !Array.isArray(products) || products.length === 0) return;
+  const bType = String(billType || 'REGULAR').trim().toUpperCase();
+  if (bType === 'QUOTATION') return;
+
+  const isWholesale = bType === 'WHOLESALE';
+  const godownSyncQueue: Array<{
+    productId?: string;
+    productName: string;
+    slNo?: number;
+    rate?: number;
+    godownStock: number;
+  }> = [];
 
   for (const item of products) {
     const rawName = String(item.particular || item.name || '').trim();
     if (!rawName) continue;
     const soldQty = parseFloat(String(item.quantity || 0)) || 0;
-    const soldPcs = parseFloat(String(item.pcs || 0)) || 0;
-    if (soldQty <= 0 && soldPcs <= 0) continue;
+    if (soldQty <= 0) continue;
 
     try {
       const product = await findProductForStock(item);
-      const lookupName = product?.name || rawName;
-      const escaped = escapeRegex(lookupName);
+      const lookupName = (product?.name || rawName).trim();
 
-      if (product) {
-        if (soldQty > 0) {
+      if (isWholesale) {
+        const inv = await upsertInventoryStock({
+          productName: lookupName,
+          sku: product?.sku,
+          category: product?.category,
+          unit: product?.unit,
+          pcsPerCase: Number(product?.pcs) || 0,
+          rate: Number(product?.rate) || 0,
+          mrp: Number(product?.mrp) || 0,
+          year: Number(product?.year) || new Date().getFullYear(),
+          defaultShopStock: typeof product?.qty === 'number' ? Math.max(0, product.qty) : 0,
+        });
+        if (inv) {
+          const curGodown = Math.max(0, Number(inv.godownStock) || 0);
+          const nextGodown = multiplier < 0 ? Math.max(0, curGodown - soldQty) : curGodown + soldQty;
+          inv.godownStock = nextGodown;
+          const totalAfter = nextGodown + (Number(inv.shopStock) || 0);
+          inv.totalStock = totalAfter;
+          inv.stock = totalAfter;
+          await inv.save();
+
+          godownSyncQueue.push({
+            productId: product ? String(product._id) : undefined,
+            productName: lookupName,
+            slNo: Number(product?.slNo) || 0,
+            rate: Number(product?.rate || inv.rate) || 0,
+            godownStock: nextGodown,
+          });
+        }
+      } else {
+        let nextShopQty: number | null = null;
+        if (product) {
           const currentQty = typeof product.qty === 'number' ? product.qty : 0;
           const newQty = multiplier < 0 ? Math.max(0, currentQty - soldQty) : currentQty + soldQty;
           product.qty = newQty;
           product.isOutOfStock = newQty <= 0;
-        }
-
-        if (soldPcs > 0) {
-          const currentPcs = typeof product.pcs === 'number' ? product.pcs : 0;
-          const newPcs = multiplier < 0 ? Math.max(0, currentPcs - soldPcs) : currentPcs + soldPcs;
-          product.pcs = newPcs;
-          if (newPcs <= 0 && (!product.qty || product.qty <= 0)) {
-            product.isOutOfStock = true;
+          await product.save();
+          nextShopQty = newQty;
+        } else {
+          const escaped = escapeRegex(lookupName);
+          const existingInv = await Inventory.findOne({
+            productName: { $regex: new RegExp(`^${escaped}$`, 'i') },
+          });
+          if (existingInv) {
+            const curShop = Math.max(0, Number(existingInv.shopStock) || 0);
+            nextShopQty = multiplier < 0 ? Math.max(0, curShop - soldQty) : curShop + soldQty;
           }
         }
 
-        await product.save();
-      }
-
-      // Also adjust Inventory collection if document exists
-      const invItem = await Inventory.findOne({
-        productName: { $regex: new RegExp(`^${escaped}$`, 'i') },
-      });
-      if (invItem) {
-        const curStock = typeof invItem.totalStock === 'number' ? invItem.totalStock : (typeof invItem.stock === 'number' ? invItem.stock : 0);
-        const updatedStock = multiplier < 0 ? Math.max(0, curStock - soldQty) : curStock + soldQty;
-        invItem.totalStock = updatedStock;
-        invItem.stock = updatedStock;
-        await invItem.save();
+        if (nextShopQty !== null) {
+          await upsertInventoryStock({
+            productName: lookupName,
+            sku: product?.sku,
+            category: product?.category,
+            unit: product?.unit,
+            pcsPerCase: Number(product?.pcs) || 0,
+            rate: Number(product?.rate) || 0,
+            mrp: Number(product?.mrp) || 0,
+            year: Number(product?.year) || new Date().getFullYear(),
+            shopStock: nextShopQty,
+          });
+        }
       }
     } catch (err) {
       console.warn(`[Stock Adjustment Warning] Could not adjust stock for "${rawName}":`, err);
     }
+  }
+
+  if (isWholesale && godownSyncQueue.length > 0) {
+    await syncGodownBulkToPriceMaps(godownSyncQueue);
   }
 };
 
@@ -632,7 +734,7 @@ export const createParticular = async (req: Request, res: Response, next: NextFu
       billType === 'QUOTATION' || String(finalBillNo || '').toUpperCase().startsWith('QUO');
 
     if (!isCreatingQuotation && Array.isArray(products) && products.length > 0) {
-      const stockCheck = await validateStockAvailability(products);
+      const stockCheck = await validateStockAvailability(products, [], isWholesaleBill, isWholesaleBill);
       if (!stockCheck.ok) {
         res.status(400).json({
           success: false,
@@ -759,7 +861,7 @@ export const createParticular = async (req: Request, res: Response, next: NextFu
     // User requirement: Quotation should NEVER affect stock! Only Estimate / Regular bills reduce stock.
     const isQuotation = particular.billType === 'QUOTATION' || String(particular.billNo || '').toUpperCase().startsWith('QUO');
     if (!isQuotation && products && Array.isArray(products) && products.length > 0) {
-      await adjustStock(products, -1);
+      await adjustStock(products, -1, particular.billType);
     }
 
     res.status(201).json({ success: true, data: particular });
@@ -837,7 +939,9 @@ export const updateParticular = async (req: Request, res: Response, next: NextFu
     if (!isNowQuotationCheck && Array.isArray(products)) {
       const stockCheck = await validateStockAvailability(
         products,
-        wasQuotationCheck ? [] : (existing.products || [])
+        wasQuotationCheck ? [] : (existing.products || []),
+        isNowWholesaleTarget,
+        wasWholesale
       );
       if (!stockCheck.ok) {
         res.status(400).json({
@@ -1091,18 +1195,18 @@ export const updateParticular = async (req: Request, res: Response, next: NextFu
 
     if (!wasQuotation && !isNowQuotation) {
       if (existing.products && Array.isArray(existing.products)) {
-        await adjustStock(existing.products, 1);
+        await adjustStock(existing.products, 1, existing.billType);
       }
       if (updatedParticular.products && Array.isArray(updatedParticular.products)) {
-        await adjustStock(updatedParticular.products, -1);
+        await adjustStock(updatedParticular.products, -1, updatedParticular.billType);
       }
     } else if (wasQuotation && !isNowQuotation) {
       if (updatedParticular.products && Array.isArray(updatedParticular.products)) {
-        await adjustStock(updatedParticular.products, -1);
+        await adjustStock(updatedParticular.products, -1, updatedParticular.billType);
       }
     } else if (!wasQuotation && isNowQuotation) {
       if (existing.products && Array.isArray(existing.products)) {
-        await adjustStock(existing.products, 1);
+        await adjustStock(existing.products, 1, existing.billType);
       }
     }
 
@@ -1130,7 +1234,7 @@ export const deleteParticular = async (req: Request, res: Response, next: NextFu
     // 2. Restore Stock for items in the deleted bill (ONLY IF NOT QUOTATION)
     const isQuotation = particular.billType === 'QUOTATION' || String(particular.billNo || '').toUpperCase().startsWith('QUO');
     if (!isQuotation && particular.products && Array.isArray(particular.products) && particular.products.length > 0) {
-      await adjustStock(particular.products, 1);
+      await adjustStock(particular.products, 1, particular.billType);
     }
 
     // 3. Delete Particular Document & Cascade Delete Ledger Entries
@@ -1329,7 +1433,7 @@ export const convertQuotationToBill = async (req: Request, res: Response, next: 
 
     // When quotation is converted to real bill, deduct stock now!
     if (quotation.products && Array.isArray(quotation.products) && quotation.products.length > 0) {
-      await adjustStock(quotation.products, -1);
+      await adjustStock(quotation.products, -1, quotation.billType);
     }
 
     res.status(200).json({

@@ -2,6 +2,9 @@ import type { Request, Response, NextFunction } from 'express';
 import { Product } from '../models/Product';
 import PriceList from '../models/PriceList';
 import PriceMap from '../models/PriceMap';
+import { Inventory } from '../models/Inventory';
+import { escapeRegex } from '../utils/ledgerUtils';
+import { upsertInventoryStock } from '../utils/stockSyncUtils';
 
 export const getProducts = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
   try {
@@ -94,6 +97,24 @@ export const createProduct = async (req: Request, res: Response, next: NextFunct
 
     const product = await Product.create(rest);
 
+    // Sync Shop Stock (Pcs) strictly 1:1 with Inventory.shopStock (without overwriting godownStock)
+    let syncedInv: any = null;
+    try {
+      syncedInv = await upsertInventoryStock({
+        productName: product.name,
+        sku: product.sku,
+        category: product.category,
+        unit: product.unit,
+        pcsPerCase: Number(product.pcs) || 0,
+        rate: Number(product.rate) || 0,
+        mrp: Number(product.mrp) || 0,
+        year: Number(product.year) || currentSystemYear,
+        shopStock: typeof product.qty === 'number' ? Math.max(0, product.qty) : 0,
+      });
+    } catch (invErr) {
+      console.warn('[Product Create Inventory Sync Warning]:', invErr);
+    }
+
     // Sync to PriceList
     try {
       const cleanName = (product.name || '').trim();
@@ -149,7 +170,7 @@ export const createProduct = async (req: Request, res: Response, next: NextFunct
               productId: prodIdStr,
               code: product.slNo,
               productName: cleanName,
-              quantity: typeof product.qty === 'number' ? Math.max(0, product.qty) : 0,
+              quantity: Math.max(0, Number(syncedInv?.godownStock) || 0),
               rate: product.rate || 0,
             });
             rates.sort((a, b) => Number(a.code) - Number(b.code));
@@ -206,6 +227,41 @@ export const updateProduct = async (req: Request, res: Response, next: NextFunct
       return;
     }
 
+    // Sync Shop Stock (Pcs) & metadata strictly 1:1 with Inventory.shopStock (preserving godownStock)
+    try {
+      const escapedOld = oldName.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const existingInv = await Inventory.findOne({
+        productName: { $regex: new RegExp(`^${escapedOld}$`, 'i') },
+      });
+      if (existingInv) {
+        existingInv.productName = product.name.trim();
+        existingInv.category = product.category || existingInv.category;
+        existingInv.unit = product.unit || existingInv.unit;
+        existingInv.rate = Number(product.rate) || 0;
+        existingInv.mrp = Number(product.mrp) || 0;
+        if (product.pcs !== undefined) (existingInv as any).pcsPerCase = Math.max(0, Number(product.pcs) || 0);
+        existingInv.shopStock = typeof product.qty === 'number' ? Math.max(0, product.qty) : 0;
+        const tot = (Number(existingInv.godownStock) || 0) + existingInv.shopStock;
+        existingInv.totalStock = tot;
+        existingInv.stock = tot;
+        await existingInv.save();
+      } else {
+        await upsertInventoryStock({
+          productName: product.name,
+          sku: product.sku,
+          category: product.category,
+          unit: product.unit,
+          pcsPerCase: Number(product.pcs) || 0,
+          rate: Number(product.rate) || 0,
+          mrp: Number(product.mrp) || 0,
+          year: Number(product.year) || new Date().getFullYear(),
+          shopStock: typeof product.qty === 'number' ? Math.max(0, product.qty) : 0,
+        });
+      }
+    } catch (invErr) {
+      console.warn('[Product Update Inventory Sync Warning]:', invErr);
+    }
+
     // Sync update to PriceList
     try {
       const escapedOldName = oldName.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -246,8 +302,7 @@ export const updateProduct = async (req: Request, res: Response, next: NextFunct
               r.productId = prodIdStr;
               r.productName = cleanName;
               r.code = product.slNo;
-              r.quantity = typeof product.qty === 'number' ? Math.max(0, product.qty) : 0;
-              // Preserve custom rate for this price map, fallback if missing
+              // Do NOT overwrite PriceMap quantity (Godown Stock) with Retail Shop qty!
               if (r.rate === undefined || r.rate === null || r.rate === 0) {
                 r.rate = product.rate || 0;
               }
@@ -283,11 +338,14 @@ export const deleteProduct = async (req: Request, res: Response, next: NextFunct
     const cleanName = (product.name || '').trim();
     const prodIdStr = String(product._id);
 
-    // Also remove from PriceList if present
+    // Also remove from Inventory & PriceList if present
     try {
       if (cleanName) {
-        const escapedName = cleanName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-        await PriceList.deleteMany({ itemName: { $regex: new RegExp(`^${escapedName}$`, 'i') } });
+        const escapedName = escapeRegex(cleanName);
+        await Promise.all([
+          PriceList.deleteMany({ itemName: { $regex: new RegExp(`^${escapedName}$`, 'i') } }),
+          Inventory.deleteMany({ productName: { $regex: new RegExp(`^${escapedName}$`, 'i') } }),
+        ]);
       }
     } catch (err) {
       console.warn('[Delete Product Sync Warning]:', err);
@@ -333,10 +391,16 @@ export const bulkDeleteProducts = async (req: Request, res: Response, next: Next
 
     await Product.deleteMany({ _id: { $in: ids } });
 
-    // Sync bulk delete to PriceList
+    // Sync bulk delete to Inventory & PriceList
     try {
       if (names.length > 0) {
-        await PriceList.deleteMany({ itemName: { $in: names } });
+        const invNameFilters = names.map((n) => ({
+          productName: { $regex: new RegExp(`^${escapeRegex(n)}$`, 'i') },
+        }));
+        await Promise.all([
+          PriceList.deleteMany({ itemName: { $in: names } }),
+          Inventory.deleteMany({ $or: invNameFilters }),
+        ]);
       }
     } catch (err) {
       console.warn('[Bulk Delete Product Sync Warning]:', err);
@@ -461,7 +525,32 @@ export const bulkImportProducts = async (req: Request, res: Response, next: Next
 
     const inserted = await Product.insertMany(cleanDocs, { ordered: false });
 
-    // Sync imported retail products to PriceMaps
+    // Sync imported Shop Stock (`qty`) into Inventory (`shopStock`) and preserve `godownStock` for PriceMaps
+    const godownByName = new Map<string, number>();
+    try {
+      for (const p of inserted as any[]) {
+        const pName = String(p.name || '').trim();
+        if (!pName) continue;
+        const inv = await upsertInventoryStock({
+          productName: pName,
+          sku: p.sku,
+          category: p.category,
+          unit: p.unit,
+          pcsPerCase: Number(p.pcs) || 0,
+          rate: Number(p.rate) || 0,
+          mrp: Number(p.mrp) || 0,
+          year: Number(p.year) || currentYear,
+          shopStock: typeof p.qty === 'number' ? Math.max(0, p.qty) : 0,
+        });
+        if (inv) {
+          godownByName.set(pName.toLowerCase(), Math.max(0, Number(inv.godownStock) || 0));
+        }
+      }
+    } catch (invErr) {
+      console.warn('[Bulk Import Inventory Sync Warning]:', invErr);
+    }
+
+    // Sync imported retail products to PriceMaps (using Godown Stock, default 0 for brand-new items)
     try {
       const retailInserted = inserted.filter(
         (p: any) => !p.productType || p.productType === 'Retail' || p.productType === 'Both'
@@ -482,11 +571,12 @@ export const bulkImportProducts = async (req: Request, res: Response, next: Next
               const pair = rateOverridesByName.get(pName.toLowerCase());
               const est = pair ? pair.est : (p.rate || 0);
               const wh = pair ? pair.wh : (p.rate || 0);
+              const godownQ = godownByName.get(pName.toLowerCase()) ?? 0;
               rates.push({
                 productId: pId,
                 code: p.slNo,
                 productName: pName,
-                quantity: typeof p.qty === 'number' ? Math.max(0, p.qty) : 0,
+                quantity: godownQ,
                 rate: est,
                 estimateRate: est,
                 wholesaleRate: wh,

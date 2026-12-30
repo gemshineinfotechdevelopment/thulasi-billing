@@ -203,8 +203,11 @@ export const PriceMapsApi = {
     request<PriceMapRecord>(`/pricemaps/${id}`, { method: 'PUT', body: JSON.stringify(data) }),
   delete: (id: string) =>
     request<any>(`/pricemaps/${id}`, { method: 'DELETE' }),
-  saveAll: (priceMaps: PriceMapRecord[], year?: number | string) =>
-    request<PriceMapRecord[]>('/pricemaps/batch-save', { method: 'POST', body: JSON.stringify({ priceMaps, year }) }),
+  saveAll: (priceMaps: PriceMapRecord[], year?: number | string, activeMapName?: string) =>
+    request<PriceMapRecord[]>('/pricemaps/batch-save', {
+      method: 'POST',
+      body: JSON.stringify({ priceMaps, year, ...(activeMapName ? { activeMapName } : {}) }),
+    }),
 };
 
 // Particulars API

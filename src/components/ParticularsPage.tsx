@@ -36,6 +36,7 @@ import RefreshRoundedIcon from '@mui/icons-material/RefreshRounded';
 import {
   CustomersApi,
   CompaniesApi,
+  InventoryApi,
   ProductsApi,
   ParticularsApi,
   WholesaleCustomersApi,
@@ -53,7 +54,6 @@ import { getModulePrintSettings } from '../utils/modulePrintSettings';
 import { ModulePrintSettingsDialog } from './ModulePrintSettingsDialog';
 import {
   fetchPriceMaps,
-  getLocalPriceMaps,
   PRICEMAP_CHANGE_EVENT,
   quickAddProductStock,
 } from '../utils/priceMapStorage';
@@ -305,7 +305,6 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
   const [productOptions, setProductOptions] = useState<ProductCatalogOption[]>([]);
   const [rawProducts, setRawProducts] = useState<any[]>([]);
   const [priceMaps, setPriceMaps] = useState<PriceMapRecord[]>([]);
-  const [priceMapOptions, setPriceMapOptions] = useState<string[]>([]);
   const [selectedPriceMap, setSelectedPriceMap] = useState<string>(() => {
     return initialDraft?.priceMap || localStorage.getItem('thulasi_selected_pricemap_name') || '';
   });
@@ -952,9 +951,9 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
         })
       : priceMapsList.find((m) => (m.name || '').trim().toLowerCase() === 'thulasi') || priceMapsList[0];
 
-    const existingRatesMap = new Map<string, { estimateRate: number; wholesaleRate: number }>();
-    const codeLookup = new Map<string, { estimateRate: number; wholesaleRate: number }>();
-    const idLookup = new Map<string, { estimateRate: number; wholesaleRate: number }>();
+    const existingRatesMap = new Map<string, { estimateRate: number; wholesaleRate: number; quantity?: number }>();
+    const codeLookup = new Map<string, { estimateRate: number; wholesaleRate: number; quantity?: number }>();
+    const idLookup = new Map<string, { estimateRate: number; wholesaleRate: number; quantity?: number }>();
 
     if (targetMap && Array.isArray(targetMap.rates)) {
       targetMap.rates.forEach((r) => {
@@ -964,7 +963,11 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
           r.wholesaleRate !== undefined && r.wholesaleRate !== null ? Number(r.wholesaleRate) : Number(r.rate);
         const estVal = !isNaN(estRaw) && estRaw >= 0 ? estRaw : 0;
         const whVal = !isNaN(whRaw) && whRaw >= 0 ? whRaw : 0;
-        const pair = { estimateRate: estVal, wholesaleRate: whVal };
+        const qVal =
+          r.quantity !== undefined && r.quantity !== null && !isNaN(Number(r.quantity))
+            ? Math.max(0, Number(r.quantity))
+            : undefined;
+        const pair = { estimateRate: estVal, wholesaleRate: whVal, quantity: qVal };
 
         if (r.productId) idLookup.set(String(r.productId), pair);
         if (r.productName) existingRatesMap.set(r.productName.trim().toLowerCase(), pair);
@@ -987,6 +990,7 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
       const fallbackRate = Number(p.rate) || 0;
       let estRate = fallbackRate;
       let whRate = fallbackRate;
+      let mapQty: number | undefined;
 
       // Priority lookup in active price map: ID -> Name -> Code
       const matchedRates =
@@ -997,9 +1001,21 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
       if (matchedRates) {
         estRate = matchedRates.estimateRate;
         whRate = matchedRates.wholesaleRate;
+        mapQty = matchedRates.quantity;
       }
 
       const activeModeRate = isWholesale ? whRate : estRate;
+      const availableQty = isWholesale
+        ? (typeof (p as any).godownStock === 'number'
+            ? (p as any).godownStock
+            : mapQty !== undefined
+            ? mapQty
+            : 0)
+        : (typeof (p as any).shopStock === 'number'
+            ? (p as any).shopStock
+            : typeof p.qty === 'number'
+            ? p.qty
+            : Number(p.qty) || 0);
 
       return {
         id: p.id,
@@ -1013,9 +1029,9 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
         retailRate: estRate,
         productType: p.productType,
         unit: p.unit || '1 Box',
-        qty: typeof p.qty === 'number' ? p.qty : (Number(p.qty) || 0),
+        qty: availableQty,
         pcs: typeof p.pcs === 'number' ? p.pcs : (Number(p.pcs) || 0),
-        isOutOfStock: Boolean(p.isOutOfStock || (typeof p.qty === 'number' && p.qty <= 0)),
+        isOutOfStock: availableQty <= 0,
       };
     });
 
@@ -1023,99 +1039,17 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
     return combinedOptions.sort((a, b) => Number(a.slNo) - Number(b.slNo));
   };
 
-  // Switch Price Map and recalculate rates dynamically for all rows in the bill
-  const handlePriceMapChange = async (mapVal: string) => {
-    setSelectedPriceMap(mapVal);
-    selectedPriceMapRef.current = mapVal;
-    if (mapVal) {
-      localStorage.setItem('thulasi_selected_pricemap_name', mapVal);
-    }
-
-    // Always ensure fresh price maps
-    let currentMaps = priceMapsRef.current;
-    if (!currentMaps || currentMaps.length === 0) {
-      currentMaps = getLocalPriceMaps(selectedYear);
-      if (!currentMaps || currentMaps.length === 0) {
-        currentMaps = await fetchPriceMaps(selectedYear).catch(() => []);
-      }
-      if (currentMaps && currentMaps.length > 0) {
-        setPriceMaps(currentMaps);
-        priceMapsRef.current = currentMaps;
-      }
-    }
-
-    let prods = rawProductsRef.current;
-    if (!prods || prods.length === 0) {
-      prods = await ProductsApi.getAll(undefined, selectedYear).catch(() => []);
-      if (prods && prods.length > 0) {
-        setRawProducts(prods);
-        rawProductsRef.current = prods;
-      }
-    }
-
-    const updatedOptions = buildProductOptions(prods, currentMaps, mapVal);
-    setProductOptions(updatedOptions);
-    productOptionsRef.current = updatedOptions;
-
-    // Immediately update currently selected / staged product in top bar if present
-    setSelectedCatalogProduct((prevSelected) => {
-      if (!prevSelected) return null;
-      const matched = updatedOptions.find(
-        (p) =>
-          (p.id && prevSelected.id && String(p.id) === String(prevSelected.id)) ||
-          p.name.toLowerCase().trim() === prevSelected.name.toLowerCase().trim() ||
-          (p.slNo && prevSelected.slNo && String(p.slNo) === String(prevSelected.slNo))
-      );
-      if (matched && isWholesale) {
-        setQuickPcsValue(String(getRateForType(matched, rateType, Boolean(mapVal))));
-      }
-      return matched || prevSelected;
-    });
-
-    // Automatically recalculate all product rows in the bill with the new Price Map rates
-    setProductRows((prev) =>
-      prev.map((row) => {
-        if (!row.particular.trim()) return row;
-        const matched = updatedOptions.find(
-          (p) =>
-            p.name.toLowerCase().trim() === row.particular.toLowerCase().trim() ||
-            (row.code && (String(p.slNo) === String(row.code) || String(p.sku) === String(row.code)))
-        );
-        if (matched) {
-          const newRate = getRateForType(matched, rateType, Boolean(mapVal));
-          const q = parseFloat(row.quantity) || 1;
-          const pcsInCaseVal = isWholesale ? (parseFloat(row.pcs || '1') || 1) : 1;
-          const amt = String(Math.round(q * pcsInCaseVal * newRate));
-          return {
-            ...row,
-            rate: String(newRate),
-            amount: amt,
-            pktUnit: matched.unit || row.pktUnit,
-          };
-        }
-        return row;
-      })
-    );
-
-    if (mapVal) {
-      setSnackbarMessage(`Price Map set to "${mapVal}". All bill product prices updated.`);
-      setSnackbarOpen(true);
-    } else {
-      setSnackbarMessage('Price Map reset to default rates.');
-      setSnackbarOpen(true);
-    }
-  };
-
   // Load backend data for a specific year
   const loadOptions = async (targetYear: number = selectedYear, targetPriceMap?: string) => {
     try {
       const activeMap = targetPriceMap !== undefined ? targetPriceMap : selectedPriceMapRef.current;
       const nextBillType = mode === 'QUOTATION' ? 'QUOTATION' : isWholesale ? 'WHOLESALE' : 'REGULAR';
-      const [custRes, wholesaleCustRes, compRes, prodRes, priceMapsRes, lastBillRes] = await Promise.all([
+      const [custRes, wholesaleCustRes, compRes, prodRes, invRes, priceMapsRes, lastBillRes] = await Promise.all([
         isWholesale ? Promise.resolve([]) : CustomersApi.getAll(targetYear).catch(() => []),
         isWholesale ? WholesaleCustomersApi.getAll().catch(() => []) : Promise.resolve([]),
         CompaniesApi.getAll().catch(() => []),
         ProductsApi.getAll(undefined, targetYear).catch(() => []),
+        InventoryApi.getSummary('ALL').catch(() => []),
         fetchPriceMaps(targetYear).catch(() => []),
         ParticularsApi.getNextBillNo(nextBillType, targetYear).catch(() => ({
           nextBillNo: isWholesale ? 'WH-001' : '1001',
@@ -1191,7 +1125,26 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
         setBillNo(lastBillRes.nextBillNo || '1001');
       }
 
-      const productsArray = Array.isArray(prodRes) ? prodRes : [];
+      const invByName = new Map<string, any>();
+      if (Array.isArray(invRes)) {
+        invRes.forEach((ir: any) => {
+          const k = String(ir.productName || '').trim().toLowerCase();
+          if (k) invByName.set(k, ir);
+        });
+      }
+
+      const rawProdsArray = (Array.isArray(prodRes) ? prodRes : []).map((p: any) => {
+        const k = String(p.name || '').trim().toLowerCase();
+        const inv = invByName.get(k);
+        return inv
+          ? {
+              ...p,
+              godownStock: Math.max(0, Number(inv.godownStock) || 0),
+              shopStock: Math.max(0, Number(inv.shopStock) || 0),
+            }
+          : p;
+      });
+      const productsArray = rawProdsArray;
       const mapsArray = Array.isArray(priceMapsRes) ? priceMapsRes : [];
       setRawProducts(productsArray);
       rawProductsRef.current = productsArray;
@@ -1209,7 +1162,6 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
         });
       }
       const dynamicList = Array.from(dynamicMaps);
-      setPriceMapOptions(dynamicList);
 
       const resolvedMap =
         activeMap && dynamicList.some((m) => m.toLowerCase() === activeMap.toLowerCase())
@@ -2017,6 +1969,7 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
         currentDbQty,
         addQty,
         year: selectedYear,
+        target: isWholesale ? 'WHOLESALE' : 'RETAIL',
       });
 
       const cleanMatchName = (matched?.name || item.name).trim().toLowerCase();
@@ -3659,7 +3612,7 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
           </Box>
 
           {/* ========================================================= */}
-          {/* PRODUCT SELECTION BAR: Price Map | Code [...] Select Product A/cy */}
+          {/* PRODUCT SELECTION BAR: Code | Product | A/cy | Qty/Cases  */}
           {/* ========================================================= */}
           <Box sx={{ mb: 1 }}>
             <Typography
@@ -3675,22 +3628,7 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
                 gap: 1,
               }}
             >
-              <span>Price Map - Product</span>
-              {selectedPriceMap && (
-                <span
-                  style={{
-                    fontSize: '10.5px',
-                    fontWeight: 700,
-                    color: '#1E40AF',
-                    backgroundColor: '#EFF6FF',
-                    padding: '1px 8px',
-                    borderRadius: '10px',
-                    border: '1px solid #BFDBFE',
-                  }}
-                >
-                  Active Price Map: {selectedPriceMap}
-                </span>
-              )}
+              <span>Product Selection</span>
             </Typography>
 
             <Box
@@ -3705,35 +3643,6 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
                 flexWrap: 'wrap',
               }}
             >
-              {/* Price Map Selector */}
-              <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.6 }}>
-                <Typography sx={{ fontSize: '12px', fontWeight: 700, color: '#0F172A', whiteSpace: 'nowrap' }}>
-                  Price Map
-                </Typography>
-                <select
-                  value={selectedPriceMap}
-                  onChange={(e) => handlePriceMapChange(e.target.value)}
-                  className="erp-input"
-                  style={{
-                    height: '26px',
-                    fontSize: '12px',
-                    fontWeight: selectedPriceMap ? 700 : 500,
-                    color: selectedPriceMap ? '#1E40AF' : '#475569',
-                    backgroundColor: selectedPriceMap ? '#EFF6FF' : '#FFFFFF',
-                    borderColor: selectedPriceMap ? '#1E40AF' : '#94A3B8',
-                    minWidth: '155px',
-                    cursor: 'pointer',
-                  }}
-                >
-                  <option value="">--Select Price Map--</option>
-                  {priceMapOptions.map((mapName) => (
-                    <option key={mapName} value={mapName}>
-                      {mapName}
-                    </option>
-                  ))}
-                </select>
-              </Box>
-
               {/* Code */}
               <Typography sx={{ fontSize: '12px', fontWeight: 600, color: '#0F172A', ml: 0.5 }}>
                 Code
