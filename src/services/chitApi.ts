@@ -126,6 +126,81 @@ export interface ChitCollectionRow {
   schemes: string[];
 }
 
+export interface ChitMonthlyOverviewRow {
+  allocationId: string;
+  chitCustomerId: string;
+  customerName: string;
+  mobile: string;
+  city?: string;
+  schemeName: string;
+  schemeKey?: string;
+  schemeAmount: number;
+  personCount: number;
+  totalMonthlyAmount: number;
+  totalChitValue: number;
+  duration: number;
+  installmentNumber: number | null;
+  monthLabel: string;
+  dueDateStr: string;
+  lastPaymentDateStr?: string;
+  inSelectedMonth?: boolean;
+  monthDue: number;
+  monthPaid: number;
+  monthRemaining: number;
+  monthStatus: 'Paid' | 'Partial' | 'Unpaid' | 'Not Due';
+  overallPaid: number;
+  overallPending: number;
+}
+
+export interface ChitSchemeCardSummary {
+  schemeId: string;
+  schemeName: string;
+  monthlyAmount: number;
+  durationMonths: number;
+  dueDay: number;
+  startDate: string;
+  totalValue: number;
+  status: string;
+  description?: string;
+  membersCount: number;
+  dueMembersCount: number;
+  paidCount: number;
+  partialCount: number;
+  unpaidCount: number;
+  expectedThisMonth: number;
+  collectedThisMonth: number;
+  pendingThisMonth: number;
+}
+
+export interface ChitAmountBucketSummary {
+  schemeAmount: number;
+  totalCustomers: number;
+  paidCount: number;
+  partialCount: number;
+  unpaidCount: number;
+  expectedThisMonth: number;
+  collectedThisMonth: number;
+  pendingThisMonth: number;
+}
+
+export interface ChitMonthlyOverviewResponse {
+  summary: {
+    selectedMonth: string;
+    selectedMonthLabel: string;
+    totalAllocations: number;
+    totalCustomers: number;
+    paidCount: number;
+    partialCount: number;
+    unpaidCount: number;
+    expectedThisMonth: number;
+    collectedThisMonth: number;
+    pendingThisMonth: number;
+  };
+  schemes: ChitSchemeCardSummary[];
+  availableAmounts: ChitAmountBucketSummary[];
+  rows: ChitMonthlyOverviewRow[];
+}
+
 export interface CustomerCollectionDetailsData {
   customer: ChitCustomerItem;
   summary: {
@@ -209,6 +284,12 @@ export const ChitsApi = {
 
   updateAllocationStatus: (allocationId: string, status: 'Active' | 'Completed' | 'Closed') =>
     chitRequest<ChitAllocationItem>(`/allocations/${allocationId}/status`, { method: 'PUT', body: JSON.stringify({ status }) }),
+
+  // Amount-Wise & Month-Wise Overview
+  getMonthlyOverview: (month?: string) => {
+    const q = month ? `?month=${encodeURIComponent(month)}` : '';
+    return chitRequest<ChitMonthlyOverviewResponse>(`/monthly-overview${q}`);
+  },
 
   // Collections
   getCollections: (params?: {

@@ -100,7 +100,7 @@ export const ChitReceiptTemplate: React.FC<ChitReceiptTemplateProps> = ({ receip
               lineHeight: 1.1,
             }}
           >
-            {company?.name || 'SAI YOGI CRACKERS'}
+            {company?.name || 'THULASI CRACKERS'}
           </Typography>
           <Typography sx={{ fontSize: '13px', color: '#475569', mt: 0.3, fontWeight: 700 }}>
             {company?.address || 'Main Road, Sivakasi - 626123, Tamil Nadu'}

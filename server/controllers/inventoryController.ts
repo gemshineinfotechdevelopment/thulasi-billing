@@ -93,8 +93,10 @@ export const getInventorySummary = async (req: Request, res: Response, next: Nex
       if (key && !invMap.has(key)) invMap.set(key, inv);
     }
 
+    const seenKeys = new Set<string>();
     const rows = products.map((p: any) => {
       const key = String(p.name || '').trim().toLowerCase();
+      seenKeys.add(key);
       const inv = invMap.get(key);
       const godownStock = inv ? Number(inv.godownStock) || 0 : 0;
       const shopStock = inv ? Number(inv.shopStock) || 0 : Number(p.qty) || 0;
@@ -106,12 +108,37 @@ export const getInventorySummary = async (req: Request, res: Response, next: Nex
         productName: p.name,
         category: p.category || 'General',
         unit: p.unit || 'Box',
+        pcs: Number(p.pcs) || Number(inv?.pcsPerCase) || 0,
         productType: p.productType || 'Retail',
         rate: Number(p.rate) || 0,
         godownStock,
         shopStock,
         totalStock,
+        minStockAlert: inv ? Number(inv.minStockAlert) || 0 : 0,
       };
+    });
+
+    inventories.forEach((inv: any, idx: number) => {
+      const key = String(inv.productName || '').trim().toLowerCase();
+      if (!key || seenKeys.has(key)) return;
+      seenKeys.add(key);
+      const godownStock = Number(inv.godownStock) || 0;
+      const shopStock = Number(inv.shopStock) || 0;
+      rows.push({
+        productId: `inv-${String(inv._id || idx)}`,
+        slNo: rows.length + 1,
+        sku: inv.sku || '',
+        productName: inv.productName,
+        category: inv.category || 'General',
+        unit: inv.unit || 'Box',
+        pcs: Number(inv.pcsPerCase) || 0,
+        productType: 'Retail',
+        rate: Number(inv.rate) || 0,
+        godownStock,
+        shopStock,
+        totalStock: godownStock + shopStock,
+        minStockAlert: Number(inv.minStockAlert) || 0,
+      });
     });
 
     res.status(200).json({ success: true, count: rows.length, data: rows });
@@ -175,7 +202,7 @@ export const createPurchaseEntry = async (req: Request, res: Response, next: Nex
           productName: String(it.productName).trim(),
           sku: String(it.sku || ''),
           category: String(it.category || 'General'),
-          unit: String(it.unit || 'Box'),
+          unit: String(it.unit || (dest === 'Shop' ? 'Pcs' : 'Case')),
           quantity: qty,
           pcs: Number(it.pcs) || 0,
           rate,
@@ -247,7 +274,7 @@ export const updatePurchaseEntry = async (req: Request, res: Response, next: Nex
           productName: String(it.productName).trim(),
           sku: String(it.sku || ''),
           category: String(it.category || 'General'),
-          unit: String(it.unit || 'Case'),
+          unit: String(it.unit || (dest === 'Shop' ? 'Pcs' : 'Case')),
           quantity: qty,
           pcs: Number(it.pcs) || 0,
           rate,
@@ -319,6 +346,119 @@ export const deletePurchaseEntry = async (req: Request, res: Response, next: Nex
     await PurchasePayment.deleteMany({ purchaseId: entry._id });
     await PurchaseEntry.findByIdAndDelete(req.params.id);
     res.status(200).json({ success: true, data: {} });
+  } catch (error) {
+    next(error);
+  }
+};
+
+export const updateStockItem = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+  try {
+    const { productId, productName, location, stockValue, minStockAlert, pcsPerCase } = req.body;
+    const loc: 'Godown' | 'Shop' = location === 'Godown' ? 'Godown' : 'Shop';
+    const nextVal = Math.max(0, Number(stockValue) || 0);
+
+    const validProdId = productId && !String(productId).startsWith('inv-') ? String(productId) : undefined;
+    const { product, inv } = await ensureInventoryForProduct(validProdId, productName);
+    if (!inv) {
+      res.status(404).json({ success: false, error: 'Product inventory record not found.' });
+      return;
+    }
+
+    if (loc === 'Godown') {
+      inv.godownStock = nextVal;
+    } else {
+      inv.shopStock = nextVal;
+    }
+
+    if (minStockAlert !== undefined && !isNaN(Number(minStockAlert))) {
+      inv.minStockAlert = Math.max(0, Number(minStockAlert));
+    }
+    if (pcsPerCase !== undefined && !isNaN(Number(pcsPerCase))) {
+      (inv as any).pcsPerCase = Math.max(0, Number(pcsPerCase));
+      if (product) {
+        product.pcs = Math.max(0, Number(pcsPerCase));
+      }
+    }
+
+    const totalAfter = (Number(inv.godownStock) || 0) + (Number(inv.shopStock) || 0);
+    inv.totalStock = totalAfter;
+    inv.stock = totalAfter;
+    await inv.save();
+
+    if (product) {
+      product.qty = totalAfter;
+      product.isOutOfStock = totalAfter <= 0;
+      await product.save();
+    }
+
+    res.status(200).json({
+      success: true,
+      data: {
+        productName: inv.productName,
+        godownStock: Number(inv.godownStock) || 0,
+        shopStock: Number(inv.shopStock) || 0,
+        totalStock: totalAfter,
+        minStockAlert: Number(inv.minStockAlert) || 0,
+      },
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+export const transferGodownToShop = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+  try {
+    const { productId, productName, casesToTransfer, pcsPerCase } = req.body;
+    const casesNum = Math.max(0, Number(casesToTransfer) || 0);
+    const pcsMultiplier = Math.max(1, Number(pcsPerCase) || 1);
+
+    if (casesNum <= 0) {
+      res.status(400).json({ success: false, error: 'Cases to transfer must be greater than 0.' });
+      return;
+    }
+
+    const validProdId = productId && !String(productId).startsWith('inv-') ? String(productId) : undefined;
+    const { product, inv } = await ensureInventoryForProduct(validProdId, productName);
+    if (!inv) {
+      res.status(404).json({ success: false, error: 'Product inventory record not found.' });
+      return;
+    }
+
+    const currentGodown = Number(inv.godownStock) || 0;
+    if (casesNum > currentGodown) {
+      res.status(400).json({
+        success: false,
+        error: `Only ${currentGodown} Case(s) available in Godown for "${inv.productName}".`,
+      });
+      return;
+    }
+
+    const pcsToAdd = Math.round(casesNum * pcsMultiplier * 100) / 100;
+    inv.godownStock = Math.max(0, currentGodown - casesNum);
+    inv.shopStock = (Number(inv.shopStock) || 0) + pcsToAdd;
+    (inv as any).pcsPerCase = pcsMultiplier;
+    const totalAfter = (Number(inv.godownStock) || 0) + (Number(inv.shopStock) || 0);
+    inv.totalStock = totalAfter;
+    inv.stock = totalAfter;
+    await inv.save();
+
+    if (product) {
+      product.pcs = pcsMultiplier;
+      product.qty = totalAfter;
+      product.isOutOfStock = totalAfter <= 0;
+      await product.save();
+    }
+
+    res.status(200).json({
+      success: true,
+      message: `Moved ${casesNum} Case(s) (${pcsToAdd} Pcs) from Godown to Shop.`,
+      data: {
+        productName: inv.productName,
+        godownStock: Number(inv.godownStock) || 0,
+        shopStock: Number(inv.shopStock) || 0,
+        totalStock: totalAfter,
+      },
+    });
   } catch (error) {
     next(error);
   }

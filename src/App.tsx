@@ -20,7 +20,8 @@ import { CashEntryPage } from './components/CashEntryPage';
 import { GstBillPage } from './components/GstBillPage';
 import { DespatchPage } from './components/DespatchPage';
 // import { StockPage } from './components/StockPage';
-// import { ChitsPage } from './components/chits/ChitsPage';
+import { ChitsPage } from './components/chits/ChitsPage';
+import { StockMaintenancePage } from './components/StockMaintenancePage';
 import { SettingsPage, getStoredSettings, DEFAULT_COMPANY_SETTINGS } from './components/SettingsPage';
 import { SettingsApi } from './services/api';
 import { syncModulePrintSettingsFromRemote } from './utils/modulePrintSettings';
@@ -55,7 +56,8 @@ const VALID_TABS = [
   // 'Stock',
   'GST Bill',
   'Despatch',
-  // 'Chits',
+  'Chits',
+  'Stock Maintenance',
   'Settings',
 ] as const;
 
@@ -472,8 +474,11 @@ function App() {
             />
           )}
 
-          {/* Chits Tab (Disabled / Commented out from UI) */}
-          {/* {activeTab === 'Chits' && currentUserRole === 'superadmin' && <ChitsPage />} */}
+          {/* Chit Scheme Tab */}
+          {activeTab === 'Chits' && <ChitsPage />}
+
+          {/* Stock Maintenance Tab */}
+          {activeTab === 'Stock Maintenance' && <StockMaintenancePage />}
 
           {/* Settings Tab */}
           {activeTab === 'Settings' && <SettingsPage />}

@@ -801,7 +801,7 @@ export const recordChitPayment = async (req: Request, res: Response): Promise<vo
 
     // Fetch store company settings for official receipt branding
     const companySettingsDoc = await Settings.findOne();
-    const companyName = companySettingsDoc?.companyName || 'Sai Yogi Crackers';
+    const companyName = companySettingsDoc?.companyName || 'Thulasi Crackers';
     const companyAddress = companySettingsDoc?.address || 'Main Road, Sivakasi';
     const companyPhone = companySettingsDoc?.phone || '+91 98765 43210';
     const companyLogo = companySettingsDoc?.logoUrl || '';
@@ -1086,5 +1086,296 @@ export const deleteChitScheme = async (req: Request, res: Response): Promise<voi
   } catch (err: any) {
     console.error('Error in deleteChitScheme:', err);
     res.status(500).json({ success: false, error: err.message || 'Failed to delete scheme' });
+  }
+};
+
+// -------------------------------------------------------------
+// 9. Amount-Wise & Month-Wise Overview (For Chit Scheme Page)
+// -------------------------------------------------------------
+export const getChitMonthlyOverview = async (req: Request, res: Response): Promise<void> => {
+  try {
+    const rawMonth = String(req.query.month || '').trim();
+    const isAllMonths = rawMonth.toUpperCase() === 'ALL';
+    const now = new Date();
+    const selectedMonth =
+      isAllMonths
+        ? 'ALL'
+        : /^\d{4}-\d{2}$/.test(rawMonth)
+        ? rawMonth
+        : `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+
+    const targetYear = isAllMonths ? 0 : parseInt(selectedMonth.split('-')[0], 10);
+    const targetMonthIdx = isAllMonths ? -1 : parseInt(selectedMonth.split('-')[1], 10) - 1;
+    const targetMonthShort = targetMonthIdx >= 0 ? MONTH_NAMES[targetMonthIdx] : '';
+
+    const [customers, allocations, masterSchemes] = await Promise.all([
+      ChitCustomer.find({}).lean(),
+      ChitAllocation.find({ status: { $ne: 'Closed' } }).sort({ createdAt: -1 }).lean(),
+      ChitScheme.find({}).sort({ createdAt: -1 }).lean(),
+    ]);
+
+    const customerMap = new Map<string, any>();
+    customers.forEach((c) => {
+      customerMap.set(String(c.chitCustomerId), c);
+    });
+
+    interface SchemeCardEntry {
+      schemeId: string;
+      schemeName: string;
+      monthlyAmount: number;
+      durationMonths: number;
+      dueDay: number;
+      startDate: string;
+      totalValue: number;
+      status: string;
+      description: string;
+      membersCount: number;
+      dueMembersCount: number;
+      paidCount: number;
+      partialCount: number;
+      unpaidCount: number;
+      expectedThisMonth: number;
+      collectedThisMonth: number;
+      pendingThisMonth: number;
+    }
+
+    const schemeCardMap = new Map<string, SchemeCardEntry>();
+    for (const s of masterSchemes) {
+      const key = String(s.schemeName || '').trim().toLowerCase();
+      if (!key || schemeCardMap.has(key)) continue;
+      schemeCardMap.set(key, {
+        schemeId: s.schemeId,
+        schemeName: s.schemeName,
+        monthlyAmount: Number(s.monthlyAmount) || 0,
+        durationMonths: Number(s.durationMonths) || 9,
+        dueDay: Number(s.dueDay) || 10,
+        startDate: s.startDate || '',
+        totalValue: Number(s.totalValue) || 0,
+        status: s.status || 'Active',
+        description: s.description || '',
+        membersCount: 0,
+        dueMembersCount: 0,
+        paidCount: 0,
+        partialCount: 0,
+        unpaidCount: 0,
+        expectedThisMonth: 0,
+        collectedThisMonth: 0,
+        pendingThisMonth: 0,
+      });
+    }
+
+    const rows: any[] = [];
+    const amountBucketMap = new Map<
+      number,
+      {
+        schemeAmount: number;
+        totalCustomers: number;
+        paidCount: number;
+        partialCount: number;
+        unpaidCount: number;
+        expectedThisMonth: number;
+        collectedThisMonth: number;
+        pendingThisMonth: number;
+      }
+    >();
+
+    for (const alloc of allocations) {
+      const cust = customerMap.get(String(alloc.chitCustomerId));
+      if (!cust) continue;
+
+      const schemeNameClean = String(alloc.schemeName || 'Chit Scheme').trim();
+      const schemeKey = schemeNameClean.toLowerCase();
+      const schemeAmount = Number(alloc.monthlyAmountPerPerson) || Number(alloc.totalMonthlyAmount) || 0;
+      const installments = Array.isArray(alloc.installments) ? alloc.installments : [];
+
+      if (!schemeCardMap.has(schemeKey)) {
+        schemeCardMap.set(schemeKey, {
+          schemeId: `CUSTOM-${schemeKey}`,
+          schemeName: schemeNameClean,
+          monthlyAmount: schemeAmount,
+          durationMonths: Number(alloc.duration) || 10,
+          dueDay: Number(alloc.dueDay) || 10,
+          startDate: alloc.startMonth || '',
+          totalValue: Number(alloc.totalChitValue) || 0,
+          status: alloc.status || 'Active',
+          description: '',
+          membersCount: 0,
+          dueMembersCount: 0,
+          paidCount: 0,
+          partialCount: 0,
+          unpaidCount: 0,
+          expectedThisMonth: 0,
+          collectedThisMonth: 0,
+          pendingThisMonth: 0,
+        });
+      }
+      const schemeCard = schemeCardMap.get(schemeKey)!;
+      schemeCard.membersCount += 1;
+
+      let monthDue = 0;
+      let monthPaid = 0;
+      let monthRemaining = 0;
+      let monthStatus: 'Paid' | 'Partial' | 'Unpaid' | 'Not Due' = 'Not Due';
+      let matchedInstallmentNumber: number | null = null;
+      let matchedMonthLabel = '';
+      let matchedDueDateStr = '';
+      let lastPaymentDateStr = '';
+      let inSelectedMonth = false;
+
+      let overallPaid = 0;
+      let overallPending = 0;
+      installments.forEach((inst: any) => {
+        overallPaid += Number(inst.paidAmount) || 0;
+        overallPending += Number(inst.remainingAmount) || 0;
+      });
+
+      if (isAllMonths) {
+        inSelectedMonth = true;
+        monthDue = Number(alloc.totalChitValue) || installments.reduce((s: number, i: any) => s + (Number(i.amountDue) || 0), 0);
+        monthPaid = Math.round(overallPaid * 100) / 100;
+        monthRemaining = Math.round(overallPending * 100) / 100;
+        monthStatus = monthRemaining <= 0 && monthDue > 0 ? 'Paid' : monthPaid > 0 ? 'Partial' : 'Unpaid';
+        const firstPending = installments.find((i: any) => i.status !== 'Paid');
+        matchedInstallmentNumber = firstPending ? firstPending.installmentNumber : installments[0]?.installmentNumber ?? 1;
+        matchedMonthLabel = `All ${alloc.duration || installments.length} Months`;
+      } else {
+        const inst = installments.find((i: any) => {
+          if (i.dueDate) {
+            const d = new Date(i.dueDate);
+            if (!isNaN(d.getTime()) && d.getFullYear() === targetYear && d.getMonth() === targetMonthIdx) {
+              return true;
+            }
+          }
+          if (i.monthLabel && targetMonthShort) {
+            return String(i.monthLabel).toLowerCase().includes(`${targetMonthShort.toLowerCase()} ${targetYear}`);
+          }
+          return false;
+        });
+
+        if (inst) {
+          inSelectedMonth = true;
+          monthDue = Math.round((Number(inst.amountDue) || 0) * 100) / 100;
+          monthPaid = Math.round((Number(inst.paidAmount) || 0) * 100) / 100;
+          monthRemaining = Math.max(0, Math.round((monthDue - monthPaid) * 100) / 100);
+          monthStatus = monthRemaining <= 0 && monthDue > 0 ? 'Paid' : monthPaid > 0 ? 'Partial' : 'Unpaid';
+          matchedInstallmentNumber = inst.installmentNumber;
+          matchedMonthLabel = inst.monthLabel || `${targetMonthShort} ${targetYear}`;
+          matchedDueDateStr = inst.dueDateStr || '';
+          lastPaymentDateStr = inst.lastPaymentDateStr || '';
+        } else if (installments.length > 0) {
+          // Member is enrolled in this scheme (e.g., future start month); expose next unpaid installment for quick reference/payment
+          const firstPending = installments.find((i: any) => i.status !== 'Paid') || installments[0];
+          matchedInstallmentNumber = firstPending.installmentNumber;
+          matchedMonthLabel = `Starts ${installments[0]?.dueDateStr || alloc.startMonth}`;
+          matchedDueDateStr = firstPending.dueDateStr || '';
+          monthStatus = overallPending <= 0 ? 'Paid' : 'Not Due';
+        }
+      }
+
+      if (inSelectedMonth) {
+        schemeCard.dueMembersCount += 1;
+        schemeCard.expectedThisMonth += monthDue;
+        schemeCard.collectedThisMonth += monthPaid;
+        schemeCard.pendingThisMonth += monthRemaining;
+        if (monthStatus === 'Paid') schemeCard.paidCount += 1;
+        else if (monthStatus === 'Partial') schemeCard.partialCount += 1;
+        else schemeCard.unpaidCount += 1;
+
+        let bucket = amountBucketMap.get(schemeAmount);
+        if (!bucket) {
+          bucket = {
+            schemeAmount,
+            totalCustomers: 0,
+            paidCount: 0,
+            partialCount: 0,
+            unpaidCount: 0,
+            expectedThisMonth: 0,
+            collectedThisMonth: 0,
+            pendingThisMonth: 0,
+          };
+          amountBucketMap.set(schemeAmount, bucket);
+        }
+
+        bucket.totalCustomers += 1;
+        bucket.expectedThisMonth += monthDue;
+        bucket.collectedThisMonth += monthPaid;
+        bucket.pendingThisMonth += monthRemaining;
+        if (monthStatus === 'Paid') bucket.paidCount += 1;
+        else if (monthStatus === 'Partial') bucket.partialCount += 1;
+        else bucket.unpaidCount += 1;
+      }
+
+      rows.push({
+        allocationId: alloc.allocationId,
+        chitCustomerId: cust.chitCustomerId,
+        customerName: cust.name,
+        mobile: cust.mobile,
+        city: cust.city || '',
+        schemeName: schemeNameClean,
+        schemeKey,
+        schemeAmount,
+        personCount: alloc.personCount || 1,
+        totalMonthlyAmount: alloc.totalMonthlyAmount || schemeAmount,
+        totalChitValue: alloc.totalChitValue || 0,
+        duration: alloc.duration || 0,
+        installmentNumber: matchedInstallmentNumber,
+        monthLabel: matchedMonthLabel,
+        dueDateStr: matchedDueDateStr,
+        lastPaymentDateStr,
+        inSelectedMonth,
+        monthDue,
+        monthPaid,
+        monthRemaining,
+        monthStatus,
+        overallPaid: Math.round(overallPaid * 100) / 100,
+        overallPending: Math.round(overallPending * 100) / 100,
+      });
+    }
+
+    const dueRows = rows.filter((r) => r.inSelectedMonth);
+    const availableAmounts = Array.from(amountBucketMap.values())
+      .map((b) => ({
+        ...b,
+        expectedThisMonth: Math.round(b.expectedThisMonth * 100) / 100,
+        collectedThisMonth: Math.round(b.collectedThisMonth * 100) / 100,
+        pendingThisMonth: Math.round(b.pendingThisMonth * 100) / 100,
+      }))
+      .sort((a, b) => a.schemeAmount - b.schemeAmount);
+
+    const schemes = Array.from(schemeCardMap.values()).map((sc) => ({
+      ...sc,
+      expectedThisMonth: Math.round(sc.expectedThisMonth * 100) / 100,
+      collectedThisMonth: Math.round(sc.collectedThisMonth * 100) / 100,
+      pendingThisMonth: Math.round(sc.pendingThisMonth * 100) / 100,
+    }));
+
+    const uniqueCustomerIds = new Set(dueRows.map((r) => r.chitCustomerId));
+    const expectedThisMonth = Math.round(dueRows.reduce((s, r) => s + r.monthDue, 0) * 100) / 100;
+    const collectedThisMonth = Math.round(dueRows.reduce((s, r) => s + r.monthPaid, 0) * 100) / 100;
+    const pendingThisMonth = Math.round(dueRows.reduce((s, r) => s + r.monthRemaining, 0) * 100) / 100;
+
+    res.status(200).json({
+      success: true,
+      data: {
+        summary: {
+          selectedMonth,
+          selectedMonthLabel: isAllMonths ? 'All Months' : `${FULL_MONTH_NAMES[targetMonthIdx] || targetMonthShort} ${targetYear}`,
+          totalAllocations: dueRows.length,
+          totalCustomers: uniqueCustomerIds.size,
+          paidCount: dueRows.filter((r) => r.monthStatus === 'Paid').length,
+          partialCount: dueRows.filter((r) => r.monthStatus === 'Partial').length,
+          unpaidCount: dueRows.filter((r) => r.monthStatus === 'Unpaid').length,
+          expectedThisMonth,
+          collectedThisMonth,
+          pendingThisMonth,
+        },
+        schemes,
+        availableAmounts,
+        rows,
+      },
+    });
+  } catch (err: any) {
+    console.error('Error in getChitMonthlyOverview:', err);
+    res.status(500).json({ success: false, error: err.message || 'Failed to load chit monthly overview' });
   }
 };

@@ -378,11 +378,60 @@ export interface PurchaseEntryRecord {
   createdAt?: string;
 }
 
+export interface StockMaintenanceRow {
+  productId: string;
+  slNo: number;
+  sku?: string;
+  productName: string;
+  category: string;
+  unit: string;
+  pcs: number;
+  productType?: string;
+  rate: number;
+  godownStock: number;
+  shopStock: number;
+  totalStock: number;
+  minStockAlert?: number;
+}
+
 export const InventoryApi = {
   getSummary: (year?: number | string) => {
     const qs = year && year !== 'ALL' ? `?year=${year}` : '';
-    return request<any[]>(`/inventory${qs}`);
+    return request<StockMaintenanceRow[]>(`/inventory${qs}`);
   },
+  updateStock: (data: {
+    productId?: string;
+    productName: string;
+    location: 'Godown' | 'Shop';
+    stockValue: number;
+    minStockAlert?: number;
+    pcsPerCase?: number;
+  }) =>
+    request<{
+      productName: string;
+      godownStock: number;
+      shopStock: number;
+      totalStock: number;
+      minStockAlert: number;
+    }>('/inventory/stock', {
+      method: 'PUT',
+      body: JSON.stringify(data),
+    }),
+  transferStock: (data: {
+    productId?: string;
+    productName: string;
+    casesToTransfer: number;
+    pcsPerCase: number;
+  }) =>
+    request<{
+      productName: string;
+      godownStock: number;
+      shopStock: number;
+      totalStock: number;
+    }>('/inventory/transfer', {
+      method: 'POST',
+      body: JSON.stringify(data),
+    }),
   getPurchases: (year?: number | string) => {
     const qs = year && year !== 'ALL' ? `?year=${year}` : '';
     return request<PurchaseEntryRecord[]>(`/inventory/purchases${qs}`);

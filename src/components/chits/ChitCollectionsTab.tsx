@@ -31,6 +31,7 @@ import {
   type ChitAllocationItem,
   type ChitPaymentItem,
   type ChitReceiptItem,
+  type ChitSchemeItem,
 } from '../../services/chitApi';
 import { ChitCustomerDetailsModal } from './ChitCustomerDetailsModal';
 import { RecordChitPaymentModal } from './RecordChitPaymentModal';
@@ -67,8 +68,8 @@ export const ChitCollectionsTab: React.FC<ChitCollectionsTabProps> = ({ onRefres
   const [loading, setLoading] = useState<boolean>(true);
   const [searchTerm, setSearchTerm] = useState<string>(initialFilters.search);
   const [statusFilter, setStatusFilter] = useState<string>(initialFilters.status);
-  const [paymentStatusFilter, setPaymentStatusFilter] = useState<string>(initialFilters.paymentStatus);
   const [schemeFilter, setSchemeFilter] = useState<string>(initialFilters.scheme);
+  const [availableSchemes, setAvailableSchemes] = useState<ChitSchemeItem[]>([]);
   const [page, setPage] = useState<number>(initialFilters.page);
   const [rowsPerPage, setRowsPerPage] = useState<number>(25);
   const [totalCount, setTotalCount] = useState<number>(0);
@@ -92,13 +93,20 @@ export const ChitCollectionsTab: React.FC<ChitCollectionsTabProps> = ({ onRefres
       const state = {
         search: searchTerm,
         status: statusFilter,
-        paymentStatus: paymentStatusFilter,
         scheme: schemeFilter,
         page,
       };
       localStorage.setItem(STORAGE_KEY_FILTERS, JSON.stringify(state));
     } catch {}
-  }, [searchTerm, statusFilter, paymentStatusFilter, schemeFilter, page]);
+  }, [searchTerm, statusFilter, schemeFilter, page]);
+
+  useEffect(() => {
+    ChitsApi.getSchemes()
+      .then((res) => {
+        if (Array.isArray(res)) setAvailableSchemes(res);
+      })
+      .catch(() => {});
+  }, []);
 
   const fetchCollections = useCallback(async () => {
     setLoading(true);
@@ -106,7 +114,6 @@ export const ChitCollectionsTab: React.FC<ChitCollectionsTabProps> = ({ onRefres
       const res = await ChitsApi.getCollections({
         search: searchTerm.trim() || undefined,
         status: statusFilter !== 'All' ? statusFilter : undefined,
-        paymentStatus: paymentStatusFilter !== 'All' ? paymentStatusFilter : undefined,
         scheme: schemeFilter !== 'All' ? schemeFilter : undefined,
         page: page + 1,
         limit: rowsPerPage,
@@ -124,7 +131,7 @@ export const ChitCollectionsTab: React.FC<ChitCollectionsTabProps> = ({ onRefres
     } finally {
       setLoading(false);
     }
-  }, [searchTerm, statusFilter, paymentStatusFilter, schemeFilter, page, rowsPerPage]);
+  }, [searchTerm, statusFilter, schemeFilter, page, rowsPerPage]);
 
   useEffect(() => {
     fetchCollections();
@@ -133,7 +140,6 @@ export const ChitCollectionsTab: React.FC<ChitCollectionsTabProps> = ({ onRefres
   const handleResetFilters = () => {
     setSearchTerm('');
     setStatusFilter('All');
-    setPaymentStatusFilter('All');
     setSchemeFilter('All');
     setPage(0);
   };
@@ -217,20 +223,27 @@ export const ChitCollectionsTab: React.FC<ChitCollectionsTabProps> = ({ onRefres
             />
           </Box>
 
-          {/* Payment Status Filter */}
-          <FormControl size="small" sx={{ minWidth: '130px' }}>
+          {/* Scheme Name Filter (replaces Payment Status Filter) */}
+          <FormControl size="small" sx={{ minWidth: '150px' }}>
             <Select
-              value={paymentStatusFilter}
+              value={schemeFilter}
               onChange={(e) => {
-                setPaymentStatusFilter(e.target.value);
+                setSchemeFilter(e.target.value);
                 setPage(0);
               }}
-              sx={{ fontSize: '12px', height: '30px', backgroundColor: '#F8FAFC' }}
+              sx={{ fontSize: '12px', height: '30px', backgroundColor: '#F8FAFC', fontWeight: 600 }}
             >
-              <MenuItem value="All" sx={{ fontSize: '12px' }}>All Payment Status</MenuItem>
-              <MenuItem value="Fully Paid" sx={{ fontSize: '12px', color: '#059669', fontWeight: 700 }}>Fully Paid</MenuItem>
-              <MenuItem value="Partially Paid" sx={{ fontSize: '12px', color: '#D97706', fontWeight: 700 }}>Partially Paid</MenuItem>
-              <MenuItem value="Pending" sx={{ fontSize: '12px', color: '#DC2626', fontWeight: 700 }}>Pending</MenuItem>
+              <MenuItem value="All" sx={{ fontSize: '12px' }}>All Schemes</MenuItem>
+              {Array.from(
+                new Set([
+                  ...availableSchemes.map((s) => s.schemeName).filter(Boolean),
+                  ...rows.flatMap((r) => r.schemes || []).filter(Boolean),
+                ])
+              ).map((name) => (
+                <MenuItem key={name} value={name} sx={{ fontSize: '12px', fontWeight: 700, color: '#741748' }}>
+                  {name}
+                </MenuItem>
+              ))}
             </Select>
           </FormControl>
 
@@ -284,7 +297,7 @@ export const ChitCollectionsTab: React.FC<ChitCollectionsTabProps> = ({ onRefres
                 <TableCell align="right" sx={{ fontSize: '11px', fontWeight: 800, color: '#DC2626', py: 1 }}>Remaining Due</TableCell>
                 <TableCell align="center" sx={{ fontSize: '11px', fontWeight: 800, color: '#1E293B', py: 1 }}>Paid Mos</TableCell>
                 <TableCell align="center" sx={{ fontSize: '11px', fontWeight: 800, color: '#1E293B', py: 1 }}>Pending Mos</TableCell>
-                <TableCell align="center" sx={{ fontSize: '11px', fontWeight: 800, color: '#1E293B', py: 1 }}>Payment Status</TableCell>
+                <TableCell align="center" sx={{ fontSize: '11px', fontWeight: 800, color: '#741748', py: 1 }}>Scheme Name</TableCell>
                 <TableCell align="center" sx={{ fontSize: '11px', fontWeight: 800, color: '#1E293B', py: 1, width: '190px' }}>Actions</TableCell>
               </TableRow>
             </TableHead>
@@ -304,9 +317,6 @@ export const ChitCollectionsTab: React.FC<ChitCollectionsTabProps> = ({ onRefres
               ) : (
                 rows.map((r) => {
                   const isFull = r.paymentStatus === 'Fully Paid';
-                  const isPartial = r.paymentStatus === 'Partially Paid';
-                  const pColor = isFull ? '#059669' : isPartial ? '#D97706' : '#DC2626';
-                  const pBg = isFull ? '#ECFDF5' : isPartial ? '#FFFBEB' : '#FEF2F2';
 
                   return (
                     <TableRow
@@ -324,11 +334,6 @@ export const ChitCollectionsTab: React.FC<ChitCollectionsTabProps> = ({ onRefres
                       {/* Name */}
                       <TableCell sx={{ fontSize: '13px', fontWeight: 700, color: '#0F172A' }}>
                         {r.customerName}
-                        {r.schemes.length > 0 && (
-                          <Typography sx={{ fontSize: '10.5px', color: '#64748B', fontWeight: 500 }}>
-                            {r.schemes.join(', ')}
-                          </Typography>
-                        )}
                       </TableCell>
 
                       {/* Mobile */}
@@ -366,22 +371,22 @@ export const ChitCollectionsTab: React.FC<ChitCollectionsTabProps> = ({ onRefres
                         {r.pendingMonths}
                       </TableCell>
 
-                      {/* Payment Status Badge */}
+                      {/* Scheme Name Badge (replaces Payment Status) */}
                       <TableCell align="center">
                         <Box
                           sx={{
                             display: 'inline-block',
-                            px: 1,
-                            py: 0.15,
+                            px: 1.1,
+                            py: 0.2,
                             borderRadius: '10px',
-                            fontSize: '10.5px',
+                            fontSize: '11px',
                             fontWeight: 800,
-                            color: pColor,
-                            backgroundColor: pBg,
-                            border: `1px solid ${pColor}`,
+                            color: '#741748',
+                            backgroundColor: '#FDF2F8',
+                            border: '1px solid #FBCFE8',
                           }}
                         >
-                          {r.paymentStatus}
+                          {r.schemes && r.schemes.length > 0 ? r.schemes.join(', ') : '-'}
                         </Box>
                       </TableCell>
 

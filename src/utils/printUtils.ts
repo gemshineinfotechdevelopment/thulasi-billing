@@ -8,6 +8,7 @@ import {
   paginateProducts,
 } from '../components/BillPrintTemplate';
 import { type GstBillPrintData, gstBillToBillPrintData } from '../components/GstBillPrintTemplate';
+import { type ChitReceiptData } from '../components/chits/ChitReceiptTemplate';
 import { getStoredSettings } from '../components/SettingsPage';
 import { getModulePrintSettings } from './modulePrintSettings';
 
@@ -1259,4 +1260,379 @@ export const triggerBrowserPrint = (htmlContent: string) => {
       safetyTimeout = setTimeout(doPrint, 1200);
     }
   }
+};
+
+const escapeChitHtml = (str?: string | number): string =>
+  String(str ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+
+/**
+ * Generates self-contained A4 print HTML matching the exact ChitReceiptTemplate layout.
+ */
+export const generateChitReceiptHtml = (receipt: ChitReceiptData): string => {
+  const { company, customer, scheme, payment } = receipt;
+  const storeSettings = getStoredSettings();
+
+  const compName = company?.name || storeSettings.companyName || 'THULASI CRACKERS';
+  const compAddress = company?.address || storeSettings.address || 'Main Road, Sivakasi - 626123, Tamil Nadu';
+  const compPhone = company?.phone || storeSettings.phone || '+91 98765 43210';
+
+  const timingStatus = payment.paymentTimingStatus || 'On Time';
+  const timingColor =
+    timingStatus === 'On Time' ? '#059669' : timingStatus === 'Advance' ? '#2563EB' : '#DC2626';
+  const timingBg =
+    timingStatus === 'On Time' ? '#ECFDF5' : timingStatus === 'Advance' ? '#EFF6FF' : '#FEF2F2';
+
+  const fmtInr2 = (n?: number) =>
+    `₹${(Number(n) || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+  const fmtInr0 = (n?: number) =>
+    `₹${(Number(n) || 0).toLocaleString('en-IN')}`;
+
+  const custLoc = [customer.address, customer.city].filter(Boolean).join(', ');
+  const balLeft = Number(payment.remainingInstallmentBalance) || 0;
+
+  return `
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <title>Chit Receipt ${escapeChitHtml(receipt.receiptNumber)}</title>
+  <style>
+    @page { size: A4 portrait; margin: 10mm; }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 16px;
+      background: #FFFFFF;
+      color: #0F172A;
+      font-family: 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+      -webkit-print-color-adjust: exact !important;
+      print-color-adjust: exact !important;
+    }
+    .chit-card {
+      width: 100%;
+      max-width: 700px;
+      margin: 0 auto;
+      background: #FFFFFF;
+      border: 1.5px solid #CBD5E1;
+      border-radius: 6px;
+      padding: 24px;
+    }
+    .header {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      padding-bottom: 12px;
+      border-bottom: 2px solid #741748;
+      gap: 16px;
+    }
+    .comp-name {
+      font-size: 23px;
+      font-weight: 900;
+      color: #741748;
+      letter-spacing: -0.02em;
+      line-height: 1.1;
+    }
+    .comp-sub {
+      font-size: 13px;
+      color: #475569;
+      font-weight: 700;
+      margin-top: 3px;
+      line-height: 1.35;
+    }
+    .receipt-badge {
+      display: inline-block;
+      background: #741748;
+      color: #FFFFFF;
+      padding: 4px 12px;
+      border-radius: 3px;
+      font-size: 12px;
+      font-weight: 800;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      margin-bottom: 5px;
+    }
+    .receipt-meta-no {
+      font-size: 14px;
+      font-weight: 800;
+      color: #0F172A;
+    }
+    .receipt-meta-date {
+      font-size: 13px;
+      color: #64748B;
+      font-weight: 700;
+      margin-top: 2px;
+    }
+    .info-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
+      padding: 12px 0;
+      border-bottom: 1px solid #E2E8F0;
+    }
+    .info-box {
+      padding: 10px 12px;
+      background: #F8FAFC;
+      border-radius: 4px;
+      border: 1px solid #E2E8F0;
+    }
+    .info-label {
+      font-size: 11.5px;
+      font-weight: 800;
+      color: #64748B;
+      text-transform: uppercase;
+      margin-bottom: 4px;
+    }
+    .cust-name {
+      font-size: 15px;
+      font-weight: 800;
+      color: #0F172A;
+    }
+    .cust-id {
+      font-size: 13px;
+      font-weight: 700;
+      color: #1E3A8A;
+      margin-top: 2px;
+    }
+    .cust-line {
+      font-size: 13px;
+      color: #475569;
+      font-weight: 700;
+      margin-top: 2px;
+    }
+    .cust-loc {
+      font-size: 12.5px;
+      color: #64748B;
+      font-weight: 700;
+      margin-top: 2px;
+    }
+    .scheme-name {
+      font-size: 15px;
+      font-weight: 800;
+      color: #741748;
+    }
+    .scheme-row {
+      display: flex;
+      justify-content: space-between;
+      font-size: 13px;
+      font-weight: 700;
+      margin-top: 3px;
+    }
+    table.inst-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 13.5px;
+      font-weight: 700;
+      margin: 12px 0;
+    }
+    table.inst-table thead tr {
+      background: #F1F5F9;
+      border-bottom: 1.5px solid #CBD5E1;
+    }
+    table.inst-table th {
+      padding: 8px 10px;
+      font-weight: 800;
+      color: #1E293B;
+    }
+    table.inst-table tbody tr {
+      border-bottom: 1px solid #E2E8F0;
+    }
+    table.inst-table td {
+      padding: 10px;
+      font-weight: 700;
+    }
+    .summary-grid {
+      display: grid;
+      grid-template-columns: 1.3fr 1fr;
+      gap: 16px;
+      padding: 12px 14px;
+      background: #F8FAFC;
+      border-radius: 4px;
+      border: 1px solid #E2E8F0;
+      margin-bottom: 12px;
+    }
+    .summary-left {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+      font-size: 13px;
+      font-weight: 700;
+    }
+    .summary-right {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      font-size: 13.5px;
+      font-weight: 700;
+    }
+    .timing-pill {
+      display: inline-block;
+      padding: 1px 8px;
+      border-radius: 12px;
+      font-size: 12px;
+      font-weight: 800;
+      color: ${timingColor};
+      background: ${timingBg};
+      border: 1px solid ${timingColor};
+    }
+    .divider {
+      border: none;
+      border-top: 1px solid #E2E8F0;
+      margin: 12px 0;
+    }
+    .footer {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-end;
+      padding-top: 6px;
+    }
+    .sig-line {
+      min-width: 140px;
+      text-align: center;
+      font-size: 12px;
+      font-weight: 800;
+      color: #1E293B;
+      border-top: 1px solid #64748B;
+      padding-top: 4px;
+      margin-top: 32px;
+    }
+    @media print {
+      body { padding: 0; }
+      .chit-card { max-width: 100%; }
+    }
+  </style>
+</head>
+<body>
+  <div class="chit-card">
+    <div class="header">
+      <div style="flex:1;">
+        <div class="comp-name">${escapeChitHtml(compName)}</div>
+        <div class="comp-sub">${escapeChitHtml(compAddress)}</div>
+        <div class="comp-sub">Phone: ${escapeChitHtml(compPhone)}</div>
+      </div>
+      <div style="text-align:right;">
+        <div class="receipt-badge">CHIT PAYMENT RECEIPT</div>
+        <div class="receipt-meta-no">Receipt No: <span style="color:#741748;">${escapeChitHtml(receipt.receiptNumber)}</span></div>
+        <div class="receipt-meta-date">Date: ${escapeChitHtml(receipt.receiptDate)}</div>
+      </div>
+    </div>
+
+    <div class="info-grid">
+      <div class="info-box">
+        <div class="info-label">CUSTOMER DETAILS</div>
+        <div class="cust-name">${escapeChitHtml(customer.name)}</div>
+        <div class="cust-id">ID: ${escapeChitHtml(customer.chitCustomerId)}</div>
+        <div class="cust-line">Mobile: ${escapeChitHtml(customer.mobile)}</div>
+        ${custLoc ? `<div class="cust-loc">${escapeChitHtml(custLoc)}</div>` : ''}
+      </div>
+
+      <div class="info-box">
+        <div class="info-label">SCHEME INFORMATION</div>
+        <div class="scheme-name">${escapeChitHtml(scheme.schemeName)}</div>
+        <div class="scheme-row" style="margin-top:5px;">
+          <span style="color:#64748B;">Persons Enrolled:</span>
+          <span style="font-weight:800; color:#0F172A;">${escapeChitHtml(scheme.personCount)} Person(s)</span>
+        </div>
+        <div class="scheme-row">
+          <span style="color:#64748B;">Rate / Person:</span>
+          <span>${fmtInr0(scheme.monthlyAmountPerPerson)} / mo</span>
+        </div>
+        <div class="scheme-row">
+          <span style="color:#64748B;">Total Duration:</span>
+          <span>${escapeChitHtml(scheme.duration)} Months (${fmtInr0(scheme.totalChitValue)})</span>
+        </div>
+      </div>
+    </div>
+
+    <table class="inst-table">
+      <thead>
+        <tr>
+          <th style="text-align:left;">Description</th>
+          <th style="text-align:center;">Due Date</th>
+          <th style="text-align:right;">Monthly Due</th>
+          <th style="text-align:right;">Paid Prior</th>
+          <th style="text-align:right; color:#059669;">Amount Paid</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td style="color:#0F172A;">
+            ${escapeChitHtml(payment.paymentMonth)}
+            <div style="font-size:12px; color:#64748B; font-weight:700;">Installment #${escapeChitHtml(payment.installmentNumber)} of ${escapeChitHtml(scheme.duration)}</div>
+          </td>
+          <td style="text-align:center; color:#475569;">${escapeChitHtml(payment.installmentDueDate || '-')}</td>
+          <td style="text-align:right;">${fmtInr2(payment.monthlyInstallmentAmount)}</td>
+          <td style="text-align:right; color:#64748B;">${fmtInr2(payment.previouslyPaidAmount)}</td>
+          <td style="text-align:right; font-weight:900; color:#059669; font-size:15px;">${fmtInr2(payment.currentPaymentAmount)}</td>
+        </tr>
+      </tbody>
+    </table>
+
+    <div class="summary-grid">
+      <div class="summary-left">
+        <div style="display:flex; align-items:center; gap:8px;">
+          <span style="color:#64748B; min-width:108px;">Payment Mode:</span>
+          <span style="font-weight:800; color:#0F172A;">${escapeChitHtml(payment.paymentMode)}</span>
+        </div>
+        ${
+          payment.transactionReference && payment.transactionReference !== '-'
+            ? `<div style="display:flex; align-items:center; gap:8px;">
+                 <span style="color:#64748B; min-width:108px;">Transaction Ref:</span>
+                 <span style="font-weight:700; color:#1E3A8A;">${escapeChitHtml(payment.transactionReference)}</span>
+               </div>`
+            : ''
+        }
+        <div style="display:flex; align-items:center; gap:8px;">
+          <span style="color:#64748B; min-width:108px;">Payment Timing:</span>
+          <span class="timing-pill">${escapeChitHtml(timingStatus)}</span>
+        </div>
+        ${
+          payment.notes
+            ? `<div style="display:flex; align-items:flex-start; gap:8px; margin-top:4px;">
+                 <span style="color:#64748B; min-width:108px;">Remarks:</span>
+                 <span style="color:#334155; font-weight:700;">${escapeChitHtml(payment.notes)}</span>
+               </div>`
+            : ''
+        }
+      </div>
+
+      <div class="summary-right">
+        <div style="display:flex; justify-content:space-between;">
+          <span style="color:#64748B;">Amount Received:</span>
+          <span style="font-weight:900; color:#059669; font-size:16px;">${fmtInr2(payment.currentPaymentAmount)}</span>
+        </div>
+        <div style="display:flex; justify-content:space-between; border-top:1px dashed #CBD5E1; padding-top:5px;">
+          <span style="color:#64748B;">Month Balance Left:</span>
+          <span style="font-weight:800; color:${balLeft > 0 ? '#DC2626' : '#059669'};">
+            ${balLeft > 0 ? fmtInr2(balLeft) : 'NIL (Fully Cleared)'}
+          </span>
+        </div>
+      </div>
+    </div>
+
+    <hr class="divider" />
+
+    <div class="footer">
+      <div style="max-width:380px;">
+        <div style="font-size:12px; color:#64748B; font-style:italic; font-weight:700;">
+          * This is a computer-generated official receipt for chit scheme installment payment.
+        </div>
+        <div style="font-size:12px; color:#059669; font-weight:700; margin-top:3px;">
+          Thank you for your timely payment!
+        </div>
+      </div>
+      <div class="sig-line">Authorized Signature</div>
+    </div>
+  </div>
+</body>
+</html>
+  `;
+};
+
+export const printChitReceiptDirectly = (receipt: ChitReceiptData) => {
+  const htmlContent = generateChitReceiptHtml(receipt);
+  triggerBrowserPrint(htmlContent);
 };

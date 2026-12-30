@@ -18,6 +18,7 @@ import {
   getChitSchemeById,
   updateChitScheme,
   deleteChitScheme,
+  getChitMonthlyOverview,
 } from '../controllers/chitController';
 
 const router = Router();
@@ -39,6 +40,7 @@ router.get('/allocations/customer/:customerId', getCustomerAllocations);
 router.put('/allocations/:allocationId/status', updateAllocationStatus);
 
 // Collections & Month-wise Installments
+router.get('/monthly-overview', getChitMonthlyOverview);
 router.get('/collections', getChitCollectionsOverview);
 router.get('/collections/:customerId', getCustomerCollectionDetails);
 

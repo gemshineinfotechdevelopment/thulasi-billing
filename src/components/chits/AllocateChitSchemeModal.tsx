@@ -39,8 +39,6 @@ interface PendingSchemeItem {
   startMonth: string;
   dueDay: number;
   totalChitValue: number;
-  bonusDetails?: string;
-  giftDetails?: string;
 }
 
 export const AllocateChitSchemeModal: React.FC<AllocateChitSchemeModalProps> = ({
@@ -59,8 +57,6 @@ export const AllocateChitSchemeModal: React.FC<AllocateChitSchemeModalProps> = (
     return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
   });
   const [dueDay, setDueDay] = useState('10');
-  const [bonusDetails, setBonusDetails] = useState('');
-  const [giftDetails, setGiftDetails] = useState('');
 
   // Queued schemes list for multi-allocation before saving
   const [pendingSchemes, setPendingSchemes] = useState<PendingSchemeItem[]>([]);
@@ -100,8 +96,6 @@ export const AllocateChitSchemeModal: React.FC<AllocateChitSchemeModalProps> = (
           startMonth,
           dueDay: parseInt(dueDay, 10) || 10,
           totalChitValue: currentTotalChitValue,
-          bonusDetails,
-          giftDetails,
         },
       ];
 
@@ -129,8 +123,6 @@ export const AllocateChitSchemeModal: React.FC<AllocateChitSchemeModalProps> = (
       startMonth,
       dueDay: parseInt(dueDay, 10) || 10,
       totalChitValue: currentTotalChitValue,
-      bonusDetails: bonusDetails.trim(),
-      giftDetails: giftDetails.trim(),
     };
 
     setPendingSchemes((prev) => [...prev, newItem]);
@@ -138,8 +130,6 @@ export const AllocateChitSchemeModal: React.FC<AllocateChitSchemeModalProps> = (
     setSchemeName('Deepavali Scheme');
     setAmountPerPerson('3000');
     setPersonCount('1');
-    setBonusDetails('');
-    setGiftDetails('');
   };
 
   const handleRemovePendingScheme = (idx: number) => {
@@ -171,8 +161,6 @@ export const AllocateChitSchemeModal: React.FC<AllocateChitSchemeModalProps> = (
           startMonth,
           dueDay: parseInt(dueDay, 10) || 10,
           totalChitValue: currentTotalChitValue,
-          bonusDetails: bonusDetails.trim(),
-          giftDetails: giftDetails.trim(),
         },
       ];
     }
@@ -423,36 +411,6 @@ export const AllocateChitSchemeModal: React.FC<AllocateChitSchemeModalProps> = (
                 onChange={(e) => setDueDay(e.target.value)}
                 placeholder="10"
                 style={{ width: '100%', textAlign: 'center' }}
-              />
-            </Box>
-          </Box>
-
-          <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr' }, gap: 1.2 }}>
-            <Box>
-              <Typography sx={{ fontSize: '11px', fontWeight: 700, color: '#475569', mb: 0.3 }}>
-                Bonus Details (Optional)
-              </Typography>
-              <input
-                type="text"
-                className="erp-input"
-                value={bonusDetails}
-                onChange={(e) => setBonusDetails(e.target.value)}
-                placeholder="e.g. ₹1,000 bonus on prompt payment"
-                style={{ width: '100%' }}
-              />
-            </Box>
-
-            <Box>
-              <Typography sx={{ fontSize: '11px', fontWeight: 700, color: '#475569', mb: 0.3 }}>
-                Gift Details (Optional)
-              </Typography>
-              <input
-                type="text"
-                className="erp-input"
-                value={giftDetails}
-                onChange={(e) => setGiftDetails(e.target.value)}
-                placeholder="e.g. Complimentary gift pack at completion"
-                style={{ width: '100%' }}
               />
             </Box>
           </Box>

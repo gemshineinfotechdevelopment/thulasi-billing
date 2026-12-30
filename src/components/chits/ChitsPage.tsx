@@ -9,29 +9,29 @@ import {
   IconButton,
 } from '@mui/material';
 import SavingsRoundedIcon from '@mui/icons-material/SavingsRounded';
-import PeopleAltRoundedIcon from '@mui/icons-material/PeopleAltRounded';
 import AccountBalanceWalletRoundedIcon from '@mui/icons-material/AccountBalanceWalletRounded';
 import RefreshRoundedIcon from '@mui/icons-material/RefreshRounded';
-import CardGiftcardRoundedIcon from '@mui/icons-material/CardGiftcardRounded';
+import ViewAgendaRoundedIcon from '@mui/icons-material/ViewAgendaRounded';
 import { ChitsApi, type ChitDashboardData } from '../../services/chitApi';
-import { ChitSchemesTab } from './ChitSchemesTab';
-import { ChitCustomersTab } from './ChitCustomersTab';
+import { ChitAmountOverviewTab } from './ChitAmountOverviewTab';
 import { ChitCollectionsTab } from './ChitCollectionsTab';
 
 const CHIT_TAB_STORAGE_KEY = 'thulasi_chit_active_subtab';
 
 export const ChitsPage: React.FC = () => {
-  const [activeSubTab, setActiveSubTab] = useState<'schemes' | 'customers' | 'collections'>(() => {
+  const [activeSubTab, setActiveSubTab] = useState<'overview' | 'collections'>(() => {
     try {
       const saved = localStorage.getItem(CHIT_TAB_STORAGE_KEY);
-      if (saved === 'schemes' || saved === 'customers' || saved === 'collections') {
+      if (saved === 'overview' || saved === 'collections') {
         return saved;
       }
-      return 'schemes';
+      return 'overview';
     } catch {
-      return 'schemes';
+      return 'overview';
     }
   });
+
+  const [refreshTick, setRefreshTick] = useState<number>(0);
 
   const [dashboard, setDashboard] = useState<ChitDashboardData>({
     totalCustomers: 0,
@@ -61,7 +61,7 @@ export const ChitsPage: React.FC = () => {
     fetchDashboard();
   }, [fetchDashboard]);
 
-  const handleTabChange = (_: React.SyntheticEvent, newValue: 'schemes' | 'customers' | 'collections') => {
+  const handleTabChange = (_: React.SyntheticEvent, newValue: 'overview' | 'collections') => {
     setActiveSubTab(newValue);
     try {
       localStorage.setItem(CHIT_TAB_STORAGE_KEY, newValue);
@@ -97,13 +97,20 @@ export const ChitsPage: React.FC = () => {
           <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
             <SavingsRoundedIcon sx={{ fontSize: 19, color: '#741748' }} />
             <Typography sx={{ fontSize: '14px', fontWeight: 800, color: '#0F172A', letterSpacing: '0.01em' }}>
-              Chit Scheme Management Module
+              Chit Scheme
             </Typography>
           </Box>
 
           <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
             <Tooltip title="Refresh All Data" arrow>
-              <IconButton size="small" onClick={fetchDashboard} sx={{ color: '#1E3A8A', p: 0.4 }}>
+              <IconButton
+                size="small"
+                onClick={() => {
+                  fetchDashboard();
+                  setRefreshTick((t) => t + 1);
+                }}
+                sx={{ color: '#1E3A8A', p: 0.4 }}
+              >
                 <RefreshRoundedIcon sx={{ fontSize: 18 }} />
               </IconButton>
             </Tooltip>
@@ -265,16 +272,10 @@ export const ChitsPage: React.FC = () => {
               }}
             >
               <Tab
-                value="schemes"
-                icon={<CardGiftcardRoundedIcon sx={{ fontSize: 17 }} />}
+                value="overview"
+                icon={<ViewAgendaRoundedIcon sx={{ fontSize: 17 }} />}
                 iconPosition="start"
-                label="Schemes Master"
-              />
-              <Tab
-                value="customers"
-                icon={<PeopleAltRoundedIcon sx={{ fontSize: 17 }} />}
-                iconPosition="start"
-                label="Customers & Chit Allocation"
+                label="Schemes & Members"
               />
               <Tab
                 value="collections"
@@ -286,14 +287,14 @@ export const ChitsPage: React.FC = () => {
           </Box>
 
           {/* Subtab Content */}
-          {activeSubTab === 'schemes' && (
-            <ChitSchemesTab onRefreshDashboard={fetchDashboard} />
-          )}
-          {activeSubTab === 'customers' && (
-            <ChitCustomersTab onRefreshDashboard={fetchDashboard} />
+          {activeSubTab === 'overview' && (
+            <ChitAmountOverviewTab
+              refreshKey={refreshTick}
+              onRefreshDashboard={fetchDashboard}
+            />
           )}
           {activeSubTab === 'collections' && (
-            <ChitCollectionsTab onRefreshDashboard={fetchDashboard} />
+            <ChitCollectionsTab key={refreshTick} onRefreshDashboard={fetchDashboard} />
           )}
         </Box>
       </Box>

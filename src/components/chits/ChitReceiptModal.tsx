@@ -13,6 +13,7 @@ import CloseRoundedIcon from '@mui/icons-material/CloseRounded';
 import PrintOutlinedIcon from '@mui/icons-material/PrintOutlined';
 import PictureAsPdfRoundedIcon from '@mui/icons-material/PictureAsPdfRounded';
 import { ChitReceiptTemplate, type ChitReceiptData } from './ChitReceiptTemplate';
+import { printChitReceiptDirectly } from '../../utils/printUtils';
 // @ts-ignore
 import html2pdf from 'html2pdf.js';
 
@@ -29,50 +30,7 @@ export const ChitReceiptModal: React.FC<ChitReceiptModalProps> = ({ open, onClos
   if (!receipt) return null;
 
   const handlePrint = () => {
-    if (!receiptRef.current) return;
-    const printContent = receiptRef.current.innerHTML;
-    const printWindow = window.open('', '', 'width=800,height=900');
-    if (!printWindow) {
-      window.print();
-      return;
-    }
-
-    printWindow.document.open();
-    printWindow.document.write(`
-      <!DOCTYPE html>
-      <html>
-        <head>
-          <title>Receipt_${receipt.receiptNumber}</title>
-          <style>
-            @page {
-              size: A4 portrait;
-              margin: 10mm;
-            }
-            body {
-              margin: 0;
-              padding: 0;
-              background: #FFFFFF;
-              font-family: 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
-              color: #0F172A;
-              -webkit-print-color-adjust: exact;
-              print-color-adjust: exact;
-            }
-            table { border-collapse: collapse; width: 100%; }
-          </style>
-        </head>
-        <body>
-          ${printContent}
-          <script>
-            window.onload = function() {
-              window.focus();
-              window.print();
-              setTimeout(function() { window.close(); }, 500);
-            };
-          </script>
-        </body>
-      </html>
-    `);
-    printWindow.document.close();
+    printChitReceiptDirectly(receipt);
   };
 
   const handleDownloadPdf = async () => {

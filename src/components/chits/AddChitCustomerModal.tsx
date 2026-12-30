@@ -16,13 +16,28 @@ import CardGiftcardRoundedIcon from '@mui/icons-material/CardGiftcardRounded';
 import CalculateRoundedIcon from '@mui/icons-material/CalculateRounded';
 import { ChitsApi, type ChitCustomerItem, type ChitSchemeItem } from '../../services/chitApi';
 
+export interface PreselectedSchemeOption {
+  schemeId: string;
+  schemeName: string;
+  monthlyAmount: number;
+  durationMonths: number;
+  dueDay: number;
+  startDate?: string;
+}
+
 interface AddChitCustomerModalProps {
   open: boolean;
   onClose: () => void;
   onSuccess: (newCustomer: ChitCustomerItem) => void;
+  preselectedScheme?: PreselectedSchemeOption | null;
 }
 
-export const AddChitCustomerModal: React.FC<AddChitCustomerModalProps> = ({ open, onClose, onSuccess }) => {
+export const AddChitCustomerModal: React.FC<AddChitCustomerModalProps> = ({
+  open,
+  onClose,
+  onSuccess,
+  preselectedScheme,
+}) => {
   // Customer Identity State
   const [name, setName] = useState('');
   const [mobile, setMobile] = useState('');
@@ -44,8 +59,6 @@ export const AddChitCustomerModal: React.FC<AddChitCustomerModalProps> = ({ open
     return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
   });
   const [dueDay, setDueDay] = useState<string>('10');
-  const [bonusDetails, setBonusDetails] = useState<string>('');
-  const [giftDetails, setGiftDetails] = useState<string>('');
 
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
@@ -53,12 +66,23 @@ export const AddChitCustomerModal: React.FC<AddChitCustomerModalProps> = ({ open
   // Fetch active schemes on modal open
   useEffect(() => {
     if (open) {
+      if (preselectedScheme) {
+        setSelectedSchemeId(preselectedScheme.schemeId);
+        setSchemeName(preselectedScheme.schemeName);
+        setAmountPerPerson(String(preselectedScheme.monthlyAmount || ''));
+        setDuration(String(preselectedScheme.durationMonths || 9));
+        setDueDay(String(preselectedScheme.dueDay || 10));
+        if (preselectedScheme.startDate) {
+          const ym = preselectedScheme.startDate.slice(0, 7);
+          if (ym.length === 7) setStartMonth(ym);
+        }
+      }
       ChitsApi.getSchemes({ status: 'Active' })
         .then((schemes) => {
           if (Array.isArray(schemes)) {
             setAvailableSchemes(schemes);
-            // If active schemes exist, default to the first one
-            if (schemes.length > 0 && !selectedSchemeId) {
+            // If active schemes exist and no preselected scheme, default to the first one
+            if (!preselectedScheme && schemes.length > 0 && !selectedSchemeId) {
               const first = schemes[0];
               setSelectedSchemeId(first.schemeId);
               setSchemeName(first.schemeName);
@@ -76,7 +100,7 @@ export const AddChitCustomerModal: React.FC<AddChitCustomerModalProps> = ({ open
           console.warn('Could not load active schemes for customer registration:', err);
         });
     }
-  }, [open]);
+  }, [open, preselectedScheme]);
 
   // Handle Scheme Selection from Dropdown
   const handleSchemeSelect = (schemeId: string) => {
@@ -122,8 +146,6 @@ export const AddChitCustomerModal: React.FC<AddChitCustomerModalProps> = ({ open
     setPersonCount('1');
     setDuration('9');
     setDueDay('10');
-    setBonusDetails('');
-    setGiftDetails('');
     setErrorMsg('');
   };
 
@@ -143,6 +165,14 @@ export const AddChitCustomerModal: React.FC<AddChitCustomerModalProps> = ({ open
     }
     if (!mobile.trim()) {
       setErrorMsg('Mobile Number is required.');
+      return;
+    }
+    if (!/^\d{10}$/.test(mobile.trim())) {
+      setErrorMsg('Mobile Number must be exactly 10 digits.');
+      return;
+    }
+    if (whatsapp.trim() && !/^\d{10}$/.test(whatsapp.trim())) {
+      setErrorMsg('WhatsApp Number must be exactly 10 digits.');
       return;
     }
     if (!schemeName.trim()) {
@@ -169,8 +199,6 @@ export const AddChitCustomerModal: React.FC<AddChitCustomerModalProps> = ({ open
         startMonth,
         dueDay: parseInt(dueDay, 10) || 10,
         totalChitValue,
-        bonusDetails: bonusDetails.trim(),
-        giftDetails: giftDetails.trim(),
       };
 
       const created = await ChitsApi.createCustomer({
@@ -271,10 +299,12 @@ export const AddChitCustomerModal: React.FC<AddChitCustomerModalProps> = ({ open
                 </Typography>
                 <input
                   type="text"
+                  inputMode="numeric"
+                  maxLength={10}
                   className="erp-input"
                   placeholder="10-digit Mobile"
                   value={mobile}
-                  onChange={(e) => setMobile(e.target.value)}
+                  onChange={(e) => setMobile(e.target.value.replace(/\D/g, '').slice(0, 10))}
                   style={{ width: '100%', fontWeight: 700 }}
                   required
                 />
@@ -286,10 +316,12 @@ export const AddChitCustomerModal: React.FC<AddChitCustomerModalProps> = ({ open
                 </Typography>
                 <input
                   type="text"
+                  inputMode="numeric"
+                  maxLength={10}
                   className="erp-input"
                   placeholder="WhatsApp Mobile"
                   value={whatsapp}
-                  onChange={(e) => setWhatsapp(e.target.value)}
+                  onChange={(e) => setWhatsapp(e.target.value.replace(/\D/g, '').slice(0, 10))}
                   style={{ width: '100%' }}
                 />
               </Box>
@@ -445,7 +477,7 @@ export const AddChitCustomerModal: React.FC<AddChitCustomerModalProps> = ({ open
               </Box>
             </Box>
 
-            <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr 1.5fr' }, gap: 1.2, mb: 1.5 }}>
+            <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr' }, gap: 1.2, mb: 1.5 }}>
               <Box>
                 <Typography sx={{ fontSize: '11px', fontWeight: 700, color: '#475569', mb: 0.3 }}>
                   Start Month <span style={{ color: '#DC2626' }}>*</span>
@@ -473,23 +505,6 @@ export const AddChitCustomerModal: React.FC<AddChitCustomerModalProps> = ({ open
                   min="1"
                   max="31"
                   style={{ width: '100%', fontWeight: 700 }}
-                />
-              </Box>
-
-              <Box>
-                <Typography sx={{ fontSize: '11px', fontWeight: 700, color: '#475569', mb: 0.3 }}>
-                  Bonus / Gift Details (Optional)
-                </Typography>
-                <input
-                  type="text"
-                  className="erp-input"
-                  value={bonusDetails || giftDetails}
-                  onChange={(e) => {
-                    setBonusDetails(e.target.value);
-                    setGiftDetails(e.target.value);
-                  }}
-                  placeholder="e.g. Free Sweet Box + Cracker Gift Pack"
-                  style={{ width: '100%' }}
                 />
               </Box>
             </Box>

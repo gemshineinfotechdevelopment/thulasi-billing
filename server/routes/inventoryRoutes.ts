@@ -5,6 +5,8 @@ import {
   createPurchaseEntry,
   updatePurchaseEntry,
   deletePurchaseEntry,
+  updateStockItem,
+  transferGodownToShop,
 } from '../controllers/inventoryController';
 import {
   getNextPurchasePaymentNumber,
@@ -17,6 +19,8 @@ import {
 const router = Router();
 
 router.get('/', getInventorySummary);
+router.put('/stock', updateStockItem);
+router.post('/transfer', transferGodownToShop);
 router.route('/purchases').get(getPurchaseEntries).post(createPurchaseEntry);
 router.route('/purchases/:id').put(updatePurchaseEntry).delete(deletePurchaseEntry);
 router.get('/purchase-payments/next-number', getNextPurchasePaymentNumber);

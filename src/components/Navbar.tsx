@@ -38,7 +38,8 @@ import MenuBookRoundedIcon from '@mui/icons-material/MenuBookRounded';
 import AnalyticsRoundedIcon from '@mui/icons-material/AnalyticsRounded';
 import PaymentsRoundedIcon from '@mui/icons-material/PaymentsRounded';
 import AccountBalanceRoundedIcon from '@mui/icons-material/AccountBalanceRounded';
-// import SavingsRoundedIcon from '@mui/icons-material/SavingsRounded';
+import SavingsRoundedIcon from '@mui/icons-material/SavingsRounded';
+import WarehouseRoundedIcon from '@mui/icons-material/WarehouseRounded';
 import { getStoredSettings, type CompanySettings } from './SettingsPage';
 import { HealthApi, API_BASE_URL } from '../services/api';
 import {
@@ -79,8 +80,10 @@ export type NavTab =
   | 'Product'
   | 'GST Bill'
   | 'Despatch'
+  | 'Chits'
+  | 'Stock Maintenance'
   | 'Settings';
-// Disabled from UI: 'Journal Entry' | 'Quotation' | 'Categories' | 'Stock' | 'Chits'
+// Disabled from UI: 'Journal Entry' | 'Quotation' | 'Categories' | 'Stock'
 
 interface NavbarProps {
   activeTab?: NavTab;
@@ -287,7 +290,8 @@ export const Navbar: FC<NavbarProps> = ({
     { label: 'Despatch', icon: despatchIcon, tabKey: 'Despatch' },
     { label: 'Reports', icon: salesReportIcon, dropdownKey: 'reports' },
     { label: 'Bills', icon: salesInvoiceIcon, dropdownKey: 'bills' },
-    // ...(isSuperAdmin ? [{ label: 'Chits', tabKey: 'Chits' as NavTab }] : []),
+    { label: 'Chit Scheme', icon: cashEntryIcon, tabKey: 'Chits' },
+    { label: 'Stock Maintenance', icon: productsIcon, tabKey: 'Stock Maintenance' },
     { label: 'Settings', icon: settingsIcon, tabKey: 'Settings' },
   ];
 
@@ -876,7 +880,8 @@ export const Navbar: FC<NavbarProps> = ({
             { label: 'Sales Bill (Bills)', tab: 'Reports' as NavTab, icon: <AssessmentRoundedIcon sx={{ fontSize: 18 }} /> },
             { label: 'Wholesales Bills (Bills)', tab: 'Wholesale Bill' as NavTab, icon: <StorefrontRoundedIcon sx={{ fontSize: 18 }} /> },
             { label: 'GST Bills (Bills)', tab: 'GST Bills' as NavTab, icon: <DescriptionRoundedIcon sx={{ fontSize: 18 }} /> },
-            // ...(isSuperAdmin ? [{ label: 'Chits', tab: 'Chits' as NavTab, icon: <SavingsRoundedIcon sx={{ fontSize: 18 }} /> }] : []),
+            { label: 'Chit Scheme', tab: 'Chits' as NavTab, icon: <SavingsRoundedIcon sx={{ fontSize: 18 }} /> },
+            { label: 'Stock Maintenance', tab: 'Stock Maintenance' as NavTab, icon: <WarehouseRoundedIcon sx={{ fontSize: 18 }} /> },
             { label: 'Settings', tab: 'Settings' as NavTab, icon: <SettingsRoundedIcon sx={{ fontSize: 18 }} /> },
           ].map((item) => (
             <Box key={item.label}>
