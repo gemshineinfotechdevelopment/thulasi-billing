@@ -394,8 +394,8 @@ export const getNextBillNo = async (req: Request, res: Response, next: NextFunct
           }
         }
       }
-      // Starts from 1 ('001') when April 01 arrives or for any fresh financial year
-      const nextBillNo = (maxNum + 1).toString().padStart(3, '0');
+      // GST bill numbering starts from 150 (150, 151, 152...)
+      const nextBillNo = Math.max(maxNum + 1, 150).toString().padStart(3, '0');
       res.status(200).json({ success: true, data: { nextBillNo, financialYear } });
       return;
     }
@@ -529,7 +529,7 @@ export const createParticular = async (req: Request, res: Response, next: NextFu
             }
           }
         }
-        finalBillNo = (maxNum + 1).toString().padStart(3, '0');
+        finalBillNo = Math.max(maxNum + 1, 150).toString().padStart(3, '0');
       } else if (billType === 'QUOTATION') {
         const quotationParticulars = await Particular.find({
           billType: 'QUOTATION'

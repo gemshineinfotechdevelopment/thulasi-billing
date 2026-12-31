@@ -406,7 +406,7 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
     if (hasProductsOrEdit && initialDraft?.applyGst !== undefined) {
       return Boolean(initialDraft.applyGst);
     }
-    return false;
+    return mode !== 'QUOTATION';
   });
   const [applyCharges, setApplyCharges] = useState<boolean>(() => {
     const hasProductsOrEdit = Boolean(
@@ -422,7 +422,7 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
             (parseFloat(initialDraft.packingPercent || '0') || 0) > 0)
       );
     }
-    return true;
+    return false;
   });
   const [paidAmount, setPaidAmount] = useState<string>(() => initialDraft?.paidAmount || '');
   const [remarks, setRemarks] = useState<string>(() => initialDraft?.remarks || '');
@@ -472,7 +472,7 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
     setTaxPercent(sess.taxPercent ?? '18');
     const sessHasProductsOrEdit = Boolean((sess.productRows?.length || 0) > 0 || sess.isEdit);
     setApplyGst(
-      sessHasProductsOrEdit && sess.applyGst !== undefined ? Boolean(sess.applyGst) : false
+      sessHasProductsOrEdit && sess.applyGst !== undefined ? Boolean(sess.applyGst) : !isQuotation
     );
     setApplyCharges(
       sessHasProductsOrEdit
@@ -482,7 +482,7 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
             (parseFloat(sess.discountRs || '0') || 0) > 0 ||
             (parseFloat(sess.packingRs || '0') || 0) > 0 ||
             (parseFloat(sess.packingPercent || '0') || 0) > 0
-        : true
+        : false
     );
     setPaidAmount(sess.paidAmount || '');
     setRemarks(sess.remarks || '');
@@ -616,8 +616,8 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
       packingPercent: '',
       taxType: 'IGST',
       taxPercent: '18',
-      applyCharges: true,
-      applyGst: false,
+      applyCharges: false,
+      applyGst: mode !== 'QUOTATION',
       paidAmount: '',
       remarks: '',
       paymentMode: 'Cash',
@@ -1665,6 +1665,7 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
 
   const wholesaleGst = useMemo(() => {
     if (!applyGst || isQuotation) {
+      const roundedBase = Math.round(taxableBase);
       return {
         cgstPct: '0',
         cgstRs: '0.00',
@@ -1673,8 +1674,8 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
         igstPct: '0',
         igstRs: '0.00',
         totalTax: 0,
-        roundOff: '0.00',
-        netAmountRounded: Math.round(taxableBase),
+        roundOff: (roundedBase - taxableBase).toFixed(2),
+        netAmountRounded: roundedBase,
       };
     }
 
@@ -1716,8 +1717,8 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
   }, [applyGst, isQuotation, taxableBase, taxType, taxPercent]);
 
   const netPayment = useMemo(() => {
-    return (isWholesale || applyGst) ? wholesaleGst.netAmountRounded : taxableBase;
-  }, [isWholesale, applyGst, wholesaleGst.netAmountRounded, taxableBase]);
+    return wholesaleGst.netAmountRounded;
+  }, [wholesaleGst.netAmountRounded]);
 
   // Row Management
   const handleRowChange = (id: string, field: keyof ProductRowItem, val: string) => {
@@ -2357,8 +2358,7 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
               roundOff: wholesaleGst.roundOff,
               subTotal: taxableBase.toFixed(2),
             }
-          : isWholesale
-          ? {
+              : {
               taxType,
               taxPercent: '0',
               gstRate: '0',
@@ -2370,8 +2370,7 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
               igstTotal: '0.00',
               roundOff: wholesaleGst.roundOff,
               subTotal: taxableBase.toFixed(2),
-            }
-          : {}),
+            }),
         amount: subtotal.toFixed(2),
         total: netPayment.toFixed(2),
         netAmount: netPayment.toFixed(2),
@@ -2445,21 +2444,23 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
         applyGst: Boolean(applyGst && !isQuotation),
         tax: applyGst && !isQuotation ? wholesaleGst.totalTax.toFixed(2) : '0',
         paidAmount: enteredPaidAmt,
-        ...(applyGst && !isQuotation
-          ? {
-              taxType,
-              taxPercent,
-              gstRate: taxPercent,
-              cgstPercent: wholesaleGst.cgstPct,
-              cgstTotal: wholesaleGst.cgstRs,
-              sgstPercent: wholesaleGst.sgstPct,
-              sgstTotal: wholesaleGst.sgstRs,
-              igstPercent: wholesaleGst.igstPct,
-              igstTotal: wholesaleGst.igstRs,
-              roundOff: wholesaleGst.roundOff,
-            }
-          : {}),
-        total: netPayment,
+            ...(applyGst && !isQuotation
+              ? {
+                  taxType,
+                  taxPercent,
+                  gstRate: taxPercent,
+                  cgstPercent: wholesaleGst.cgstPct,
+                  cgstTotal: wholesaleGst.cgstRs,
+                  sgstPercent: wholesaleGst.sgstPct,
+                  sgstTotal: wholesaleGst.sgstRs,
+                  igstPercent: wholesaleGst.igstPct,
+                  igstTotal: wholesaleGst.igstRs,
+                  roundOff: wholesaleGst.roundOff,
+                }
+              : {
+                  roundOff: wholesaleGst.roundOff,
+                }),
+        total: Math.round(netPayment),
         priceMap: selectedPriceMap || localStorage.getItem('thulasi_selected_pricemap_name') || '',
         isWholesale,
         invoiceTitle: isQuotation ? 'QUOTATION' : isWholesale ? 'WHOLESALE ESTIMATE' : 'ESTIMATE',
@@ -2649,8 +2650,10 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
             igstTotal: wholesaleGst.igstRs,
             roundOff: wholesaleGst.roundOff,
           }
-        : {}),
-      total: netPayment,
+        : {
+            roundOff: wholesaleGst.roundOff,
+          }),
+      total: Math.round(netPayment),
       priceMap: selectedPriceMap || localStorage.getItem('thulasi_selected_pricemap_name') || '',
       isWholesale,
       invoiceTitle: isQuotation ? 'QUOTATION' : isWholesale ? 'WHOLESALE ESTIMATE' : 'ESTIMATE',
@@ -2701,8 +2704,8 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
     setPackingPercent('');
     setTaxType('IGST');
     setTaxPercent('18');
-    setApplyGst(false);
-    setApplyCharges(true);
+    setApplyGst(!isQuotation);
+    setApplyCharges(false);
     setPaidAmount('');
     setRemarks('');
     setPaymentMode('Cash');
@@ -2747,8 +2750,8 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
               packingPercent: '',
               taxType: 'IGST' as const,
               taxPercent: '18',
-              applyCharges: true,
-              applyGst: false,
+              applyCharges: false,
+              applyGst: !isQuotation,
               paidAmount: '',
               remarks: '',
               paymentMode: 'Cash',
@@ -4280,7 +4283,7 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
                 <input
                   type="text"
                   readOnly
-                  value={subtotal.toFixed(0)}
+                  value={Math.round(subtotal).toFixed(0)}
                   className="erp-input"
                   style={{ width: '150px', fontWeight: 700, textAlign: 'right', backgroundColor: '#F8FAFC' }}
                 />

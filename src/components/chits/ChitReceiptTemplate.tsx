@@ -14,6 +14,7 @@ export interface ChitReceiptData {
     chitCustomerId: string;
     name: string;
     mobile: string;
+    whatsapp?: string;
     address?: string;
     city?: string;
   };

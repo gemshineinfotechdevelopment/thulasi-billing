@@ -106,6 +106,8 @@ export const getParticularSessions = (mode: ParticularMode): { sessions: Particu
       if (Array.isArray(parsed.sessions) && parsed.sessions.length > 0) {
         const cleanupKey = `thulasi_cleaned_static_${mode.toLowerCase()}_v2`;
         const needsCleanup = !localStorage.getItem(cleanupKey);
+        const defaultFlagsKey = `thulasi_default_gst_charges_v1_${mode.toLowerCase()}`;
+        const needsDefaultFlags = !localStorage.getItem(defaultFlagsKey);
 
         const enrichedSessions = parsed.sessions.map((s: ParticularDraftSession) => {
           let rows = Array.isArray(s.productRows) ? s.productRows : [];
@@ -116,15 +118,22 @@ export const getParticularSessions = (mode: ParticularMode): { sessions: Particu
               return !(name.includes('lakshmi') && isZeroVal) && name !== '';
             });
           }
+          const isUntouchedEmpty = rows.length === 0 && !s.isEdit;
           return {
             ...s,
             productRows: rows,
             billDate: getTodayDateStr(),
+            ...(needsDefaultFlags && isUntouchedEmpty
+              ? { applyCharges: false, applyGst: mode !== 'QUOTATION' }
+              : {}),
           };
         });
 
-        if (needsCleanup) {
-          localStorage.setItem(cleanupKey, '1');
+        if (needsDefaultFlags) {
+          localStorage.setItem(defaultFlagsKey, '1');
+        }
+        if (needsCleanup || needsDefaultFlags) {
+          if (needsCleanup) localStorage.setItem(cleanupKey, '1');
           localStorage.setItem(
             `${PARTICULAR_SESSIONS_PREFIX}${mode.toLowerCase()}`,
             JSON.stringify({ sessions: enrichedSessions, activeId: parsed.activeId || enrichedSessions[0].id })
@@ -159,8 +168,8 @@ export const getParticularSessions = (mode: ParticularMode): { sessions: Particu
     discountRs: '0',
     packingRs: '',
     packingPercent: '',
-    applyCharges: true,
-    applyGst: false,
+    applyCharges: false,
+    applyGst: mode !== 'QUOTATION',
     remarks: '',
     paymentMode: 'Cash',
     lastUpdated: Date.now(),

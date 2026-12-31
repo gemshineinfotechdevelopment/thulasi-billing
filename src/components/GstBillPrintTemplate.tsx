@@ -141,7 +141,7 @@ export const gstBillToBillPrintData = (bill: GstBillPrintData): BillPrintData =>
     igstPercent: bill.igstPercent,
     igstTotal: bill.igstTotal,
     roundOff: bill.roundOff,
-    total: bill.netAmount || bill.total || 0,
+    total: Math.round(parseFloat(String(bill.netAmount || bill.total || 0).replace(/,/g, '')) || 0),
     amount: bill.subtotal || bill.total || 0,
     transport: bill.lorryTransport || bill.transport || '',
     caseCount: bill.caseCount,

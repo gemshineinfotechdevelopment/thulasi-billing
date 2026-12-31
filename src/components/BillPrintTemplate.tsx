@@ -382,10 +382,15 @@ export const BillPrintTemplate: React.FC<BillPrintTemplateProps> = ({ bill }) =>
     }
   }
 
-  // Net Amount
-  const netCalculated = Math.max(0, subtotal - discountAmount + packingAmount);
+  // Net Amount (always rounded off to nearest rupee)
+  const netCalculated = Math.max(0, subtotal - discountAmount + packingAmount + gstTaxNum);
   const rawTotalNum = parseFloat(String(bill.total || 0).replace(/,/g, '')) || 0;
-  const grandTotalNum = rawTotalNum > 0 ? rawTotalNum : Math.round(netCalculated);
+  const grandTotalNum = Math.round(rawTotalNum > 0 ? rawTotalNum : netCalculated);
+  const explicitRoundOff = parseFloat(String(bill.roundOff ?? 'NaN'));
+  const roundOffNum = !isNaN(explicitRoundOff)
+    ? explicitRoundOff
+    : parseFloat((grandTotalNum - netCalculated).toFixed(2));
+  const hasRoundOff = Math.abs(roundOffNum) >= 0.005;
 
   const formattedDate = formatBillDate(bill.date);
 
@@ -932,7 +937,7 @@ export const BillPrintTemplate: React.FC<BillPrintTemplateProps> = ({ bill }) =>
                         {/* Cols 1, 2, 3, 4: Empty space spanning S.No., Code, Product, Qty */}
                         <td
                           colSpan={4}
-                          rowSpan={4 + (isGstApplied && gstTaxNum > 0 ? 1 : 0) + (paidNum > 0 ? 2 : 0)}
+                          rowSpan={4 + (isGstApplied && gstTaxNum > 0 ? 1 : 0) + (hasRoundOff ? 1 : 0) + (paidNum > 0 ? 2 : 0)}
                           style={{
                             borderRight: '1px solid #000000',
                             verticalAlign: 'bottom',
@@ -1055,6 +1060,35 @@ export const BillPrintTemplate: React.FC<BillPrintTemplateProps> = ({ bill }) =>
                             }}
                           >
                             {formatCurrency(gstTaxNum)}
+                          </td>
+                        </tr>
+                      )}
+
+                      {/* Optional Round Off Row */}
+                      {hasRoundOff && (
+                        <tr style={{ height: '22px' }}>
+                          <td
+                            style={{
+                              borderRight: '1px solid #000000',
+                              borderBottom: '1px solid #000000',
+                              textAlign: 'center',
+                              fontWeight: 700,
+                              padding: '2px 4px',
+                              fontSize: '12px',
+                            }}
+                          >
+                            Round Off
+                          </td>
+                          <td
+                            style={{
+                              borderBottom: '1px solid #000000',
+                              textAlign: 'right',
+                              fontWeight: 700,
+                              paddingRight: '10px',
+                              fontSize: '12px',
+                            }}
+                          >
+                            {roundOffNum > 0 ? `+${roundOffNum.toFixed(2)}` : roundOffNum.toFixed(2)}
                           </td>
                         </tr>
                       )}

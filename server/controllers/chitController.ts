@@ -820,6 +820,7 @@ export const recordChitPayment = async (req: Request, res: Response): Promise<vo
         chitCustomerId: customer.chitCustomerId,
         name: customer.name,
         mobile: customer.mobile,
+        whatsapp: customer.whatsapp || '',
         address: customer.address,
         city: customer.city,
       },
@@ -920,6 +921,15 @@ export const getChitReceipt = async (req: Request, res: Response): Promise<void>
     if (!receipt) {
       res.status(404).json({ success: false, error: 'Chit receipt not found' });
       return;
+    }
+
+    if (receipt.receiptDataSnapshot?.customer && !receipt.receiptDataSnapshot.customer.whatsapp) {
+      const cust = await ChitCustomer.findOne({ chitCustomerId: receipt.chitCustomerId })
+        .select('whatsapp mobile')
+        .lean();
+      if (cust) {
+        receipt.receiptDataSnapshot.customer.whatsapp = cust.whatsapp || '';
+      }
     }
 
     res.status(200).json({ success: true, data: receipt });

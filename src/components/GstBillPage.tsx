@@ -196,7 +196,7 @@ export const GstBillPage: FC<GstBillPageProps> = ({ editBillData, onEditSuccess 
   }, []);
 
   // 1. Bill Info State (Top Left Box)
-  const [billNo, setBillNo] = useState<string>(() => initialDraft?.billNo || '001');
+  const [billNo, setBillNo] = useState<string>(() => initialDraft?.billNo || '150');
   const [billDate, setBillDate] = useState<string>(() => getTodayDateStr());
   const billDatePickerRef = useRef<HTMLInputElement>(null);
   const lrDatePickerRef = useRef<HTMLInputElement>(null);
@@ -354,13 +354,13 @@ export const GstBillPage: FC<GstBillPageProps> = ({ editBillData, onEditSuccess 
       Number(targetYear) === new Date().getFullYear()
         ? getCurrentFinancialYear(todayStr)
         : targetYear;
-    let nextNum = '001';
+    let nextNum = '150';
     try {
       const res = await ParticularsApi.getNextBillNo('GST', activeFY, todayStr);
       const rawNo = (res && typeof res === 'object' && 'nextBillNo' in res) ? res.nextBillNo : res;
       if (typeof rawNo === 'string' && rawNo.trim()) {
         const cleanNo = rawNo.replace(/^GST[-_ ]*/i, '');
-        nextNum = cleanNo || '001';
+        nextNum = cleanNo || '150';
       }
     } catch {
       // fallback
@@ -781,12 +781,12 @@ export const GstBillPage: FC<GstBillPageProps> = ({ editBillData, onEditSuccess 
       const rawNo = (res && typeof res === 'object' && 'nextBillNo' in res) ? res.nextBillNo : res;
       if (typeof rawNo === 'string' && rawNo.trim()) {
         const cleanNo = rawNo.replace(/^GST[-_ ]*/i, '');
-        setBillNo(cleanNo || '001');
+        setBillNo(cleanNo || '150');
       } else {
-        setBillNo('001');
+        setBillNo('150');
       }
     } catch {
-      setBillNo('001');
+      setBillNo('150');
     }
   };
 

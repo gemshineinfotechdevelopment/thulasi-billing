@@ -187,9 +187,14 @@ export const generateBillHtml = (bill: BillPrintData): string => {
     }
   }
 
-  const netCalculated = Math.max(0, subtotal - discountAmount + packingAmount);
+  const netCalculated = Math.max(0, subtotal - discountAmount + packingAmount + gstTaxNum);
   const rawTotalNum = parseFloat(String(bill.total || 0).replace(/,/g, '')) || 0;
-  const grandTotalNum = rawTotalNum > 0 ? rawTotalNum : Math.round(netCalculated);
+  const grandTotalNum = Math.round(rawTotalNum > 0 ? rawTotalNum : netCalculated);
+  const explicitRoundOff = parseFloat(String(bill.roundOff ?? 'NaN'));
+  const roundOffNum = !isNaN(explicitRoundOff)
+    ? explicitRoundOff
+    : parseFloat((grandTotalNum - netCalculated).toFixed(2));
+  const hasRoundOff = Math.abs(roundOffNum) >= 0.005;
 
   const formattedDate = formatBillDate(bill.date);
 
@@ -253,7 +258,7 @@ export const generateBillHtml = (bill: BillPrintData): string => {
       const summaryHtml = isLastPage
         ? `
           <tr style="height: 24px; border-top: 1px solid #000000;">
-            <td colspan="4" rowspan="${4 + (isGstApplied && gstTaxNum > 0 ? 1 : 0) + (paidNum > 0 ? 2 : 0)}" style="border-right: 1px solid #000000; vertical-align: bottom; padding: 4px 8px;">
+            <td colspan="4" rowspan="${4 + (isGstApplied && gstTaxNum > 0 ? 1 : 0) + (hasRoundOff ? 1 : 0) + (paidNum > 0 ? 2 : 0)}" style="border-right: 1px solid #000000; vertical-align: bottom; padding: 4px 8px;">
               ${isGstApplied && activeModuleSettings.hsnCode.trim() ? `<div style="font-size: 11px; font-weight: 700;">HSN CODE : ${activeModuleSettings.hsnCode.trim()}</div>` : '&nbsp;'}
             </td>
             <td style="border-right: 1px solid #000000; border-bottom: 1px solid #000000; text-align: center; font-weight: 700; padding: 2px 4px; font-size: 12px;">
@@ -286,6 +291,16 @@ export const generateBillHtml = (bill: BillPrintData): string => {
               </td>
               <td style="border-bottom: 1px solid #000000; text-align: right; font-weight: 700; padding-right: 10px; font-size: 12px;">
                 ${formatCurrency(gstTaxNum)}
+              </td>
+            </tr>
+          ` : ''}
+          ${hasRoundOff ? `
+            <tr style="height: 22px;">
+              <td style="border-right: 1px solid #000000; border-bottom: 1px solid #000000; text-align: center; font-weight: 700; padding: 2px 4px; font-size: 12px;">
+                Round Off
+              </td>
+              <td style="border-bottom: 1px solid #000000; text-align: right; font-weight: 700; padding-right: 10px; font-size: 12px;">
+                ${roundOffNum > 0 ? `+${roundOffNum.toFixed(2)}` : roundOffNum.toFixed(2)}
               </td>
             </tr>
           ` : ''}
